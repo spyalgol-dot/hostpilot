@@ -1,0 +1,175 @@
+using System.Net;
+using System.Net.Http.Json;
+using System.Net.Sockets;
+using System.Runtime.InteropServices;
+using System.Security.Cryptography;
+using System.Text.Json;
+using System.Text.RegularExpressions;
+
+namespace HostPilot.Core;
+
+/// <summary>Where HostPilot keeps everything. HOSTPILOT_HOME overrides it (tests, throwaway runs).</summary>
+public static class Paths
+{
+    public static readonly string Root = Environment.GetEnvironmentVariable("HOSTPILOT_HOME") is { Length: > 0 } home
+        ? home
+        : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "HostPilot");
+
+    public static string Servers => Dir("servers");
+    public static string Backups => Dir("backups");
+    public static string Java => Dir("java");
+    public static string Cache => Dir("cache");
+
+    static string Dir(string name)
+    {
+        var dir = Path.Combine(Root, name);
+        Directory.CreateDirectory(dir);
+        return dir;
+    }
+
+    /// <summary>A new, unused folder under servers/ named after the server.</summary>
+    public static string NewServerDir(string name)
+    {
+        var slug = Regex.Replace(name.Trim().ToLowerInvariant(), "[^a-z0-9]+", "-").Trim('-');
+        if (slug.Length == 0) slug = "server";
+        var dir = Path.Combine(Servers, slug);
+        for (var i = 2; Directory.Exists(dir); i++) dir = Path.Combine(Servers, $"{slug}-{i}");
+        Directory.CreateDirectory(dir);
+        return dir;
+    }
+}
+
+public static class Json
+{
+    public static readonly JsonSerializerOptions Opts = new(JsonSerializerDefaults.Web) { WriteIndented = true };
+
+    public static T? Read<T>(string path) =>
+        File.Exists(path) ? JsonSerializer.Deserialize<T>(File.ReadAllText(path), Opts) : default;
+
+    /// <summary>Write via a temp file so a crash never leaves half a file behind.</summary>
+    public static void Write(string path, object value) => Files.WriteAtomic(path, JsonSerializer.Serialize(value, Opts));
+}
+
+public static class Files
+{
+    public static void WriteAtomic(string path, string text)
+    {
+        var tmp = path + ".tmp";
+        File.WriteAllText(tmp, text);
+        File.Move(tmp, path, true);
+    }
+
+    /// <summary>True while a running Minecraft server holds the world's session.lock.</summary>
+    public static bool IsLocked(string path)
+    {
+        if (!File.Exists(path)) return false;
+        try
+        {
+            using var _ = new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+            return false;
+        }
+        catch (IOException) { return true; }
+    }
+
+    public static string RandomToken(int bytes = 24) =>
+        Convert.ToBase64String(RandomNumberGenerator.GetBytes(bytes)).Replace('+', 'a').Replace('/', 'b').TrimEnd('=');
+}
+
+public static class Net
+{
+    public static bool PortFree(int port)
+    {
+        try
+        {
+            var l = new TcpListener(IPAddress.Any, port);
+            l.Start();
+            l.Stop();
+            return true;
+        }
+        catch (SocketException) { return false; }
+    }
+
+    public static int FreePort(int from, ISet<int>? taken = null)
+    {
+        for (var p = from; p < from + 1000; p++)
+            if (taken?.Contains(p) != true && PortFree(p)) return p;
+        throw new InvalidOperationException($"No free port found from {from}.");
+    }
+}
+
+public static class Http
+{
+    public static readonly HttpClient Client = Create();
+
+    static HttpClient Create()
+    {
+        var c = new HttpClient(new SocketsHttpHandler
+        {
+            AutomaticDecompression = DecompressionMethods.All,
+            PooledConnectionLifetime = TimeSpan.FromMinutes(10),
+        }) { Timeout = TimeSpan.FromMinutes(15) };
+        // Modrinth and Mojang ask for a UA that names the app.
+        c.DefaultRequestHeaders.UserAgent.ParseAdd("HostPilot/0.1 (github.com/spyalgol-dot/hostpilot)");
+        return c;
+    }
+
+    public static Task<T?> GetJsonAsync<T>(string url, CancellationToken ct = default) =>
+        Client.GetFromJsonAsync<T>(url, Json.Opts, ct);
+
+    /// <summary>Download to dest (via a temp file), checking sha1 when given.</summary>
+    public static async Task DownloadAsync(string url, string dest, string? sha1 = null,
+        IProgress<string>? log = null, CancellationToken ct = default)
+    {
+        using var res = await Client.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, ct);
+        res.EnsureSuccessStatusCode();
+        var total = res.Content.Headers.ContentLength;
+        var tmp = dest + ".part";
+        using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA1);
+        await using (var src = await res.Content.ReadAsStreamAsync(ct))
+        await using (var dst = File.Create(tmp))
+        {
+            var buf = new byte[81920];
+            long done = 0, lastReport = 0;
+            int n;
+            while ((n = await src.ReadAsync(buf, ct)) > 0)
+            {
+                await dst.WriteAsync(buf.AsMemory(0, n), ct);
+                hash.AppendData(buf, 0, n);
+                done += n;
+                if (total > 0 && done - lastReport > total / 10)
+                {
+                    lastReport = done;
+                    log?.Report($"  {done * 100 / total}%");
+                }
+            }
+        }
+        var got = Convert.ToHexString(hash.GetHashAndReset()).ToLowerInvariant();
+        if (sha1 != null && !string.Equals(got, sha1, StringComparison.OrdinalIgnoreCase))
+        {
+            File.Delete(tmp);
+            throw new InvalidOperationException($"Download of {Path.GetFileName(dest)} was corrupted (checksum mismatch).");
+        }
+        File.Move(tmp, dest, true);
+    }
+}
+
+public static class SystemInfo
+{
+    [StructLayout(LayoutKind.Sequential)]
+    struct MemoryStatusEx
+    {
+        public uint Length, MemoryLoad;
+        public ulong TotalPhys, AvailPhys, TotalPageFile, AvailPageFile, TotalVirtual, AvailVirtual, AvailExtendedVirtual;
+    }
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    static extern bool GlobalMemoryStatusEx(ref MemoryStatusEx status);
+
+    /// <summary>MB of RAM total/free, and free commit (what Java heaps actually need on Windows).</summary>
+    public static (long totalMb, long freeMb, long freeCommitMb) Memory()
+    {
+        var s = new MemoryStatusEx { Length = (uint)Marshal.SizeOf<MemoryStatusEx>() };
+        GlobalMemoryStatusEx(ref s);
+        return ((long)(s.TotalPhys >> 20), (long)(s.AvailPhys >> 20), (long)(s.AvailPageFile >> 20));
+    }
+}

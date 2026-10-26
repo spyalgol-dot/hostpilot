@@ -1,0 +1,180 @@
+using System.Buffers.Binary;
+using System.Net;
+using System.Net.Sockets;
+using System.Text;
+using HostPilot.Core;
+
+namespace HostPilot.Tests;
+
+public class PropertiesTests
+{
+    const string Sample = "#Minecraft server properties\r\n#Sat Oct 26 2026\r\nmotd=A Minecraft Server\r\nserver-port=25565\r\nlevel-name=world\r\nweird\\:key=a\\=b\r\n";
+
+    [Fact]
+    public void KeepsCommentsOrderAndLineEndings()
+    {
+        var p = PropertiesFile.Parse(Sample);
+        p.Set("server-port", "25570");
+        p.Set("new-key", "x");
+        Assert.Equal(Sample.Replace("25565", "25570") + "new-key=x\r\n", p.ToText());
+    }
+
+    [Fact]
+    public void EscapesRoundTrip()
+    {
+        var p = PropertiesFile.Parse(Sample);
+        Assert.Equal("a=b", p.Get("weird:key"));
+        p.Set("motd", "Héllo: world #1 \\ ok");
+        var again = PropertiesFile.Parse(p.ToText());
+        Assert.Equal("Héllo: world #1 \\ ok", again.Get("motd"));
+        Assert.Contains("motd=H\\u00E9llo\\: world \\#1 \\\\ ok", p.ToText());
+    }
+
+    [Fact]
+    public void ReadsJavaStyleSeparators()
+    {
+        var p = PropertiesFile.Parse("a = 1\nb:2\nc 3\n  d=\n");
+        Assert.Equal("1", p.Get("a"));
+        Assert.Equal("2", p.Get("b"));
+        Assert.Equal("3", p.Get("c"));
+        Assert.Equal("", p.Get("d"));
+    }
+}
+
+public class RconTests
+{
+    /// <summary>Behaves like the 26.3 RconClient: replies split into 4096-char packets; a read holding more than
+    /// one packet, or an unknown packet type, closes the connection.</summary>
+    static async Task FakeServer(TcpListener l, string password, string reply)
+    {
+        using var c = await l.AcceptTcpClientAsync();
+        var s = c.GetStream();
+        while (true)
+        {
+            var buf = new byte[1460];
+            var n = await s.ReadAsync(buf);
+            if (n < 10) return;
+            var len = BinaryPrimitives.ReadInt32LittleEndian(buf);
+            if (n != len + 4) return; // pipelined packets: vanilla gives up
+            var body = buf[4..n];
+            var id = BinaryPrimitives.ReadInt32LittleEndian(body);
+            var type = BinaryPrimitives.ReadInt32LittleEndian(body.AsSpan(4));
+            var text = Encoding.UTF8.GetString(body, 8, body.Length - 10);
+            switch (type)
+            {
+                case 3: await Send(s, text == password ? id : -1, 2, ""); break;
+                case 2:
+                    var r = text switch { "exact" => new string('x', 8192), "say hi" => "", _ => reply };
+                    var i = 0;
+                    do
+                    {
+                        await Send(s, id, 0, r.Substring(i, Math.Min(4096, r.Length - i)));
+                        i += 4096;
+                    } while (i < r.Length);
+                    break;
+                default: await Send(s, id, 0, $"Unknown request {type:x}"); return;
+            }
+        }
+    }
+
+    static async Task Send(NetworkStream s, int id, int type, string text)
+    {
+        var payload = Encoding.UTF8.GetBytes(text);
+        var p = new byte[14 + payload.Length];
+        BinaryPrimitives.WriteInt32LittleEndian(p, p.Length - 4);
+        BinaryPrimitives.WriteInt32LittleEndian(p.AsSpan(4), id);
+        BinaryPrimitives.WriteInt32LittleEndian(p.AsSpan(8), type);
+        payload.CopyTo(p, 12);
+        await s.WriteAsync(p);
+    }
+
+    [Fact]
+    public async Task JoinsMultiPacketReplies()
+    {
+        var reply = string.Concat(Enumerable.Repeat("Steve has the following entity data: {é…}", 400)); // > 4096 chars, non-ASCII
+        var l = new TcpListener(IPAddress.Loopback, 0);
+        l.Start();
+        var server = FakeServer(l, "pw", reply);
+        using (var rcon = await RconClient.ConnectAsync("127.0.0.1", ((IPEndPoint)l.LocalEndpoint).Port, "pw"))
+        {
+            Assert.Equal(reply, await rcon.CommandAsync("data get entity Steve"));
+            Assert.Equal(reply, await rcon.CommandAsync("again"));
+            Assert.Equal(new string('x', 8192), await rcon.CommandAsync("exact")); // exact multiple of a chunk
+            Assert.Equal("", await rcon.CommandAsync("say hi"));
+        }
+        await server;
+        l.Stop();
+    }
+
+    [Fact]
+    public async Task WrongPasswordFails()
+    {
+        var l = new TcpListener(IPAddress.Loopback, 0);
+        l.Start();
+        _ = FakeServer(l, "pw", "");
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            RconClient.ConnectAsync("127.0.0.1", ((IPEndPoint)l.LocalEndpoint).Port, "nope"));
+        l.Stop();
+    }
+}
+
+public class ImportAndJavaTests
+{
+    [Fact]
+    public void ParsesAutoMcsFiles()
+    {
+        var ini = AutoMcsImport.ReadIni("[general]\nserverName = 26.2\nserverVersion = 26.3\nserverType = fabric\nallocatedMemory = 4\n\n[bkup]\nbkupMax = 5\n");
+        Assert.Equal("26.3", ini["serverVersion"]);
+        Assert.Equal("4", ini["allocatedMemory"]);
+
+        var fabric = "\"C:\\x\\oracle-java25\\bin\\java.exe\" -Xmx4G -Xms2G -XX:+UseG1GC -Dfoo=bar -jar server.jar nogui";
+        Assert.Equal(["-jar", "server.jar", "nogui"], AutoMcsImport.ParseLaunchArgs(fabric));
+        var forge = "\"C:\\x\\java.exe\" -Xmx6G -Xms3G  -Dlog4j2.formatMsgNoLookups=true @libraries/net/minecraftforge/forge/1.20.1-47.4.28/win_args.txt nogui";
+        Assert.Equal(["@libraries/net/minecraftforge/forge/1.20.1-47.4.28/win_args.txt", "nogui"], AutoMcsImport.ParseLaunchArgs(forge));
+    }
+
+    [Fact]
+    public void JavaVersionRules()
+    {
+        Assert.Equal(25, Versions.GuessJava("26.3"));
+        Assert.Equal(21, Versions.GuessJava("1.21.1"));
+        Assert.Equal(21, Versions.GuessJava("1.20.5"));
+        Assert.Equal(17, Versions.GuessJava("1.20.1"));
+        Assert.Equal(16, Versions.GuessJava("1.17.1"));
+        Assert.Equal(8, Versions.GuessJava("1.12.2"));
+
+        var home = Directory.CreateTempSubdirectory().FullName;
+        File.WriteAllText(Path.Combine(home, "release"), "IMPLEMENTOR=\"Oracle\"\nJAVA_VERSION=\"1.8.0_331\"\n");
+        Assert.Equal(8, Java.MajorOf(home));
+        File.WriteAllText(Path.Combine(home, "release"), "JAVA_VERSION=\"25.0.4\"\n");
+        Assert.Equal(25, Java.MajorOf(home));
+    }
+}
+
+public class LogTailTests
+{
+    [Fact]
+    public async Task FollowsAndNoticesReplacedFile()
+    {
+        var dir = Directory.CreateTempSubdirectory().FullName;
+        var path = Path.Combine(dir, "latest.log");
+        File.WriteAllText(path, "[10:00:00] old line\n");
+        var got = new List<string>();
+        using var tail = new LogTail(path, l => { lock (got) got.AddRange(l); }, fromEnd: true);
+        await Task.Delay(400);
+        File.AppendAllText(path, "[10:00:01] second\n");
+        await WaitFor(() => got.Contains("[10:00:01] second"));
+        // log4j replaces the file on server start; the new one is longer than nothing but starts differently
+        File.WriteAllText(path, "[11:22:33] fresh start, a longer first line than before\npartial");
+        await WaitFor(() => got.Contains("[11:22:33] fresh start, a longer first line than before"));
+        Assert.DoesNotContain("partial", got);
+        File.AppendAllText(path, " done\n");
+        await WaitFor(() => got.Contains("partial done"));
+    }
+
+    static async Task WaitFor(Func<bool> ok)
+    {
+        for (var i = 0; i < 40 && !ok(); i++) await Task.Delay(100);
+        Assert.True(ok());
+    }
+}

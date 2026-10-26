@@ -1,0 +1,94 @@
+using System.IO.Compression;
+using System.Text.RegularExpressions;
+
+namespace HostPilot.Core;
+
+/// <summary>
+/// Finds a Java runtime of the right major version, or downloads Temurin.
+/// Never trusts PATH: on this kind of machine PATH java is often an old Java 8.
+/// </summary>
+public static class Java
+{
+    public static async Task<string> ResolveAsync(int major, IProgress<string>? log = null, CancellationToken ct = default)
+    {
+        foreach (var home in Candidates())
+        {
+            var exe = Path.Combine(home, "bin", "java.exe");
+            if (File.Exists(exe) && MajorOf(home) == major) return exe;
+        }
+        return await DownloadAsync(major, log, ct);
+    }
+
+    static IEnumerable<string> Candidates()
+    {
+        var pf = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
+        var appData = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
+        string[] roots =
+        [
+            Paths.Java,
+            Path.Combine(pf, "Eclipse Adoptium"),
+            Path.Combine(pf, "Java"),
+            Path.Combine(pf, "Microsoft"),
+            Path.Combine(pf, "Zulu"),
+            Path.Combine(appData, ".auto-mcs", "Tools", "java"),
+        ];
+        foreach (var root in roots.Where(Directory.Exists))
+        foreach (var dir in Directory.GetDirectories(root))
+            yield return dir;
+    }
+
+    /// <summary>Major version from the JDK's release file ("1.8.0_331" → 8, "25.0.4" → 25), or 0.</summary>
+    public static int MajorOf(string home)
+    {
+        var release = Path.Combine(home, "release");
+        if (!File.Exists(release)) return 0;
+        var m = Regex.Match(File.ReadAllText(release), "JAVA_VERSION=\"(\\d+)(?:\\.(\\d+))?");
+        if (!m.Success) return 0;
+        var first = int.Parse(m.Groups[1].Value);
+        return first == 1 && m.Groups[2].Success ? int.Parse(m.Groups[2].Value) : first;
+    }
+
+    static async Task<string> DownloadAsync(int major, IProgress<string>? log, CancellationToken ct)
+    {
+        log?.Report($"Downloading Java {major} (Eclipse Temurin)…");
+        var zip = Path.Combine(Paths.Cache, $"temurin-{major}.zip");
+        await Http.DownloadAsync(
+            $"https://api.adoptium.net/v3/binary/latest/{major}/ga/windows/x64/jre/hotspot/normal/eclipse",
+            zip, null, log, ct);
+        var tmp = Path.Combine(Paths.Java, $".extract-{major}");
+        if (Directory.Exists(tmp)) Directory.Delete(tmp, true);
+        ZipFile.ExtractToDirectory(zip, tmp);
+        var inner = Directory.GetDirectories(tmp).Single();
+        var home = Path.Combine(Paths.Java, $"temurin-{major}");
+        if (Directory.Exists(home)) Directory.Delete(home, true);
+        Directory.Move(inner, home);
+        Directory.Delete(tmp, true);
+        File.Delete(zip);
+        return Path.Combine(home, "bin", "java.exe");
+    }
+
+    /// <summary>
+    /// JVM flags: Aikar's G1 set. Xms is half of Xmx rather than equal: on Windows the whole
+    /// Xms is committed at launch, and commit (not RAM) is what runs out on a gaming PC.
+    /// </summary>
+    public static List<string> Flags(int ramMb, int major)
+    {
+        var big = ramMb >= 12 * 1024;
+        var flags = new List<string>
+        {
+            $"-Xms{Math.Max(512, ramMb / 2)}M", $"-Xmx{ramMb}M",
+            "-XX:+UseG1GC", "-XX:+ParallelRefProcEnabled", "-XX:MaxGCPauseMillis=200",
+            "-XX:+UnlockExperimentalVMOptions", "-XX:+DisableExplicitGC",
+            $"-XX:G1NewSizePercent={(big ? 40 : 30)}", $"-XX:G1MaxNewSizePercent={(big ? 50 : 40)}",
+            $"-XX:G1HeapRegionSize={(big ? 16 : 8)}M", $"-XX:G1ReservePercent={(big ? 15 : 20)}",
+            "-XX:G1HeapWastePercent=5", "-XX:G1MixedGCCountTarget=4",
+            $"-XX:InitiatingHeapOccupancyPercent={(big ? 20 : 15)}",
+            "-XX:G1MixedGCLiveThresholdPercent=90", "-XX:G1RSetUpdatingPauseTimePercent=5",
+            "-XX:SurvivorRatio=32", "-XX:+PerfDisableSharedMem", "-XX:MaxTenuringThreshold=1",
+            "-Dusing.aikars.flags=https://mcflags.emc.gs", "-Daikars.new.flags=true",
+            "-Dlog4j2.formatMsgNoLookups=true",
+        };
+        if (major >= 24) flags.AddRange(["--enable-native-access=ALL-UNNAMED", "--sun-misc-unsafe-memory-access=allow"]);
+        return flags;
+    }
+}

@@ -1,0 +1,100 @@
+using System.Collections.Concurrent;
+
+namespace HostPilot.Core;
+
+/// <summary>All servers, plus background jobs (create, import, downloads) that report progress live.</summary>
+public sealed class ServerManager
+{
+    readonly ConcurrentDictionary<string, ServerInstance> _servers = new();
+    readonly ConcurrentDictionary<string, Job> _jobs = new();
+    public Hub Hub { get; }
+
+    public sealed class Job
+    {
+        public string Id { get; } = Guid.NewGuid().ToString("n")[..8];
+        public string Title { get; init; } = "";
+        public List<string> Lines { get; } = [];
+        public bool Done { get; set; }
+        public string? Error { get; set; }
+        public string? Result { get; set; }
+    }
+
+    public ServerManager(Hub hub)
+    {
+        Hub = hub;
+        foreach (var dir in Directory.GetDirectories(Paths.Servers))
+            if (File.Exists(Path.Combine(dir, ServerConfig.FileName)))
+                Add(dir).TryReattach();
+        _ = SampleLoop();
+    }
+
+    public IEnumerable<ServerInstance> All => _servers.Values.OrderBy(s => s.Config.Name, StringComparer.OrdinalIgnoreCase);
+
+    public ServerInstance Get(string id) =>
+        _servers.TryGetValue(id, out var s) ? s : throw new KeyNotFoundException($"No server '{id}'.");
+
+    public ServerInstance Add(string dir)
+    {
+        var s = new ServerInstance(dir, Hub);
+        _servers[s.Id] = s;
+        s.Push();
+        return s;
+    }
+
+    /// <summary>Moves the server folder to the Recycle Bin, so a mistake can be undone.</summary>
+    public void Delete(string id)
+    {
+        var s = Get(id);
+        if (s.IsRunning) throw new InvalidOperationException("Stop the server before deleting it.");
+        Microsoft.VisualBasic.FileIO.FileSystem.DeleteDirectory(s.Dir,
+            Microsoft.VisualBasic.FileIO.UIOption.OnlyErrorDialogs,
+            Microsoft.VisualBasic.FileIO.RecycleOption.SendToRecycleBin);
+        _servers.TryRemove(id, out _);
+        Hub.Broadcast(new { t = "deleted", id });
+    }
+
+    public IEnumerable<Job> Jobs => _jobs.Values;
+
+    /// <summary>Run work in the background; its progress lines stream to the panel.</summary>
+    public Job RunJob(string title, Func<IProgress<string>, Task<string?>> work)
+    {
+        var job = new Job { Title = title };
+        _jobs[job.Id] = job;
+        var progress = new Progress<string>(line =>
+        {
+            lock (job.Lines) job.Lines.Add(line);
+            Hub.Broadcast(new { t = "job", job });
+        });
+        Hub.Broadcast(new { t = "job", job });
+        _ = Task.Run(async () =>
+        {
+            try { job.Result = await work(progress); }
+            catch (Exception e) { job.Error = e.Message; }
+            job.Done = true;
+            Hub.Broadcast(new { t = "job", job });
+            await Task.Delay(TimeSpan.FromMinutes(5));
+            _jobs.TryRemove(job.Id, out _);
+        });
+        return job;
+    }
+
+    async Task SampleLoop()
+    {
+        var tick = 0;
+        while (true)
+        {
+            await Task.Delay(2000);
+            tick++;
+            foreach (var s in _servers.Values)
+            {
+                s.Sample();
+                if (tick % 15 == 0) _ = s.RefreshPlayersAsync(); // catch joins the log missed
+            }
+            Hub.Broadcast(new
+            {
+                t = "stats",
+                stats = _servers.Values.Select(s => new { s.Id, Cpu = Math.Round(s.Cpu, 1), s.RamMb }),
+            });
+        }
+    }
+}

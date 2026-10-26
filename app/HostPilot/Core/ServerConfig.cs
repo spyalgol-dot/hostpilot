@@ -1,0 +1,25 @@
+namespace HostPilot.Core;
+
+/// <summary>HostPilot's own settings for one server, stored as hostpilot.json in its folder.
+/// Port, RCON and gameplay settings live in server.properties, the server's own source of truth.</summary>
+public sealed class ServerConfig
+{
+    public const string FileName = "hostpilot.json";
+
+    public string Name { get; set; } = "";
+    public string McVersion { get; set; } = "";
+    public string Loader { get; set; } = "fabric";
+    public string? LoaderVersion { get; set; }
+    public int RamMb { get; set; } = 4096;
+    /// <summary>Full path to java.exe; null picks the right version automatically.</summary>
+    public string? JavaPath { get; set; }
+    /// <summary>Everything after the JVM flags: "-jar x.jar nogui" or "@libraries/.../win_args.txt nogui".</summary>
+    public List<string> LaunchArgs { get; set; } = ["-jar", "server.jar", "nogui"];
+    public string ExtraJvmArgs { get; set; } = "";
+    public bool AutoRestart { get; set; } = true;
+    public List<string> Owners { get; set; } = [];
+    public string? ImportedFrom { get; set; }
+
+    public static ServerConfig Load(string dir) => Json.Read<ServerConfig>(Path.Combine(dir, FileName)) ?? new ServerConfig();
+    public void Save(string dir) => Json.Write(Path.Combine(dir, FileName), this);
+}

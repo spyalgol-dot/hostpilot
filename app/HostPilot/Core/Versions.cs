@@ -1,0 +1,93 @@
+using System.Text.Json.Nodes;
+
+namespace HostPilot.Core;
+
+/// <summary>Minecraft versions from Mojang's launcher metadata, Fabric versions from meta.fabricmc.net.</summary>
+public static class Versions
+{
+    const string Manifest = "https://piston-meta.mojang.com/mc/game/version_manifest_v2.json";
+    const string FabricMeta = "https://meta.fabricmc.net/v2";
+
+    static JsonNode? _manifest;
+    static DateTime _manifestAt;
+
+    static async Task<JsonNode> ManifestAsync(CancellationToken ct)
+    {
+        if (_manifest == null || DateTime.UtcNow - _manifestAt > TimeSpan.FromHours(1))
+        {
+            _manifest = await Http.GetJsonAsync<JsonNode>(Manifest, ct) ?? throw new InvalidOperationException("Empty version list.");
+            _manifestAt = DateTime.UtcNow;
+        }
+        return _manifest;
+    }
+
+    /// <summary>Release versions that Fabric supports, newest first.</summary>
+    public static async Task<List<string>> FabricReleasesAsync(CancellationToken ct = default)
+    {
+        var fabric = (await Http.GetJsonAsync<JsonArray>($"{FabricMeta}/versions/game", ct))!
+            .Where(v => v!["stable"]!.GetValue<bool>())
+            .Select(v => v!["version"]!.GetValue<string>())
+            .ToHashSet();
+        return (await ManifestAsync(ct))["versions"]!.AsArray()
+            .Where(v => v!["type"]!.GetValue<string>() == "release")
+            .Select(v => v!["id"]!.GetValue<string>())
+            .Where(fabric.Contains)
+            .ToList();
+    }
+
+    /// <summary>The version's own JSON (java version, jar downloads). Cached on disk: it never changes.</summary>
+    public static async Task<JsonNode> VersionJsonAsync(string id, CancellationToken ct = default)
+    {
+        var cache = Path.Combine(Paths.Cache, "versions", id + ".json");
+        if (File.Exists(cache)) return JsonNode.Parse(await File.ReadAllTextAsync(cache, ct))!;
+        var entry = (await ManifestAsync(ct))["versions"]!.AsArray()
+                        .FirstOrDefault(v => v!["id"]!.GetValue<string>() == id)
+                    ?? throw new InvalidOperationException($"Unknown Minecraft version {id}.");
+        var json = await Http.Client.GetStringAsync(entry["url"]!.GetValue<string>(), ct);
+        Directory.CreateDirectory(Path.GetDirectoryName(cache)!);
+        await File.WriteAllTextAsync(cache, json, ct);
+        return JsonNode.Parse(json)!;
+    }
+
+    public static async Task<int> JavaMajorAsync(string id, CancellationToken ct = default)
+    {
+        try
+        {
+            return (await VersionJsonAsync(id, ct))["javaVersion"]?["majorVersion"]?.GetValue<int>() ?? 8;
+        }
+        catch (Exception) when (!ct.IsCancellationRequested)
+        {
+            return GuessJava(id); // offline: fall back to the known rules
+        }
+    }
+
+    /// <summary>Same rules Mojang ships: 26.x→25, 1.20.5+→21, 1.18+→17, 1.17→16, older→8.</summary>
+    public static int GuessJava(string id)
+    {
+        var parts = id.Split('.', '-').Select(p => int.TryParse(p, out var n) ? n : 0).ToArray();
+        if (parts[0] >= 26) return 25;
+        var (minor, patch) = (parts.ElementAtOrDefault(1), parts.ElementAtOrDefault(2));
+        if (minor > 20 || (minor == 20 && patch >= 5)) return 21;
+        if (minor >= 18) return 17;
+        return minor == 17 ? 16 : 8;
+    }
+
+    public static async Task<(string url, string sha1)> ServerJarAsync(string id, CancellationToken ct = default)
+    {
+        var server = (await VersionJsonAsync(id, ct))["downloads"]?["server"]
+                     ?? throw new InvalidOperationException($"Minecraft {id} has no server download.");
+        return (server["url"]!.GetValue<string>(), server["sha1"]!.GetValue<string>());
+    }
+
+    public static async Task<(string loader, string installer)> FabricLatestAsync(CancellationToken ct = default)
+    {
+        static string Stable(JsonArray a) =>
+            a.First(v => v!["stable"]!.GetValue<bool>())!["version"]!.GetValue<string>();
+        var loader = Stable((await Http.GetJsonAsync<JsonArray>($"{FabricMeta}/versions/loader", ct))!);
+        var installer = Stable((await Http.GetJsonAsync<JsonArray>($"{FabricMeta}/versions/installer", ct))!);
+        return (loader, installer);
+    }
+
+    public static string FabricServerLauncherUrl(string mc, string loader, string installer) =>
+        $"{FabricMeta}/versions/loader/{mc}/{loader}/{installer}/server/jar";
+}

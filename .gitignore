@@ -1,0 +1,9 @@
+bin/
+obj/
+.vs/
+*.user
+link/.gradle/
+link/build/
+link/run/
+.idea/
+*.log
