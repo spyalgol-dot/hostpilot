@@ -119,7 +119,7 @@ function Inventory({ mc, inv, ender, sel, setSel, move, readOnly }) {
   return html`<div class="invwrap">
     <div class="inv">
       <div class="gear">${ARMOR.map(([s, h]) => S('inv', s, h))}${S('inv', 40, 'offhand')}</div>
-      <div class="main">
+      <div class="inv-main">
         <div class="grid9">${range(9, 36).map(i => S('inv', i))}</div>
         <div class="grid9 hotbar">${range(0, 9).map(i => S('inv', i))}</div>
       </div>
@@ -261,6 +261,7 @@ function PlayerDetail({ server, player, live, dispatch, refreshList }) {
         <button class="btn danger" onClick=${() => list(player.banned ? 'pardon' : 'ban')}>${player.banned ? 'Unban' : 'Ban'}</button>`}
     </div>
     ${(err || msg) && html`<div class=${err ? 'err' : 'ok'} style="margin-top:10px">${err || msg}</div>`}
+    <${Network} server=${server} player=${player} online=${online} run=${run} />
 
     <div class="card" style="margin-top:16px">
       <div class="row" style="margin-bottom:12px"><h3 style="margin:0">Inventory</h3>${!online && inv && html`<span class="badge">from their save file</span>`}
@@ -308,6 +309,29 @@ function PlayerDetail({ server, player, live, dispatch, refreshList }) {
   </div>`;
 }
 
+// ---------- connection ----------
+
+function Network({ server, player, online, run }) {
+  const [net, setNet] = useState(null);
+  const check = () => { setNet('…'); api('GET', `/servers/${server.id}/players/${player.uuid}/net`).then(setNet).catch(e => setNet({ error: e.message })); };
+  useEffect(() => { setNet(null); if (online) check(); }, [player.uuid, online]);
+  if (!online && !player.lockedTo) return null;
+  return html`<div class="card" style="margin-top:16px"><h3>Connection</h3>
+    ${online && net === '…' && html`<p class="sub">Pinging over Tailscale…</p>`}
+    ${online && net?.error && html`<p class="sub">${net.error}</p>`}
+    ${online && net?.local && html`<p class="sub">Playing on this PC.</p>`}
+    ${online && net && !net.local && net !== '…' && !net.error && (net.viaTailscale
+      ? html`<p style="margin:0">Tailscale account: <b>${net.user}</b> · ${net.direct
+          ? html`<span class="ok">direct</span> · ${net.ms} ms`
+          : html`<span style="color:var(--warn)">relayed (${net.via})</span>${net.ms ? ` · ${net.ms} ms` : ''}`}
+          <button class="btn ghost small" onClick=${check}>Ping again</button></p>
+        ${!net.direct && html`<p class="sub">Relayed traffic goes through a Tailscale server, which adds ping. It usually turns direct by itself after a minute of playing. If it never does, their router or yours is blocking UDP: allow UDP port 41641, or turn on UPnP on the router.</p>`}`
+      : html`<p class="sub">Not connected through Tailscale (LAN or direct internet).</p>`)}
+    ${player.lockedTo && html`<p class="sub" style="margin:${online ? '8px' : '0'} 0 0">Name locked to ${player.lockedTo}'s Tailscale account.
+      <button class="btn ghost small" onClick=${() => run({ op: 'unlock' })}>Unlock</button></p>`}
+  </div>`;
+}
+
 // ---------- tab ----------
 
 export function Players({ server, live, dispatch }) {
@@ -331,7 +355,7 @@ export function Players({ server, live, dispatch }) {
         return html`<button class=${`prow ${p.uuid === selected ? 'active' : ''}`} onClick=${() => setSelected(p.uuid)}>
           <span class="avatar">${p.name[0]?.toUpperCase()}</span>
           <span class="grow"><div>${p.name}${p.owner ? ' ★' : ''}</div>
-            <div class="meta">${info ? html`<span style="color:var(--accent)">online</span> · ${info.ping} ms` : 'offline'}</div></span>
+            <div class="meta">${info ? html`<span style="color:var(--accent)">online</span> · ${info.ping} ms${p.relayed ? html` · <span style="color:var(--warn)">relayed</span>` : ''}` : 'offline'}</div></span>
         </button>`;
       })}
     </div>

@@ -178,3 +178,83 @@ public class LogTailTests
         Assert.True(ok());
     }
 }
+
+public class TailscaleTests
+{
+    const string Status = """
+    {
+      "BackendState": "Running",
+      "Self": { "DNSName": "msi.tailnet.ts.net.", "TailscaleIPs": ["100.64.0.10", "fd7a:115c:a1e0::10"], "UserID": 1 },
+      "User": { "1": { "LoginName": "host@example.com", "DisplayName": "Host" }, "2": { "LoginName": "alex@example.com", "DisplayName": "Alex" } },
+      "Peer": {
+        "a": { "TailscaleIPs": ["100.109.34.88", "fd7a:115c:a1e0::5001:22e6"], "UserID": 2, "Online": true, "CurAddr": "", "Relay": "jnb" },
+        "b": { "TailscaleIPs": ["100.88.245.7"], "UserID": 2, "Online": true, "CurAddr": "41.1.2.3:41641", "Relay": "jnb" }
+      }
+    }
+    """;
+
+    [Fact]
+    public void ParsesPeersAndRelays()
+    {
+        var s = Tailscale.Parse(Status);
+        Assert.True(s.Running);
+        Assert.Equal("msi.tailnet.ts.net", s.DnsName);
+        Assert.Equal("1", s.SelfUserId);
+        Assert.Equal("Alex", s.ByIp["100.109.34.88"].User);
+        Assert.False(s.ByIp["100.109.34.88"].Direct);
+        Assert.True(s.ByIp["100.88.245.7"].Direct);
+
+        Tailscale.Use(s);
+        Assert.Equal("2", Tailscale.Who("100.88.245.7").userId);
+        Assert.Equal("2", Tailscale.Who("fd7a:115c:a1e0:0:0:0:5001:22e6").userId); // Java's long IPv6 form
+        Assert.Equal("1", Tailscale.Who("127.0.0.1").userId);
+        Assert.Equal("1", Tailscale.Who("100.64.0.10").userId);
+        Assert.Null(Tailscale.Who("100.70.0.9").userId);
+    }
+
+    [Fact]
+    public void OfflineIdsMatchTheGame() => Assert.Equal("b50ad385-829d-3141-a216-7e7d7539ba7f", UuidMigration.OfflineUuid("Notch"));
+}
+
+public class SleepListenerTests
+{
+    static byte[] Handshake(int next) =>
+        [.. SleepListener.VarInt(0), .. SleepListener.VarInt(777), .. SleepListener.String("msi.tailnet.ts.net"), 0x64, 0xa2, .. SleepListener.VarInt(next)];
+
+    [Fact]
+    public async Task AnswersPingsAndWakesOnceOnJoin()
+    {
+        var port = Net.FreePort(40000);
+        var wakes = 0;
+        using var sleeper = new SleepListener(port, "asleep", () => { Interlocked.Increment(ref wakes); return Task.CompletedTask; });
+        sleeper.Start();
+
+        using (var c = new TcpClient("127.0.0.1", port))
+        {
+            var s = c.GetStream();
+            await SleepListener.WritePacket(s, 0, Handshake(1)[1..], default);
+            await SleepListener.WritePacket(s, 0, [], default);
+            var status = await SleepListener.ReadPacket(s, default);
+            var pos = 1;
+            var len = SleepListener.ReadVarInt(status, ref pos);
+            var json = Encoding.UTF8.GetString(status, pos, len);
+            Assert.True(json.Contains("\"protocol\":777"), json);
+            Assert.Contains("asleep", json);
+            await SleepListener.WritePacket(s, 1, [1, 2, 3, 4, 5, 6, 7, 8], default);
+            var pong = await SleepListener.ReadPacket(s, default);
+            Assert.Equal(new byte[] { 1, 1, 2, 3, 4, 5, 6, 7, 8 }, pong);
+        }
+        for (var i = 0; i < 2; i++)
+        {
+            using var c = new TcpClient("127.0.0.1", port);
+            var s = c.GetStream();
+            await SleepListener.WritePacket(s, 0, Handshake(2)[1..], default);
+            await SleepListener.WritePacket(s, 0, SleepListener.String("Steve"), default);
+            var bye = await SleepListener.ReadPacket(s, default);
+            Assert.Equal(0, bye[0]);
+            Assert.Contains("starting", Encoding.UTF8.GetString(bye));
+        }
+        for (var i = 0; i < 20 && wakes == 0; i++) await Task.Delay(50);
+        Assert.Equal(1, wakes);
+    }
+}

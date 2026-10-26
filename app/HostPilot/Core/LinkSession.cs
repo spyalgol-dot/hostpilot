@@ -86,6 +86,7 @@ public sealed class LinkSession
                 }
                 foreach (var gone in Players.Keys.Where(k => !online.Contains(k)).ToList()) Players.TryRemove(gone, out _);
                 _server.SetPlayers(Players.Values.Select(p => p.Name).Order(StringComparer.OrdinalIgnoreCase).ToList());
+                _server.LockNames(Players.Values);
                 _hub.Broadcast(new { t = "players", id = _server.Id, players = m["players"] });
                 break;
             }
@@ -151,7 +152,16 @@ public sealed class LinkSession
             return await tcs.Task;
     }
 
-    public Task PushSettingsAsync() =>
-        RequestAsync(new JsonObject { ["op"] = "settings", ["settings"] = LinkSetup.Settings(_server) })
+    string? _lastSettings;
+
+    /// <summary>Sends owners/guard settings; skipped when nothing changed unless forced.</summary>
+    public Task PushSettingsAsync(bool force = true)
+    {
+        var settings = LinkSetup.Settings(_server);
+        var text = settings.ToJsonString();
+        if (!force && text == _lastSettings) return Task.CompletedTask;
+        _lastSettings = text;
+        return RequestAsync(new JsonObject { ["op"] = "settings", ["settings"] = settings })
             .ContinueWith(_ => { }, TaskScheduler.Default);
+    }
 }

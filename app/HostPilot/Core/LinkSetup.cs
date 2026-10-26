@@ -40,6 +40,7 @@ public static class LinkSetup
         File.Copy(jar, Path.Combine(mods, Path.GetFileName(jar)), true);
 
         if (string.IsNullOrEmpty(s.Config.LinkToken)) s.UpdateConfig(c => c.LinkToken = Files.RandomToken());
+        if (Tailscale.Installed) await Tailscale.StatusAsync(fresh: true); // the join guard needs today's device list
         var config = Settings(s);
         config["url"] = $"ws://127.0.0.1:{AppPort}/link/{s.Id}?token={s.Config.LinkToken}";
         Directory.CreateDirectory(Path.Combine(s.Dir, "config"));
@@ -47,8 +48,22 @@ public static class LinkSetup
     }
 
     /// <summary>The live-updatable part of the mod's settings: owners and (with Tailscale) the join guard.</summary>
-    public static JsonObject Settings(ServerInstance s) => new()
+    public static JsonObject Settings(ServerInstance s)
     {
-        ["owners"] = new JsonArray(s.Config.Owners.Select(o => (JsonNode)o).ToArray()),
-    };
+        var ts = Tailscale.Cached;
+        var cracked = s.Props().Get("online-mode") == "false";
+        var peers = new JsonObject();
+        foreach (var (ip, p) in ts?.ByIp ?? []) peers[ip] = p.UserId;
+        var locks = new JsonObject();
+        if (s.Config.LockNames)
+            foreach (var (name, user) in s.Config.NameLocks) locks[name] = user;
+        return new JsonObject
+        {
+            ["owners"] = new JsonArray(s.Config.Owners.Select(o => (JsonNode)o).ToArray()),
+            ["tailscaleOnly"] = cracked && s.Config.TailscaleOnly && ts?.Running == true,
+            ["self"] = ts?.SelfUserId,
+            ["peers"] = peers,
+            ["nameLocks"] = locks,
+        };
+    }
 }

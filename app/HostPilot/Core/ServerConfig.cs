@@ -21,6 +21,23 @@ public sealed class ServerConfig
     public string? ImportedFrom { get; set; }
     /// <summary>Shared secret the Link mod presents when it connects back to the app.</summary>
     public string? LinkToken { get; set; }
+    /// <summary>With TLauncher players allowed: only Tailscale and this PC may join.</summary>
+    public bool TailscaleOnly { get; set; } = true;
+    /// <summary>Lock each player name to the Tailscale account it first joined from.</summary>
+    public bool LockNames { get; set; } = true;
+    /// <summary>Lower-case player name → Tailscale user ID.</summary>
+    public Dictionary<string, string> NameLocks { get; set; } = [];
+    /// <summary>Stop the server after this many minutes with nobody online; the first join wakes it. 0 = never.</summary>
+    public int SleepAfterMinutes { get; set; }
+    /// <summary>True while asleep, so an app restart keeps listening for players.</summary>
+    public bool Asleep { get; set; }
+    /// <summary>Automatic backup every N hours while running; 0 = off.</summary>
+    public int BackupEveryHours { get; set; } = 12;
+    public int BackupKeep { get; set; } = 10;
+    public List<ScheduledTask> Schedule { get; set; } = [];
+    /// <summary>Discord webhook URL for up/down/crash/join/death messages; empty = off.</summary>
+    public string? DiscordWebhook { get; set; }
+    public bool DiscordJoins { get; set; } = true;
 
     public static ServerConfig Load(string dir) => Json.Read<ServerConfig>(Path.Combine(dir, FileName)) ?? new ServerConfig();
     public void Save(string dir) => Json.Write(Path.Combine(dir, FileName), this);

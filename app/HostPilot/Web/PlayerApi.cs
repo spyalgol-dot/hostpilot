@@ -43,11 +43,23 @@ public static class PlayerApi
         one.MapGet("/players", (string id) => Try(() =>
         {
             var s = mgr.Get(id);
-            return Task.FromResult(Results.Ok(PlayerDirectory.List(s).Select(k => new
+            return Task.FromResult(Results.Ok(PlayerDirectory.List(s).Select(k =>
             {
-                k.Uuid, k.Name, k.Online, k.Op, k.Whitelisted, k.Banned,
-                Owner = s.Config.Owners.Contains(k.Name, StringComparer.OrdinalIgnoreCase),
-                Info = s.Link?.Players.GetValueOrDefault(k.Uuid)?.Info,
+                var info = s.Link?.Players.GetValueOrDefault(k.Uuid)?.Info;
+                var ip = (string?)info?["ip"];
+                var (_, user) = Tailscale.Who(ip);
+                var peer = ip != null && Tailscale.Cached?.ByIp.TryGetValue(ip, out var pr) == true ? pr : null;
+                var lockedTo = s.Config.NameLocks.GetValueOrDefault(k.Name.ToLowerInvariant());
+                return new
+                {
+                    k.Uuid, k.Name, k.Online, k.Op, k.Whitelisted, k.Banned,
+                    Owner = s.Config.Owners.Contains(k.Name, StringComparer.OrdinalIgnoreCase),
+                    Info = info,
+                    Tailscale = user,
+                    Relayed = peer != null && !peer.Direct ? peer.Relay ?? "relay" : null,
+                    LockedTo = lockedTo == null ? null : Tailscale.Cached?.ByIp.Values.FirstOrDefault(p => p.UserId == lockedTo)?.User
+                                                         ?? (lockedTo == Tailscale.Cached?.SelfUserId ? Tailscale.Cached?.SelfUser : "a Tailscale account"),
+                };
             })));
         }));
 
@@ -92,6 +104,12 @@ public static class PlayerApi
                 "whitelist" => $"whitelist add {name}", "unwhitelist" => $"whitelist remove {name}",
                 _ => null,
             };
+            if (op == "unlock")
+            {
+                s.UpdateConfig(c => c.NameLocks.Remove((name ?? "").ToLowerInvariant()));
+                if (s.Link != null) await s.Link.PushSettingsAsync();
+                return Results.Ok(new { output = $"{name} can now join from any Tailscale account (it locks again on their next join)." });
+            }
             if (command != null)
             {
                 if (name is null or "?" || !Regex.IsMatch(name, "^[A-Za-z0-9_]{1,16}$"))
@@ -102,6 +120,17 @@ public static class PlayerApi
             var link = s.Link ?? throw new InvalidOperationException("The server isn't connected to HostPilot (start it, and use Fabric 26.3).");
             req["uuid"] = uuid;
             return Results.Ok(await link.RequestAsync(req));
+        }));
+
+        one.MapGet("/players/{uuid}/net", (string id, string uuid) => Try(async () =>
+        {
+            var info = mgr.Get(id).Link?.Players.GetValueOrDefault(uuid)?.Info;
+            var ip = (string?)info?["ip"] ?? throw new InvalidOperationException("They're not online.");
+            var (_, user) = Tailscale.Who(ip);
+            var local = user != null && user == Tailscale.Cached?.SelfUser && !Tailscale.Cached!.ByIp.ContainsKey(ip);
+            if (local) return Results.Ok(new { user, local = true });
+            var ping = await Tailscale.PingAsync(ip);
+            return Results.Ok(new { user, local = false, direct = ping?.direct, ms = ping?.ms, via = ping?.via, viaTailscale = user != null });
         }));
 
         one.MapGet("/players/{uuid}/snapshots/{file}", (string id, string uuid, string file) =>

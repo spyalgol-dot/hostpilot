@@ -1,6 +1,8 @@
 import { html, render, useState, useEffect, useRef, useReducer } from './vendor/preact-htm.js';
 import { api } from './api.js';
 import { Players } from './players.js';
+import { ModsTab, ModrinthSearch } from './mods.js';
+import { WorldTab, CrashBox, DiscordCard } from './world.js';
 
 const LOG_MAX = 2000;
 
@@ -117,7 +119,7 @@ function RamSlider({ value, onChange, system }) {
 function NewServer({ onClose, onCreated }) {
   const [versions, setVersions] = useState(null);
   const [system, setSystem] = useState(null);
-  const [f, setF] = useState({ name: '', mcVersion: '', ramMb: 4096, port: 25565, allowCracked: true, acceptEula: false });
+  const [f, setF] = useState({ name: '', mcVersion: '', ramMb: 4096, port: 25565, allowCracked: true, acceptEula: false, optimize: true });
   const [err, setErr] = useState('');
   const set = (k, v) => setF(x => ({ ...x, [k]: v }));
 
@@ -127,31 +129,52 @@ function NewServer({ onClose, onCreated }) {
     api('GET', '/free-port').then(p => set('port', p));
   }, []);
 
+  const [mode, setMode] = useState('fresh');
+  const [pack, setPack] = useState(null);
+  const [file, setFile] = useState(null);
   const create = async () => {
     setErr('');
-    try { onCreated(await api('POST', '/servers', f)); } catch (e) { setErr(e.message); }
+    try {
+      if (mode === 'fresh') return onCreated(await api('POST', '/servers', f));
+      if (pack) return onCreated(await api('POST', '/modpacks/install', { project: pack.project_id, mcVersion: '', name: f.name, ramMb: f.ramMb, port: f.port, allowCracked: f.allowCracked, acceptEula: f.acceptEula }));
+      const q = new URLSearchParams({ name: f.name, ramMb: f.ramMb, port: f.port, allowCracked: f.allowCracked, acceptEula: f.acceptEula });
+      const r = await fetch(`/api/modpacks/upload?${q}`, { method: 'POST', headers: { 'X-HostPilot': '1', 'Content-Type': 'application/octet-stream' }, body: file });
+      const data = await r.json();
+      if (!r.ok) throw new Error(data.error || r.statusText);
+      onCreated(data);
+    } catch (e) { setErr(e.message); }
   };
+  const ready = f.name.trim() && f.acceptEula && (mode === 'fresh' ? f.mcVersion : pack || file);
 
   return html`<${Modal} title="New Fabric server" onClose=${onClose}>
+    <div class="seg">
+      <button class=${mode === 'fresh' ? 'on' : ''} onClick=${() => setMode('fresh')}>Fresh server</button>
+      <button class=${mode === 'pack' ? 'on' : ''} onClick=${() => setMode('pack')}>From a modpack</button>
+    </div>
     <label class="field"><span>Name</span>
       <input type="text" value=${f.name} placeholder="Friends SMP" onInput=${e => set('name', e.target.value)} autofocus /></label>
+    ${mode === 'pack' && html`<div class="field"><span>Modpack (Fabric packs from Modrinth)</span>
+      <${ModrinthSearch} type="modpack" mc="" picked=${pack?.project_id} onPick=${h => { setPack(h); setFile(null); if (!f.name.trim()) set('name', h.title); }} />
+      <small>Or use a .mrpack file: <input type="file" accept=".mrpack" onChange=${e => { setFile(e.target.files[0]); setPack(null); }} /></small></div>`}
     <div class="grid2">
-      <label class="field"><span>Minecraft version</span>
+      ${mode === 'fresh' && html`<label class="field"><span>Minecraft version</span>
         <select value=${f.mcVersion} onChange=${e => set('mcVersion', e.target.value)} disabled=${!versions}>
           ${(versions || ['Loading…']).map(v => html`<option value=${v}>${v}</option>`)}
-        </select></label>
+        </select></label>`}
       <label class="field"><span>Port</span>
         <input type="number" value=${f.port} onInput=${e => set('port', +e.target.value)} /></label>
     </div>
     <${RamSlider} value=${f.ramMb} onChange=${v => set('ramMb', v)} system=${system} />
     <${Check} checked=${f.allowCracked} onChange=${v => set('allowCracked', v)}
       label="Allow TLauncher (non-premium) players" hint="Turns off Mojang login checks. Keep the server reachable only over Tailscale." />
+    ${mode === 'fresh' && html`<${Check} checked=${f.optimize} onChange=${v => set('optimize', v)}
+      label="Add performance mods (recommended)" hint="Lithium, C2ME, FerriteCore, ScalableLux, Krypton, spark and Chunky. Server-side only: players don't need them." />`}
     <${Check} checked=${f.acceptEula} onChange=${v => set('acceptEula', v)}
       label=${html`I accept the <a href="https://aka.ms/MinecraftEULA" target="_blank">Minecraft EULA</a>`} />
     ${err && html`<div class="err">${err}</div>`}
     <div class="foot">
       <button class="btn ghost" onClick=${onClose}>Cancel</button>
-      <button class="btn primary" onClick=${create} disabled=${!f.name.trim() || !f.mcVersion || !f.acceptEula}>Create server</button>
+      <button class="btn primary" onClick=${create} disabled=${!ready}>Create server</button>
     </div>
   <//>`;
 }
@@ -242,12 +265,42 @@ const PROPS = [
   ['server-port', 'Port', 'number'],
   ['level-seed', 'World seed (new worlds only)', 'text'],
 ];
+const PRESETS = [
+  ['Low-end PC', { 'view-distance': '6', 'simulation-distance': '4', 'entity-broadcast-range-percentage': '75' }],
+  ['Balanced', { 'view-distance': '10', 'simulation-distance': '6', 'entity-broadcast-range-percentage': '100' }],
+  ['Quality', { 'view-distance': '16', 'simulation-distance': '10', 'entity-broadcast-range-percentage': '100' }],
+];
 const TOGGLES = [
   ['pvp', 'PvP', 'Players can hurt each other'],
   ['white-list', 'Whitelist only', 'Only whitelisted players can join'],
   ['allow-flight', 'Allow flight', 'Stops kicks for "flying" (needed by some mods)'],
   ['hardcore', 'Hardcore', 'One life; dead players become spectators'],
 ];
+
+function GameRules({ server }) {
+  const [rules, setRules] = useState(null);
+  const [q, setQ] = useState('');
+  const [err, setErr] = useState('');
+  useEffect(() => { api('GET', `/servers/${server.id}/gamerules`).then(setRules).catch(e => setErr(e.message)); }, [server.id]);
+  const set = async (name, value) => {
+    setErr('');
+    try {
+      await api('PUT', `/servers/${server.id}/gamerules`, { name, value: String(value) });
+      setRules(rs => rs.map(r => r.name === name ? { ...r, value: String(value) } : r));
+    } catch (e) { setErr(e.message); }
+  };
+  const shown = (rules || []).filter(r => r.name.includes(q.trim().toLowerCase().replace(/ /g, '_')));
+  return html`<div class="card"><h3>Game rules</h3>
+    <p class="sub" style="margin-top:-6px">Changes apply right away. Keep inventory, PvP, mob griefing and more.</p>
+    <input type="text" placeholder="Filter, e.g. keep" value=${q} onInput=${e => setQ(e.target.value)} style="margin-bottom:10px" />
+    ${err && html`<div class="err">${err}</div>`}
+    ${!rules && !err && html`<p class="sub">Loading…</p>`}
+    <div class="rules">${shown.map(r => r.value === 'true' || r.value === 'false'
+      ? html`<${Check} checked=${r.value === 'true'} onChange=${v => set(r.name, v)} label=${r.name.replace(/_/g, ' ')} />`
+      : html`<label class="rule-num"><span>${r.name.replace(/_/g, ' ')}</span>
+          <input type="number" value=${r.value} onChange=${e => set(r.name, e.target.value)} /></label>`)}</div>
+  </div>`;
+}
 
 function Settings({ server, system, onDeleted }) {
   const [props, setProps] = useState(null);
@@ -264,6 +317,8 @@ function Settings({ server, system, onDeleted }) {
   if (!props || !config) return html`<p class="sub">${err || 'Loading…'}</p>`;
 
   const val = k => edits[k] ?? props[k] ?? '';
+  // A server that has run once lists every setting it has; hide ones its version dropped (26.x moved pvp to game rules).
+  const known = k => !('level-name' in props) || k in props;
   const set = (k, v) => setEdits(x => ({ ...x, [k]: String(v) }));
   const cfg = k => cfgEdits[k] ?? config[k];
   const setCfg = (k, v) => setCfgEdits(x => ({ ...x, [k]: v }));
@@ -272,7 +327,12 @@ function Settings({ server, system, onDeleted }) {
   const save = async () => {
     setErr(''); setMsg('');
     try {
+      const modeChanged = 'online-mode' in edits && edits['online-mode'] !== props['online-mode'];
       if (Object.keys(edits).length) await api('PUT', `/servers/${server.id}/properties`, edits);
+      if (modeChanged && confirm(`Allowing or blocking TLauncher players gives everyone a new player ID, so their items and stats would seem to reset.
+
+Move everyone's save files to their new IDs now? (A backup is made first. The server must be stopped.)`))
+        await api('POST', `/servers/${server.id}/migrate-ids`, { toOffline: edits['online-mode'] === 'false' });
       if (Object.keys(cfgEdits).length) await api('PUT', `/servers/${server.id}/config`, cfgEdits);
       await load();
       setMsg(server.state === 'running' ? 'Saved. Restart the server to apply.' : 'Saved.');
@@ -286,19 +346,36 @@ function Settings({ server, system, onDeleted }) {
   return html`
     <div class="card"><h3>Gameplay</h3>
       <div class="grid2">
-        ${PROPS.map(([k, label, type]) => html`<label class="field"><span>${label}</span>
+        ${PROPS.filter(([k]) => known(k)).map(([k, label, type]) => html`<label class="field"><span>${label}</span>
           ${Array.isArray(type)
             ? html`<select value=${val(k)} onChange=${e => set(k, e.target.value)}>${type.map(o => html`<option value=${o}>${o}</option>`)}</select>`
             : html`<input type=${type} value=${val(k)} onInput=${e => set(k, e.target.value)} />`}
         </label>`)}
       </div>
       <${Check} checked=${val('online-mode') === 'false'} onChange=${v => set('online-mode', v ? 'false' : 'true')}
-        label="Allow TLauncher (non-premium) players" hint="Changing this changes everyone's player ID, so inventories look reset. A migration tool is coming." />
-      ${TOGGLES.map(([k, label, hint]) => html`<${Check} checked=${val(k) === 'true'} onChange=${v => set(k, v)} label=${label} hint=${hint} />`)}
+        label="Allow TLauncher (non-premium) players" hint="Changing this gives everyone a new player ID; HostPilot offers to move their items over when you save." />
+      ${TOGGLES.filter(([k]) => known(k)).map(([k, label, hint]) => html`<${Check} checked=${val(k) === 'true'} onChange=${v => set(k, v)} label=${label} hint=${hint} />`)}
     </div>
+    <div class="card"><h3>Who can join</h3>
+      <${Check} checked=${cfg('tailscaleOnly')} onChange=${v => setCfg('tailscaleOnly', v)}
+        label="Only players on Tailscale (when TLauncher players are allowed)" hint="Without Mojang logins, this stops strangers from the internet joining under any name." />
+      <${Check} checked=${cfg('lockNames')} onChange=${v => setCfg('lockNames', v)}
+        label="Lock each name to its Tailscale account" hint="The first account a name joins from owns it, so nobody can log in as you or your friends. Unlock a name on the Players tab." />
+      <p class="sub" style="margin:0">These need the HostPilot Link mod (Fabric 26.3).</p>
+    </div>
+    ${server.state === 'running' && html`<${GameRules} server=${server} />`}
+    <${DiscordCard} server=${server} />
     <div class="card"><h3>Performance</h3>
       <${RamSlider} value=${cfg('ramMb')} onChange=${v => setCfg('ramMb', v)} system=${system} />
       <${Check} checked=${cfg('autoRestart')} onChange=${v => setCfg('autoRestart', v)} label="Restart automatically after a crash" hint="Up to 3 times in 10 minutes." />
+      <label class="field"><span>Sleep when nobody is online</span>
+        <select value=${cfg('sleepAfterMinutes')} onChange=${e => setCfg('sleepAfterMinutes', +e.target.value)}>
+          ${[[0, 'Never'], [5, 'After 5 minutes'], [10, 'After 10 minutes'], [30, 'After 30 minutes'], [60, 'After 1 hour']].map(([v, l]) => html`<option value=${v}>${l}</option>`)}
+        </select>
+        <small>Stops the server to free its memory; it shows as sleeping in the server list and the first player to join wakes it (about 30 s).</small></label>
+      <div class="field"><span>Quick presets (view and simulation distance)</span>
+        <div class="row">${PRESETS.map(([label, p]) => html`<button class="btn" onClick=${() => setEdits(x => ({ ...x, ...p }))}>${label}</button>`)}</div>
+        <small>Simulation distance is what costs CPU; players still see as far as the view distance.</small></div>
       <details><summary>Advanced</summary>
         <label class="field" style="margin-top:12px"><span>Extra Java arguments</span>
           <input type="text" value=${cfg('extraJvmArgs')} onInput=${e => setCfg('extraJvmArgs', e.target.value)} /></label>
@@ -318,12 +395,30 @@ function Settings({ server, system, onDeleted }) {
     </div>`;
 }
 
-function ServerView({ server, lines, system, live, dispatch }) {
+let tailscale = null;
+function Invite({ port }) {
+  const [ts, setTs] = useState(tailscale);
+  const [copied, setCopied] = useState(false);
+  useEffect(() => { if (!ts) api('GET', '/tailscale').then(t => { tailscale = t; setTs(t); }); }, []);
+  if (!ts) return null;
+  const address = ts.running && ts.dnsName ? `${ts.dnsName}${port === 25565 ? '' : `:${port}`}` : null;
+  const copy = () => { navigator.clipboard.writeText(address); setCopied(true); setTimeout(() => setCopied(false), 1500); };
+  return html`<div class="invite">
+    ${address
+      ? html`<span class="sub">Friends join at</span> <code>${address}</code>
+          <button class="btn ghost small" onClick=${copy}>${copied ? 'Copied' : 'Copy'}</button>
+          <span class="sub">(over Tailscale)</span>`
+      : html`<span class="sub">${ts.installed ? "Tailscale is installed but not connected; friends can't reach this PC until it is." : 'Install Tailscale so friends can join with low ping, without port forwarding.'}</span>`}
+  </div>`;
+}
+
+function ServerView({ server, lines, system, live, dispatch, onJob }) {
   const [tab, setTab] = useState('console');
   const [err, setErr] = useState('');
   const act = async a => { setErr(''); try { await api('POST', `/servers/${server.id}/${a}`); } catch (e) { setErr(e.message); } };
   const s = server.state;
   const up = s === 'running' || s === 'starting';
+  const asleep = s === 'sleeping';
 
   return html`<div class="main">
     <div class="head">
@@ -331,11 +426,13 @@ function ServerView({ server, lines, system, live, dispatch }) {
         <h1>${server.name}</h1>
         <span class=${`pill ${s}`}>${s}</span>
         <span class="spacer"></span>
-        ${!up && s !== 'stopping' && html`<button class="btn primary" onClick=${() => act('start')}>Start</button>`}
+        ${!up && s !== 'stopping' && html`<button class="btn primary" onClick=${() => act('start')}>${asleep ? 'Wake up' : 'Start'}</button>`}
+        ${asleep && html`<button class="btn" onClick=${() => act('stop')}>Stop sleeping</button>`}
         ${up && html`<button class="btn" onClick=${() => act('restart')}>Restart</button>`}
         ${up && html`<button class="btn danger" onClick=${() => act('stop')}>Stop</button>`}
       </div>
       <div class="sub">${loaderName(server.loader)} ${server.mcVersion} · port ${server.port}${server.cracked ? ' · TLauncher allowed' : ''}</div>
+      <${Invite} port=${server.port} />
       <div class="chips">
         <div class="chip"><span>Players</span><b>${server.players.length}/${server.maxPlayers}</b></div>
         <div class="chip"><span>CPU</span><b>${up ? `${server.cpu}%` : '–'}</b></div>
@@ -344,14 +441,17 @@ function ServerView({ server, lines, system, live, dispatch }) {
         ${server.players.length > 0 && html`<div class="chip"><span>Online</span>${server.players.join(', ')}</div>`}
       </div>
       ${(err || server.error) && html`<div class="alert">${err || server.error}</div>`}
+      <${CrashBox} server=${server} />
     </div>
     <div class="tabs" role="tablist">
-      ${[['console', 'Console'], ['players', 'Players'], ['settings', 'Settings']].map(([k, label]) =>
+      ${[['console', 'Console'], ['players', 'Players'], ['mods', 'Mods'], ['world', 'World & backups'], ['settings', 'Settings']].map(([k, label]) =>
         html`<button class=${`tab ${tab === k ? 'active' : ''}`} role="tab" aria-selected=${tab === k} onClick=${() => setTab(k)}>${label}</button>`)}
     </div>
     <div class=${`body ${tab === 'console' ? 'fill' : ''}`}>
       ${tab === 'console' && html`<${Console} server=${server} lines=${lines} />`}
       ${tab === 'players' && html`<${Players} server=${server} live=${live} dispatch=${dispatch} />`}
+      ${tab === 'mods' && html`<${ModsTab} server=${server} onJob=${onJob} />`}
+      ${tab === 'world' && html`<${WorldTab} server=${server} lines=${lines} onJob=${onJob} />`}
       ${tab === 'settings' && html`<${Settings} server=${server} system=${system} onDeleted=${() => dispatch({ t: 'select', id: null })} />`}
     </div>
   </div>`;
@@ -390,6 +490,17 @@ function App() {
   }, [state.jobs]);
 
   const started = job => { setDialog(null); setWaitJob(job.id); };
+  const [watched, setWatched] = useState({});
+  const watchJob = (job, onDone, onResult) => setWatched(w => ({ ...w, [job.id]: { onDone, onResult } }));
+  useEffect(() => {
+    for (const [id, w] of Object.entries(watched)) {
+      const j = state.jobs[id];
+      if (!j?.done) continue;
+      setWatched(x => { const y = { ...x }; delete y[id]; return y; });
+      w.onDone?.();
+      if (!j.error && j.result) w.onResult?.(j.result);
+    }
+  }, [state.jobs]);
 
   return html`
     ${!state.online && html`<div class="offline">Connecting to HostPilot…</div>`}
@@ -409,7 +520,7 @@ function App() {
         </div>
       </aside>
       ${selected
-        ? html`<${ServerView} key=${selected.id} server=${selected} lines=${state.logs[selected.id]} system=${system} live=${state.live[selected.id] || {}} dispatch=${dispatch} />`
+        ? html`<${ServerView} key=${selected.id} server=${selected} lines=${state.logs[selected.id]} system=${system} live=${state.live[selected.id] || {}} dispatch=${dispatch} onJob=${watchJob} />`
         : html`<div class="main"><div class="empty">
             <h2>${servers.length ? 'Pick a server' : 'Host your first server'}</h2>
             <p>Make a fresh Fabric server in a minute, or bring over the ones you already run in Auto-MCS.</p>

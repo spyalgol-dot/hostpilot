@@ -1,0 +1,110 @@
+using System.Diagnostics;
+using System.Text.Json.Nodes;
+using HostPilot.Core;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Http.Features;
+using Microsoft.AspNetCore.Routing;
+using static HostPilot.WebHost;
+
+namespace HostPilot;
+
+/// <summary>Mods tab, Modrinth search, modpack installs and the friends' pack.</summary>
+public static class ModsApi
+{
+    public static void Map(WebApplication app, RouteGroupBuilder one, ServerManager mgr)
+    {
+        one.MapGet("/mods", (string id) => Try(async () =>
+        {
+            var s = mgr.Get(id);
+            var mods = Mods.List(s);
+            JsonObject info;
+            try { info = await Mods.LookupAsync(s, mods); }
+            catch (HttpRequestException) { info = []; } // offline: still list what's installed
+            return Results.Ok(new { mods, info, s.IsRunning });
+        }));
+        one.MapPost("/mods/install", (string id, ProjectRequest req) => Try(() =>
+        {
+            var s = mgr.Get(id);
+            return Task.FromResult(Results.Ok(mgr.RunJob($"Install {req.Project}", async log =>
+            {
+                await Mods.InstallAsync(s, req.Project, log);
+                return s.Id;
+            })));
+        }));
+        one.MapPost("/mods/{file}/update", (string id, string file) => Try(async () =>
+        {
+            var s = Stopped(mgr, id);
+            await Mods.UpdateAsync(s, file);
+            return Results.Ok();
+        }));
+        one.MapPost("/mods/{file}/enabled", (string id, string file, EnabledRequest req) => Try(() =>
+        {
+            Mods.SetEnabled(Stopped(mgr, id), file, req.Enabled);
+            return Task.FromResult(Results.Ok());
+        }));
+        one.MapDelete("/mods/{file}", (string id, string file) => Try(() =>
+        {
+            Mods.Retire(Stopped(mgr, id), file);
+            return Task.FromResult(Results.Ok());
+        }));
+        one.MapPost("/friend-pack", (string id) => Try(() =>
+        {
+            var s = mgr.Get(id);
+            return Task.FromResult(Results.Ok(mgr.RunJob($"Friends' pack for {s.Config.Name}", log => Mods.FriendPackAsync(s, log)!)));
+        }));
+
+        app.MapGet("/api/modrinth/search", (string? q, string? mc, string type) => Try(async () =>
+        {
+            if (type is not ("mod" or "modpack")) throw new InvalidOperationException("Bad type.");
+            return Results.Ok(await Mods.SearchAsync(q ?? "", mc ?? "", type));
+        }));
+        app.MapPost("/api/modpacks/install", (PackRequest req) => Try(() =>
+        {
+            if (!req.AcceptEula) throw new InvalidOperationException("Tick the box to accept the Minecraft EULA first.");
+            return Task.FromResult(Results.Ok(mgr.RunJob($"Install modpack {req.Name}", async log =>
+            {
+                log.Report("Downloading the modpack…");
+                var pack = await Mods.DownloadPackAsync(req.Project, req.McVersion);
+                var dir = await Mods.InstallPackAsync(pack, req.Name, req.RamMb, req.Port, req.AllowCracked, log);
+                return mgr.Add(dir).Id;
+            })));
+        }));
+        // The .mrpack arrives as the raw request body (no form parsing needed); settings in the query.
+        app.MapPost("/api/modpacks/upload", (HttpContext ctx, string name, int ramMb, int port, bool allowCracked, bool acceptEula) => Try(async () =>
+        {
+            if (!acceptEula) throw new InvalidOperationException("Tick the box to accept the Minecraft EULA first.");
+            ctx.Features.Get<IHttpMaxRequestBodySizeFeature>()!.MaxRequestBodySize = 512L << 20;
+            var file = Path.Combine(Paths.Cache, "packs", $"upload-{Guid.NewGuid():n}.mrpack");
+            Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+            await using (var f = File.Create(file)) await ctx.Request.Body.CopyToAsync(f);
+            return Results.Ok(mgr.RunJob($"Install modpack {name}", async log =>
+            {
+                var dir = await Mods.InstallPackAsync(file, name, ramMb, port, allowCracked, log);
+                File.Delete(file);
+                return mgr.Add(dir).Id;
+            }));
+        }));
+        // Desktop convenience: show a HostPilot folder (friends' pack, backups) in Explorer.
+        app.MapPost("/api/reveal", (RevealRequest req) => Try(() =>
+        {
+            var full = Path.GetFullPath(req.Path);
+            if (!full.StartsWith(Path.GetFullPath(Paths.Root), StringComparison.OrdinalIgnoreCase) || !Directory.Exists(full))
+                throw new InvalidOperationException("Can only open HostPilot's own folders.");
+            Process.Start(new ProcessStartInfo("explorer.exe", $"\"{full}\"") { UseShellExecute = true });
+            return Task.FromResult(Results.Ok());
+        }));
+    }
+
+    static ServerInstance Stopped(ServerManager mgr, string id)
+    {
+        var s = mgr.Get(id);
+        if (s.IsRunning) throw new InvalidOperationException("Stop the server first: Windows keeps a running server's mod files locked.");
+        return s;
+    }
+}
+
+public sealed record ProjectRequest(string Project);
+public sealed record EnabledRequest(bool Enabled);
+public sealed record RevealRequest(string Path);
+public sealed record PackRequest(string Project, string McVersion, string Name, int RamMb, int Port, bool AllowCracked, bool AcceptEula);

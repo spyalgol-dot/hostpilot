@@ -50,6 +50,11 @@ public static class WebHost
             return new { totalMb = total, freeMb = free, freeCommitMb = commit, cores = Environment.ProcessorCount, version = AppVersion };
         });
         api.MapGet("/versions", () => Try(async () => Results.Ok(await Versions.FabricReleasesAsync())));
+        api.MapGet("/tailscale", async () =>
+        {
+            var ts = Tailscale.Installed ? await Tailscale.StatusAsync() : null;
+            return new { installed = Tailscale.Installed, running = ts?.Running == true, dnsName = ts?.DnsName, ips = ts?.SelfIps ?? [] };
+        });
         api.MapGet("/free-port", () => Net.FreePort(25565, mgr.All.Select(s => s.Props().GetInt("server-port", 25565)).ToHashSet()));
 
         api.MapPost("/servers", (CreateRequest req) => Results.Ok(mgr.RunJob($"Create {req.Name}", async log =>
@@ -101,6 +106,8 @@ public static class WebHost
         one.MapPut("/config", (string id, ConfigUpdate u) => Try(() =>
         {
             if (u.RamMb is < 512) throw new InvalidOperationException("RAM must be at least 512 MB.");
+            if (u.Schedule?.Any(t => !TimeSpan.TryParse(t.Time, out _) || t.Action is not ("restart" or "backup" or "command")) == true)
+                throw new InvalidOperationException("Each scheduled job needs a time like 05:00 and an action.");
             mgr.Get(id).UpdateConfig(c =>
             {
                 if (u.Name is { Length: > 0 }) c.Name = u.Name.Trim();
@@ -108,11 +115,83 @@ public static class WebHost
                 if (u.AutoRestart is { } ar) c.AutoRestart = ar;
                 if (u.ExtraJvmArgs != null) c.ExtraJvmArgs = u.ExtraJvmArgs;
                 if (u.JavaPath != null) c.JavaPath = u.JavaPath.Length == 0 ? null : u.JavaPath;
+                if (u.TailscaleOnly is { } t) c.TailscaleOnly = t;
+                if (u.LockNames is { } l) c.LockNames = l;
+                if (u.SleepAfterMinutes is { } sl) c.SleepAfterMinutes = Math.Clamp(sl, 0, 24 * 60);
+                if (u.BackupEveryHours is { } bh) c.BackupEveryHours = Math.Clamp(bh, 0, 24 * 7);
+                if (u.BackupKeep is { } bk) c.BackupKeep = Math.Clamp(bk, 1, 200);
+                if (u.Schedule != null) c.Schedule = u.Schedule;
+                if (u.DiscordJoins is { } dj) c.DiscordJoins = dj;
+                if (u.DiscordWebhook != null)
+                {
+                    if (u.DiscordWebhook.Length > 0 && !Upkeep.ValidWebhook(u.DiscordWebhook))
+                        throw new InvalidOperationException("That isn't a Discord webhook URL (Server Settings → Integrations → Webhooks → Copy URL).");
+                    c.DiscordWebhook = u.DiscordWebhook;
+                }
             });
+            _ = mgr.Get(id).Link?.PushSettingsAsync();
             return Task.FromResult(Results.Ok());
         }));
         one.MapDelete("", (string id) => Try(() => { mgr.Delete(id); return Task.FromResult(Results.Ok()); }));
+        // Game rules (keep_inventory, pvp, ...) live in the world, not server.properties: read and set them live.
+        one.MapGet("/gamerules", (string id) => Try(async () =>
+        {
+            var s = mgr.Get(id);
+            var names = System.Text.RegularExpressions.Regex.Matches(await s.SendAsync("help gamerule"), @"/gamerule ([a-z0-9_]+) \[")
+                .Select(m => m.Groups[1].Value).Distinct().Order().ToList();
+            var rules = new List<object>();
+            foreach (var n in names)
+            {
+                var m = System.Text.RegularExpressions.Regex.Match(await s.SendAsync($"gamerule {n}"), @"set to (\S+)");
+                if (m.Success) rules.Add(new { name = n, value = m.Groups[1].Value });
+            }
+            return Results.Ok(rules);
+        }));
+        one.MapPut("/gamerules", (string id, GameRule rule) => Try(async () =>
+        {
+            if (!System.Text.RegularExpressions.Regex.IsMatch(rule.Name, "^[a-z0-9_]+$") || !System.Text.RegularExpressions.Regex.IsMatch(rule.Value, "^[A-Za-z0-9_.-]+$"))
+                throw new InvalidOperationException("Bad game rule.");
+            return Results.Ok(new { output = await mgr.Get(id).SendAsync($"gamerule {rule.Name} {rule.Value}") });
+        }));
+        one.MapGet("/backups", (string id) => Try(() => Task.FromResult(Results.Ok(Backups.List(mgr.Get(id))))));
+        one.MapPost("/backups", (string id) => Try(() =>
+        {
+            var s = mgr.Get(id);
+            return Task.FromResult(Results.Ok(mgr.RunJob($"Back up {s.Config.Name}", log => Backups.CreateAsync(s, "manual", log)!)));
+        }));
+        one.MapPost("/backups/{file}/restore", (string id, string file) => Try(() =>
+        {
+            var s = mgr.Get(id);
+            if (s.IsRunning) throw new InvalidOperationException("Stop the server first.");
+            return Task.FromResult(Results.Ok(mgr.RunJob($"Restore {s.Config.Name}", async log => { await Backups.RestoreAsync(s, file, log); return s.Id; })));
+        }));
+        one.MapPost("/reset/{dim}", (string id, string dim) => Try(() =>
+        {
+            var s = mgr.Get(id);
+            if (s.IsRunning) throw new InvalidOperationException("Stop the server first.");
+            return Task.FromResult(Results.Ok(mgr.RunJob($"Reset the {dim}", async log => { await Backups.ResetDimensionAsync(s, dim, log); return s.Id; })));
+        }));
+        one.MapPost("/export-world", (string id) => Try(() =>
+        {
+            var s = mgr.Get(id);
+            return Task.FromResult(Results.Ok(mgr.RunJob($"Export {s.Config.Name}'s world", log => Backups.ExportWorldAsync(s, log)!)));
+        }));
+        one.MapGet("/crash", (string id) => Try(() => Task.FromResult(Results.Ok(Upkeep.LatestCrash(mgr.Get(id))))));
+        one.MapPost("/discord-test", (string id) => Try(async () =>
+        {
+            var s = mgr.Get(id);
+            if (!Upkeep.ValidWebhook(s.Config.DiscordWebhook)) throw new InvalidOperationException("Save a Discord webhook URL first.");
+            await Upkeep.DiscordAsync(s, "👋 HostPilot is connected to this channel.");
+            return Results.Ok();
+        }));
+        one.MapPost("/migrate-ids", (string id, MigrateRequest req) => Try(() =>
+        {
+            var s = mgr.Get(id);
+            if (s.IsRunning) throw new InvalidOperationException("Stop the server first.");
+            return Task.FromResult(Results.Ok(mgr.RunJob($"Move player IDs on {s.Config.Name}", log => UuidMigration.RunAsync(s, req.ToOffline, log)!)));
+        }));
         PlayerApi.MapPlayers(one, mgr);
+        ModsApi.Map(app, one, mgr);
 
         return app;
     }
@@ -172,4 +251,8 @@ public static class WebHost
 
 public sealed record ImportRequest(string Folder);
 public sealed record CommandRequest(string Command);
-public sealed record ConfigUpdate(string? Name, int? RamMb, bool? AutoRestart, string? ExtraJvmArgs, string? JavaPath);
+public sealed record ConfigUpdate(string? Name, int? RamMb, bool? AutoRestart, string? ExtraJvmArgs, string? JavaPath,
+    bool? TailscaleOnly, bool? LockNames, int? SleepAfterMinutes, int? BackupEveryHours, int? BackupKeep,
+    List<ScheduledTask>? Schedule, string? DiscordWebhook, bool? DiscordJoins);
+public sealed record MigrateRequest(bool ToOffline);
+public sealed record GameRule(string Name, string Value);

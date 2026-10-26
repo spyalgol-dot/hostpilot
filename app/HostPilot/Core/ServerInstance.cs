@@ -21,6 +21,7 @@ public sealed class ServerInstance
     public List<string> Players { get; private set; } = [];
     public double Cpu { get; private set; }
     public LinkSession? Link { get; set; }
+    public DateTime LastBackup { get; set; } = DateTime.Now; // first automatic one comes a full interval after start
     public Snapshots Snapshots { get; }
     public long RamMb { get; private set; }
 
@@ -31,6 +32,8 @@ public sealed class ServerInstance
     Process? _proc;
     RconClient? _rcon;
     LogTail? _tail;
+    SleepListener? _sleeper;
+    DateTime? _emptySince;
     bool _stopRequested;
     TimeSpan _lastCpu;
     DateTime _lastSample;
@@ -56,7 +59,8 @@ public sealed class ServerInstance
         return new
         {
             Id, Config.Name, Config.McVersion, Config.Loader, Config.LoaderVersion, RamLimitMb = Config.RamMb,
-            State = State.ToString().ToLowerInvariant(), Error,
+            State = _sleeper != null ? "sleeping" : State.ToString().ToLowerInvariant(), Error,
+            Config.SleepAfterMinutes,
             Port = p.GetInt("server-port", 25565),
             MaxPlayers = p.GetInt("max-players", 20),
             Cracked = p.Get("online-mode") == "false",
@@ -104,6 +108,7 @@ public sealed class ServerInstance
 
     public async Task StartAsync()
     {
+        StopSleeping();
         lock (_gate)
         {
             if (State is ServerState.Starting or ServerState.Running or ServerState.Stopping) return;
@@ -160,6 +165,11 @@ public sealed class ServerInstance
 
     public async Task StopAsync()
     {
+        if (StopSleeping())
+        {
+            Push();
+            return;
+        }
         var p = _proc;
         if (p == null || p.HasExited)
         {
@@ -214,6 +224,7 @@ public sealed class ServerInstance
             }
         }
         AppendLog([$"[HostPilot] {(State == ServerState.Crashed ? Error : "Server stopped.")}"]);
+        _ = Upkeep.DiscordAsync(this, State == ServerState.Crashed ? $"💥 {Error}" : "🔴 The server stopped.");
         Push();
         if (restart)
         {
@@ -222,6 +233,57 @@ public sealed class ServerInstance
             if (State == ServerState.Crashed) await StartAsync();
         }
     });
+
+    // ---------- sleeping ----------
+
+    /// <summary>Called every 2 s: after N empty minutes, stop and let a SleepListener answer on the port.</summary>
+    public async Task CheckIdleAsync()
+    {
+        if (Config.SleepAfterMinutes <= 0 || State != ServerState.Running || _rcon == null || Players.Count > 0)
+        {
+            _emptySince = null;
+            return;
+        }
+        _emptySince ??= DateTime.UtcNow;
+        if (DateTime.UtcNow - _emptySince < TimeSpan.FromMinutes(Config.SleepAfterMinutes)) return;
+        _emptySince = null;
+        AppendLog([$"[HostPilot] Nobody online for {Config.SleepAfterMinutes} min: going to sleep to free memory. The first player to join wakes it."]);
+        await StopAsync();
+        UpdateConfig(c => c.Asleep = true);
+        Sleep();
+    }
+
+    /// <summary>Start listening on the server's port (also used after an app restart).</summary>
+    public void Sleep()
+    {
+        if (_sleeper != null || IsRunning) return;
+        var port = Props().GetInt("server-port", 25565);
+        try
+        {
+            _sleeper = new SleepListener(port, $"💤 {Config.Name} is asleep. Join to wake it up.", async () =>
+            {
+                AppendLog(["[HostPilot] Someone is joining: waking up."]);
+                await StartAsync();
+            });
+            _sleeper.Start();
+        }
+        catch (System.Net.Sockets.SocketException e)
+        {
+            _sleeper = null;
+            AppendLog([$"[HostPilot] Couldn't listen on port {port} while asleep: {e.Message}"]);
+        }
+        Push();
+    }
+
+    /// <summary>True if it was asleep.</summary>
+    bool StopSleeping()
+    {
+        var s = Interlocked.Exchange(ref _sleeper, null);
+        if (Config.Asleep) UpdateConfig(c => c.Asleep = false);
+        if (s == null) return false;
+        s.Dispose();
+        return true;
+    }
 
     // ---------- RCON ----------
 
@@ -290,6 +352,30 @@ public sealed class ServerInstance
         if (kind == "leave" && Link?.Players.TryGetValue(uuid, out var p) == true)
             Snapshots.Take(uuid, name, "leave", p.Inv, p.Ender, null);
         if (kind is "join" or "leave") _ = RefreshPlayersAsync();
+        if (Config.DiscordJoins && kind is "join" or "leave" or "death")
+            _ = Upkeep.DiscordAsync(this, kind switch
+            {
+                "join" => $"➡️ {name} joined.",
+                "leave" => $"⬅️ {name} left.",
+                _ => $"💀 {(string?)e["text"] ?? name + " died"}",
+            });
+    }
+
+    /// <summary>First join from a Tailscale account claims the name; later joins from other accounts are refused by the mod.</summary>
+    public void LockNames(IEnumerable<LinkSession.Player> players)
+    {
+        if (!Config.LockNames) return;
+        var added = false;
+        foreach (var p in players)
+        {
+            var (userId, _) = Tailscale.Who((string?)p.Info?["ip"]);
+            var key = p.Name.ToLowerInvariant();
+            if (userId == null || Config.NameLocks.ContainsKey(key)) continue;
+            UpdateConfig(c => c.NameLocks[key] = userId);
+            AppendLog([$"[HostPilot] Locked the name {p.Name} to {Tailscale.Who((string?)p.Info?["ip"]).user}'s Tailscale account."]);
+            added = true;
+        }
+        if (added) _ = Link?.PushSettingsAsync();
     }
 
     public void SetPlayers(List<string> names)
@@ -337,6 +423,7 @@ public sealed class ServerInstance
             {
                 State = ServerState.Running;
                 Push();
+                _ = Upkeep.DiscordAsync(this, "🟢 The server is up.");
             }
             if ((l.Contains(" joined the game") || l.Contains(" left the game")) && _rcon != null)
                 _ = RefreshPlayersAsync();

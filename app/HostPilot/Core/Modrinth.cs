@@ -10,8 +10,8 @@ public static class Modrinth
     /// <summary>Newest version of a project for this Minecraft version and loader, or null.</summary>
     public static async Task<JsonObject?> LatestVersionAsync(string project, string mc, string loader, CancellationToken ct = default)
     {
-        var url = $"{Api}/project/{Uri.EscapeDataString(project)}/version" +
-                  $"?game_versions={Uri.EscapeDataString($"[\"{mc}\"]")}&loaders={Uri.EscapeDataString($"[\"{loader}\"]")}";
+        var url = $"{Api}/project/{Uri.EscapeDataString(project)}/version?loaders={Uri.EscapeDataString($"[\"{loader}\"]")}" +
+                  (mc.Length > 0 ? $"&game_versions={Uri.EscapeDataString($"[\"{mc}\"]")}" : ""); // no mc: any version (modpacks pick their own)
         var versions = await Http.GetJsonAsync<JsonArray>(url, ct);
         return versions?.OfType<JsonObject>().FirstOrDefault();
     }

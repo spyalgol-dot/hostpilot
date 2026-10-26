@@ -34,6 +34,15 @@ final class Settings {
 		return s;
 	}
 
+	/** Tailscale shortens IPv6 ("fd7a::1"), Java writes it in full; compare the parsed form. */
+	static String normalize(String ip) {
+		try {
+			return java.net.InetAddress.getByName(ip).getHostAddress();
+		} catch (java.net.UnknownHostException e) {
+			return ip;
+		}
+	}
+
 	void apply(JsonObject o) {
 		if (o.has("url")) url = o.get("url").getAsString();
 		if (o.has("owners")) {
@@ -44,7 +53,7 @@ final class Settings {
 		if (o.has("self")) self = o.get("self").isJsonNull() ? null : o.get("self").getAsString();
 		if (o.has("peers")) {
 			peers = new HashMap<>();
-			o.getAsJsonObject("peers").entrySet().forEach(e -> peers.put(e.getKey(), e.getValue().getAsString()));
+			o.getAsJsonObject("peers").entrySet().forEach(e -> peers.put(normalize(e.getKey()), e.getValue().getAsString()));
 		}
 		if (o.has("nameLocks")) {
 			nameLocks = new HashMap<>();

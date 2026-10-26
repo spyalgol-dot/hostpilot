@@ -24,7 +24,11 @@ public sealed class ServerManager
         Hub = hub;
         foreach (var dir in Directory.GetDirectories(Paths.Servers))
             if (File.Exists(Path.Combine(dir, ServerConfig.FileName)))
-                Add(dir).TryReattach();
+            {
+                var s = Add(dir);
+                s.TryReattach();
+                if (s.Config.Asleep && !s.IsRunning) s.Sleep();
+            }
         _ = SampleLoop();
     }
 
@@ -85,9 +89,17 @@ public sealed class ServerManager
         {
             await Task.Delay(2000);
             tick++;
+            if (tick % 30 == 0)
+                foreach (var s in _servers.Values) _ = Upkeep.MinuteAsync(s, DateTime.Now);
+            if (tick % 15 == 1 && Tailscale.Installed)
+            {
+                await Tailscale.StatusAsync(fresh: true);
+                foreach (var s in _servers.Values) _ = s.Link?.PushSettingsAsync(force: false); // new friends' devices
+            }
             foreach (var s in _servers.Values)
             {
                 s.Sample();
+                _ = s.CheckIdleAsync();
                 if (tick % 15 == 0) _ = s.RefreshPlayersAsync(); // catch joins the log missed
                 if (tick % 300 == 0 && s.Link is { } link) // every 10 minutes
                     foreach (var p in link.Players.Values) s.Snapshots.Take(p.Uuid, p.Name, "auto", p.Inv, p.Ender, null);

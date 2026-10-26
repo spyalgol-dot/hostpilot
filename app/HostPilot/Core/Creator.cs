@@ -1,6 +1,6 @@
 namespace HostPilot.Core;
 
-public sealed record CreateRequest(string Name, string McVersion, int RamMb, int Port, bool AllowCracked, bool AcceptEula);
+public sealed record CreateRequest(string Name, string McVersion, int RamMb, int Port, bool AllowCracked, bool AcceptEula, bool Optimize = true);
 
 /// <summary>Builds a ready-to-start Fabric server folder.</summary>
 public static class Creator
@@ -23,7 +23,9 @@ public static class Creator
             await Http.DownloadAsync(Versions.FabricServerLauncherUrl(r.McVersion, loader, installer),
                 Path.Combine(dir, "fabric-server-launch.jar"), null, log, ct);
             File.WriteAllText(Path.Combine(dir, "fabric-server-launcher.properties"), "serverJar=server.jar\n");
-            Directory.CreateDirectory(Path.Combine(dir, "mods"));
+            var mods = Path.Combine(dir, "mods");
+            Directory.CreateDirectory(mods);
+            if (r.Optimize) await Optimizer.InstallAsync(r.McVersion, mods, log, ct);
 
             var props = PropertiesFile.Parse("");
             props.Set("motd", r.Name);
