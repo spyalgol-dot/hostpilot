@@ -118,9 +118,11 @@ public static class Http
 
     /// <summary>Download to dest (via a temp file), checking sha1 when given.</summary>
     public static async Task DownloadAsync(string url, string dest, string? sha1 = null,
-        IProgress<string>? log = null, CancellationToken ct = default)
+        IProgress<string>? log = null, CancellationToken ct = default, Action<HttpRequestMessage>? configure = null)
     {
-        using var res = await Client.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, ct);
+        using var req = new HttpRequestMessage(HttpMethod.Get, url);
+        configure?.Invoke(req);
+        using var res = await Client.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, ct);
         res.EnsureSuccessStatusCode();
         var total = res.Content.Headers.ContentLength;
         var tmp = dest + ".part";
