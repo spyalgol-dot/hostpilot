@@ -16,9 +16,11 @@ Data lives in `%LOCALAPPDATA%\HostPilot`. `HOSTPILOT_HOME` overrides it (handy f
 
 ## Releasing
 
-Bump nothing by hand: push a tag and GitHub Actions builds, tests and publishes the installer.
+From this PC (GitHub Actions doesn't run on this account): commit, then
 
 ```
-git tag v0.2.0
-git push origin v0.2.0
+.uildelease.ps1 -Version 0.2.0
 ```
+
+It runs the tests, builds the versioned installer, tags, and publishes the GitHub release that installed copies
+update from. `.github/workflows/release.yml` does the same on a pushed tag if Actions is ever enabled.
