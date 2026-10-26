@@ -79,6 +79,9 @@ public partial class App : Application
             _window.Closed += (_, _) =>
             {
                 _window = null; // WebView2 goes with the window: idle HostPilot stays small
+                GC.Collect();
+                GC.WaitForPendingFinalizers();
+                EmptyWorkingSet(System.Diagnostics.Process.GetCurrentProcess().Handle);
                 if (_toldAboutTray) return;
                 _toldAboutTray = true;
                 _tray?.ShowBalloonTip(4000, "HostPilot is still running",
@@ -128,6 +131,9 @@ public partial class App : Application
         }
         return Icon.FromHandle(bmp.GetHicon());
     }
+
+    [System.Runtime.InteropServices.DllImport("psapi.dll")]
+    static extern bool EmptyWorkingSet(IntPtr process);
 
     protected override void OnExit(ExitEventArgs e)
     {

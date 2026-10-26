@@ -11,7 +11,7 @@ public static class PlayerDirectory
     {
         var names = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         foreach (var e in ReadArray(Path.Combine(s.Dir, "usercache.json")))
-            if ((string?)e["uuid"] is { } u && (string?)e["name"] is { } n) names[u] = n;
+            if ((string?)e?["uuid"] is { } u && (string?)e?["name"] is { } n) names[u] = n;
         foreach (var dir in new[] { Path.Combine(s.WorldDir, "players", "data"), Path.Combine(s.WorldDir, "playerdata") })
             if (Directory.Exists(dir))
                 foreach (var f in Directory.GetFiles(dir, "*.dat"))

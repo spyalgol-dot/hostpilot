@@ -11,6 +11,7 @@ public partial class MainWindow : Window
     public MainWindow(string url)
     {
         InitializeComponent();
+        Closed += (_, _) => Web.Dispose(); // ends the WebView2 browser processes; the tray app stays small
         Loaded += async (_, _) =>
         {
             var env = await CoreWebView2Environment.CreateAsync(null, Path.Combine(Paths.Root, "webview2"));

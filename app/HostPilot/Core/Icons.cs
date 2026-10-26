@@ -101,9 +101,10 @@ public static class Icons
         }
     }
 
-    static Dictionary<string, string> Textures(string assets, string model)
+    static Dictionary<string, string> Textures(string assets, string first)
     {
         var tex = new Dictionary<string, string>();
+        string? model = first;
         for (var depth = 0; depth < 12 && model != null; depth++)
         {
             var path = Path.Combine(assets, "models", Strip(model).Replace('/', Path.DirectorySeparatorChar) + ".json");
@@ -112,7 +113,7 @@ public static class Icons
             if (json?["textures"] is JsonObject t)
                 foreach (var (k, v) in t)
                     if (v is JsonValue && !tex.ContainsKey(k)) tex[k] = (string)v!;
-            model = (string?)json?["parent"]!;
+            model = (string?)json?["parent"];
         }
         return tex;
     }

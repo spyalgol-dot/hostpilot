@@ -11,14 +11,24 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "25"
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 8.0.x
-      - name: Test
+      - name: Link mod (jar + server gametests)
+        working-directory: link
+        run: ./gradlew.bat jar runGameTest --no-daemon
+      - name: App tests
         run: dotnet test app/HostPilot.Tests -c Release
-      - name: Publish app
-        run: dotnet publish app/HostPilot/HostPilot.csproj -c Release -r win-x64 --self-contained true -o out/HostPilot
+      - name: Package (app folder + installer; NSIS is preinstalled on windows runners)
+        run: ./build/publish.ps1 -SkipMod
+        shell: pwsh
       - uses: actions/upload-artifact@v4
         with:
-          name: HostPilot-win-x64
-          path: out/HostPilot
+          name: HostPilot
+          path: |
+            publish/HostPilot-Setup.exe
+            link/build/libs/*.jar
