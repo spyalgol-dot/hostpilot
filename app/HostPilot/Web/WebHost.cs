@@ -10,6 +10,9 @@ namespace HostPilot;
 /// <summary>The panel's backend: REST for actions, one WebSocket for everything live.</summary>
 public static class WebHost
 {
+    /// <summary>Set by the desktop app: how to quit after handing over to the update installer.</summary>
+    public static Action? Quit { get; set; }
+
     public static WebApplication Build(ServerManager mgr, int port, string webRoot)
     {
         var builder = WebApplication.CreateSlimBuilder(new WebApplicationOptions
@@ -49,6 +52,18 @@ public static class WebHost
             var (total, free, commit) = SystemInfo.Memory();
             return new { totalMb = total, freeMb = free, freeCommitMb = commit, cores = Environment.ProcessorCount, version = AppVersion };
         });
+        api.MapGet("/update", async (bool? force) => new { current = Updater.Current.ToString(3), available = await Updater.CheckAsync(force == true) });
+        api.MapPost("/update/install", () => Try(async () =>
+        {
+            var r = await Updater.CheckAsync() ?? throw new InvalidOperationException("HostPilot is up to date.");
+            return Results.Ok(mgr.RunJob($"Update to {r.Version}", async log =>
+            {
+                await Updater.InstallAsync(r, log);
+                await Task.Delay(1500); // let the panel show the message
+                Quit?.Invoke();
+                return null;
+            }));
+        }));
         api.MapGet("/versions", () => Try(async () => Results.Ok(await Versions.FabricReleasesAsync())));
         api.MapGet("/tailscale", async () =>
         {

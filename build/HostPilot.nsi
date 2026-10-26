@@ -2,7 +2,9 @@
 ; Servers are separate processes: closing HostPilot to update never stops them; it re-attaches on start.
 
 !define APP_NAME    "HostPilot"
-!define APP_VERSION "0.1.0"
+!ifndef APP_VERSION
+  !define APP_VERSION "0.0.0"
+!endif
 !define APP_EXE     "HostPilot.exe"
 !define UNINST_KEY  "Software\Microsoft\Windows\CurrentVersion\Uninstall\HostPilot"
 
@@ -27,10 +29,10 @@ BrandingText "${APP_NAME} ${APP_VERSION}"
 !insertmacro MUI_LANGUAGE "English"
 
 Section "Install"
-    ; Close a running HostPilot so its files can be replaced (servers keep running).
-    nsExec::Exec 'taskkill /IM "${APP_EXE}"'
+    ; /F: a normal close only sends HostPilot to the tray. Servers are separate processes and keep running.
+    nsExec::Exec 'taskkill /F /IM "${APP_EXE}"'
     Pop $0
-    Sleep 2000
+    Sleep 1500
     SetOutPath "$INSTDIR"
     File /r "..\publish\app\*.*"
     CreateShortCut "$SMPROGRAMS\${APP_NAME}.lnk" "$INSTDIR\${APP_EXE}"
@@ -44,8 +46,14 @@ Section "Install"
     WriteRegDWORD HKCU "${UNINST_KEY}" "NoModify" 1
 SectionEnd
 
+; Auto-updates run the installer with /S: start the new version afterwards.
+Function .onInstSuccess
+    IfSilent 0 +2
+    Exec '"$INSTDIR\${APP_EXE}"'
+FunctionEnd
+
 Section "Uninstall"
-    nsExec::Exec 'taskkill /IM "${APP_EXE}"'
+    nsExec::Exec 'taskkill /F /IM "${APP_EXE}"'
     Pop $0
     Sleep 1500
     ; Only the program. Servers, worlds and backups in %LOCALAPPDATA%\HostPilot stay.

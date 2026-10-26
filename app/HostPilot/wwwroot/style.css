@@ -211,3 +211,8 @@ table.kv td:first-child { color: var(--muted); font-family: var(--mono); font-si
 .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 9px; padding: 3px; margin-bottom: 14px; gap: 3px; }
 .seg button { border: 0; background: none; padding: 6px 14px; border-radius: 7px; cursor: pointer; color: var(--muted); }
 .seg button.on { background: var(--panel-2); color: var(--text); }
+
+.update { display: grid; gap: 8px; }
+.update-card { background: #3fb95014; border: 1px solid #3fb95055; border-radius: 10px; padding: 10px; display: grid; gap: 6px; }
+.ver { border: 0; background: none; color: var(--muted); font-size: 12px; cursor: pointer; padding: 2px; }
+.ver:hover { color: var(--text); }

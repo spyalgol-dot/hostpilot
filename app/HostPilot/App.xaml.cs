@@ -61,6 +61,7 @@ public partial class App : Application
             return;
         }
         _url = $"http://127.0.0.1:{settings.Port}/";
+        WebHost.Quit = () => Dispatcher.Invoke(Shutdown);
         if (e.Args.Contains("--headless")) return;
 
         CreateTray();

@@ -459,6 +459,29 @@ function ServerView({ server, lines, system, live, dispatch, onJob }) {
 
 // ---------- app ----------
 
+/** Version line, and an "update available" card when GitHub has a newer release. */
+function UpdateBox() {
+  const [u, setU] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  const check = force => api('GET', `/update${force ? '?force=true' : ''}`).then(setU).catch(() => {});
+  useEffect(() => { check(); const t = setInterval(check, 6 * 3600 * 1000); return () => clearInterval(t); }, []);
+  if (!u) return null;
+  const install = async () => {
+    setBusy(true); setErr('');
+    try { await api('POST', '/update/install'); } catch (e) { setErr(e.message); setBusy(false); }
+  };
+  return html`<div class="update">
+    ${u.available && html`<div class="update-card">
+      <b>Update: v${u.available.version}</b>
+      <div class="sub">Servers keep running while HostPilot updates and restarts.</div>
+      <button class="btn primary block" disabled=${busy} onClick=${install}>${busy ? 'Updating…' : 'Install update'}</button>
+      ${err && html`<div class="err">${err}</div>`}
+    </div>`}
+    <button class="ver" title="Check for updates" onClick=${() => check(true)}>HostPilot v${u.current}</button>
+  </div>`;
+}
+
 function Jobs({ jobs, dispatch }) {
   const list = Object.values(jobs);
   if (!list.length) return null;
@@ -517,6 +540,7 @@ function App() {
         <div class="side-actions">
           <button class="btn primary block" onClick=${() => setDialog('new')}>+ New server</button>
           <button class="btn block" onClick=${() => setDialog('import')}>Import from Auto-MCS</button>
+          <${UpdateBox} />
         </div>
       </aside>
       ${selected
