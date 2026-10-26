@@ -46,6 +46,7 @@ public partial class App : Application
         var webRoot = Environment.GetEnvironmentVariable("HOSTPILOT_WEBROOT") is { Length: > 0 } wr
             ? wr
             : Path.Combine(AppContext.BaseDirectory, "wwwroot");
+        LinkSetup.AppPort = settings.Port;
         _mgr = new ServerManager(new Hub());
         _web = WebHost.Build(_mgr, settings.Port, webRoot);
         try

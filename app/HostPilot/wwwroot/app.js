@@ -1,20 +1,15 @@
 import { html, render, useState, useEffect, useRef, useReducer } from './vendor/preact-htm.js';
-
-// ---------- backend ----------
-
-export async function api(method, path, body) {
-  const r = await fetch('/api' + path, {
-    method,
-    headers: { 'X-HostPilot': '1', ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}) },
-    body: body !== undefined ? JSON.stringify(body) : undefined,
-  });
-  const text = await r.text();
-  const data = text ? JSON.parse(text) : null;
-  if (!r.ok) throw new Error(data?.error || data?.title || `${r.status} ${r.statusText}`);
-  return data;
-}
+import { api } from './api.js';
+import { Players } from './players.js';
 
 const LOG_MAX = 2000;
+
+const live = (s, id, f) => ({ ...s, live: { ...s.live, [id]: f(s.live[id] || {}) } });
+function applyDiff(base, diff) {
+  const out = { ...base };
+  for (const [k, v] of Object.entries(diff || {})) { if (v == null) delete out[k]; else out[k] = v; }
+  return out;
+}
 
 function reducer(s, a) {
   switch (a.t) {
@@ -50,13 +45,28 @@ function reducer(s, a) {
       return { ...s, online: false };
     case 'select':
       return { ...s, selected: a.id };
+    case 'players':
+      return live(s, a.id, L => ({ ...L, players: a.players }));
+    case 'inv':
+    case 'invset':
+      return live(s, a.id, L => {
+        const base = a.t === 'invset' || a.full ? { inv: {}, ender: {} } : L.invs?.[a.uuid];
+        if (!base) return L; // no full copy yet; opening the player fetches one
+        return { ...L, invs: { ...L.invs, [a.uuid]: { inv: applyDiff(base.inv, a.inv), ender: applyDiff(base.ender, a.ender) } } };
+      });
+    case 'pstats':
+      return live(s, a.id, L => ({ ...L, stats: { ...L.stats, [a.uuid]: a.stats } }));
+    case 'perf':
+      return live(s, a.id, L => ({ ...L, perf: { mspt: a.mspt, tps: a.tps } }));
+    case 'event':
+      return live(s, a.id, L => ({ ...L, events: [a.ev, ...(L.events || [])].slice(0, 50) }));
     default:
       return s;
   }
 }
 
 function useLive() {
-  const [state, dispatch] = useReducer(reducer, { online: false, servers: {}, jobs: {}, logs: {}, selected: null });
+  const [state, dispatch] = useReducer(reducer, { online: false, servers: {}, jobs: {}, logs: {}, live: {}, selected: null });
   useEffect(() => {
     let ws, stop = false, retry;
     const connect = () => {
@@ -308,7 +318,7 @@ function Settings({ server, system, onDeleted }) {
     </div>`;
 }
 
-function ServerView({ server, lines, system, dispatch }) {
+function ServerView({ server, lines, system, live, dispatch }) {
   const [tab, setTab] = useState('console');
   const [err, setErr] = useState('');
   const act = async a => { setErr(''); try { await api('POST', `/servers/${server.id}/${a}`); } catch (e) { setErr(e.message); } };
@@ -329,17 +339,19 @@ function ServerView({ server, lines, system, dispatch }) {
       <div class="chips">
         <div class="chip"><span>Players</span><b>${server.players.length}/${server.maxPlayers}</b></div>
         <div class="chip"><span>CPU</span><b>${up ? `${server.cpu}%` : '–'}</b></div>
+        ${server.linked && live.perf && html`<div class="chip" title=${`${live.perf.mspt} ms per tick`}><span>TPS</span><b style=${live.perf.tps < 18 ? 'color:var(--warn)' : ''}>${live.perf.tps}</b></div>`}
         <div class="chip"><span>RAM</span><b>${up ? `${fmtGb(server.ramMb)} / ${fmtGb(server.ramLimitMb)}` : fmtGb(server.ramLimitMb)}</b></div>
         ${server.players.length > 0 && html`<div class="chip"><span>Online</span>${server.players.join(', ')}</div>`}
       </div>
       ${(err || server.error) && html`<div class="alert">${err || server.error}</div>`}
     </div>
     <div class="tabs" role="tablist">
-      ${[['console', 'Console'], ['settings', 'Settings']].map(([k, label]) =>
+      ${[['console', 'Console'], ['players', 'Players'], ['settings', 'Settings']].map(([k, label]) =>
         html`<button class=${`tab ${tab === k ? 'active' : ''}`} role="tab" aria-selected=${tab === k} onClick=${() => setTab(k)}>${label}</button>`)}
     </div>
     <div class=${`body ${tab === 'console' ? 'fill' : ''}`}>
       ${tab === 'console' && html`<${Console} server=${server} lines=${lines} />`}
+      ${tab === 'players' && html`<${Players} server=${server} live=${live} dispatch=${dispatch} />`}
       ${tab === 'settings' && html`<${Settings} server=${server} system=${system} onDeleted=${() => dispatch({ t: 'select', id: null })} />`}
     </div>
   </div>`;
@@ -397,7 +409,7 @@ function App() {
         </div>
       </aside>
       ${selected
-        ? html`<${ServerView} key=${selected.id} server=${selected} lines=${state.logs[selected.id]} system=${system} dispatch=${dispatch} />`
+        ? html`<${ServerView} key=${selected.id} server=${selected} lines=${state.logs[selected.id]} system=${system} live=${state.live[selected.id] || {}} dispatch=${dispatch} />`
         : html`<div class="main"><div class="empty">
             <h2>${servers.length ? 'Pick a server' : 'Host your first server'}</h2>
             <p>Make a fresh Fabric server in a minute, or bring over the ones you already run in Auto-MCS.</p>

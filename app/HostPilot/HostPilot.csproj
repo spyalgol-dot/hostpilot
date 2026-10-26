@@ -19,6 +19,8 @@
 
   <ItemGroup>
     <Content Include="wwwroot\**" CopyToOutputDirectory="PreserveNewest" />
+    <!-- The Link mod, built by link/gradlew jar; installed into Fabric servers before they start. -->
+    <Content Include="..\..\link\build\libs\hostpilot-link-*.jar" Link="link\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>

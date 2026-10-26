@@ -89,6 +89,8 @@ public sealed class ServerManager
             {
                 s.Sample();
                 if (tick % 15 == 0) _ = s.RefreshPlayersAsync(); // catch joins the log missed
+                if (tick % 300 == 0 && s.Link is { } link) // every 10 minutes
+                    foreach (var p in link.Players.Values) s.Snapshots.Take(p.Uuid, p.Name, "auto", p.Inv, p.Ender, null);
             }
             Hub.Broadcast(new
             {

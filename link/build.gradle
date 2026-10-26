@@ -1,0 +1,45 @@
+plugins {
+	id 'net.fabricmc.fabric-loom' version "${loom_version}"
+}
+
+// One jar per Minecraft version (hostpilot-link-1.0.0+26.3.jar). Calls that differ live in src/mc/<version>/java.
+version = "${project.version}+${project.minecraft_version}"
+sourceSets.main.java.srcDir "src/mc/${project.minecraft_version}/java"
+
+dependencies {
+	minecraft "com.mojang:minecraft:${project.minecraft_version}"
+	implementation "net.fabricmc:fabric-loader:${project.loader_version}"
+	implementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_api_version}+${project.minecraft_version}"
+}
+
+fabricApi {
+	configureTests {
+		createSourceSet = true
+		modId = "hostpilot-link-test"
+		enableGameTests = true
+		enableClientGameTests = false
+		eula = true
+	}
+}
+
+processResources {
+	def props = [version: project.version, minecraft: project.minecraft_version]
+	inputs.properties props
+	filesMatching("fabric.mod.json") {
+		expand props
+	}
+}
+
+tasks.withType(JavaCompile).configureEach {
+	it.options.release = 25
+}
+
+java {
+	sourceCompatibility = JavaVersion.VERSION_25
+	targetCompatibility = JavaVersion.VERSION_25
+}
+
+// This machine is short on page file: keep the gametest server small.
+loom.runs.configureEach {
+	if (it.name == 'gameTest') it.vmArg '-Xmx1G'
+}

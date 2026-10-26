@@ -140,3 +140,52 @@ table.kv td:first-child { color: var(--muted); font-family: var(--mono); font-si
   .head, .body { padding-left: 16px; padding-right: 16px; }
   .tabs { padding: 0 16px; overflow-x: auto; }
 }
+
+/* ---------- players ---------- */
+.players { display: grid; grid-template-columns: 230px 1fr; gap: 20px; align-items: start; }
+.plist { display: grid; gap: 4px; position: sticky; top: 0; }
+.prow { display: flex; gap: 10px; align-items: center; padding: 8px 10px; border: 0; border-radius: 8px; background: none; text-align: left; cursor: pointer; }
+.prow:hover { background: var(--panel); }
+.prow.active { background: #222936; }
+.prow .meta { color: var(--muted); font-size: 12px; }
+.grow { flex: 1; min-width: 0; }
+.avatar { width: 30px; height: 30px; border-radius: 7px; background: #2b3444; display: grid; place-items: center; font-weight: 700; flex: none; }
+.avatar.big { width: 46px; height: 46px; font-size: 20px; border-radius: 10px; }
+.ok { color: var(--accent); }
+.pdetail .head-row { gap: 14px; }
+
+.invwrap { position: relative; }
+.inv { display: flex; gap: 14px; flex-wrap: wrap; }
+.gear { display: grid; gap: 4px; align-content: start; }
+.main { display: grid; gap: 10px; }
+.grid9 { display: grid; grid-template-columns: repeat(9, 44px); gap: 4px; }
+.slot { width: 44px; height: 44px; background: #0b0d11; border: 1px solid #2a303b; border-radius: 6px; position: relative;
+  display: grid; place-items: center; cursor: pointer; user-select: none; }
+.slot:hover { border-color: #4a5468; }
+.slot.sel { border-color: var(--accent); box-shadow: 0 0 0 2px #3fb95044; }
+.slot.ench .icon { filter: drop-shadow(0 0 3px #b07cff); }
+.slot .count { position: absolute; right: 3px; bottom: 1px; font-weight: 700; font-size: 13px; text-shadow: 1px 1px 0 #000; }
+.slot .dur { position: absolute; left: 6px; right: 6px; bottom: 4px; height: 3px; background: #000; }
+.slot .dur i { display: block; height: 100%; }
+.icon { image-rendering: pixelated; pointer-events: none; }
+.icon.letter { display: grid; place-items: center; background: #252c38; border-radius: 4px; color: var(--muted); font-weight: 700; }
+.tip { position: fixed; z-index: 40; background: #160a1f; border: 2px solid #2b0e57; border-radius: 4px; padding: 6px 9px;
+  pointer-events: none; max-width: 300px; font-size: 13px; }
+.tip-name { color: #fff; }
+.tip-name.custom { color: #55ffff; font-style: italic; }
+.tip-name.ench { color: #55ffff; }
+.tip-ench { color: #aaa; }
+.tip-dim { color: #aaa; }
+.tip-id { color: #555b66; font-size: 11px; margin-top: 4px; }
+.selbar { margin-top: 12px; padding: 10px 12px; background: var(--panel-2); border-radius: 8px; }
+.modal.wide { width: min(760px, 100%); }
+.picker { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 6px; max-height: 50vh; overflow: auto; }
+.pick { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); cursor: pointer; text-align: left; font-size: 12.5px; }
+.pick:hover { border-color: var(--accent); }
+
+@media (max-width: 900px) {
+  .players { grid-template-columns: 1fr; }
+  .plist { position: static; grid-auto-flow: column; overflow-x: auto; }
+  .grid9 { grid-template-columns: repeat(9, minmax(30px, 40px)); }
+  .slot { width: auto; aspect-ratio: 1; height: auto; }
+}

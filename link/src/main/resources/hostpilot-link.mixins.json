@@ -1,0 +1,9 @@
+{
+	"required": true,
+	"package": "dev.playstix.hostpilot.link.mixin",
+	"compatibilityLevel": "JAVA_25",
+	"server": ["PlayerListMixin"],
+	"injectors": {
+		"defaultRequire": 1
+	}
+}

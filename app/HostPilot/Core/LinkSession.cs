@@ -1,0 +1,157 @@
+using System.Collections.Concurrent;
+using System.Net.WebSockets;
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+
+namespace HostPilot.Core;
+
+/// <summary>
+/// The live connection from one server's HostPilot Link mod. Keeps the latest state of every online
+/// player (position, inventory, ender chest, stats) and forwards edits from the panel.
+/// </summary>
+public sealed class LinkSession
+{
+    public sealed class Player
+    {
+        public string Uuid { get; init; } = "";
+        public string Name { get; set; } = "";
+        public JsonObject? Info { get; set; }
+        public JsonObject Inv { get; } = new();
+        public JsonObject Ender { get; } = new();
+        public JsonObject? Stats { get; set; }
+    }
+
+    readonly WebSocket _ws;
+    readonly ServerInstance _server;
+    readonly Hub _hub;
+    readonly SemaphoreSlim _send = new(1, 1);
+    readonly ConcurrentDictionary<long, TaskCompletionSource<JsonNode?>> _pending = new();
+    long _nextId;
+
+    public ConcurrentDictionary<string, Player> Players { get; } = new();
+    public string? McVersion { get; private set; }
+    public double Mspt { get; private set; }
+    public double Tps { get; private set; }
+
+    public LinkSession(WebSocket ws, ServerInstance server, Hub hub)
+    {
+        _ws = ws;
+        _server = server;
+        _hub = hub;
+    }
+
+    public async Task RunAsync(CancellationToken ct)
+    {
+        var buf = new byte[64 * 1024];
+        var msg = new MemoryStream();
+        try
+        {
+            while (_ws.State == WebSocketState.Open)
+            {
+                var r = await _ws.ReceiveAsync(buf, ct);
+                if (r.MessageType == WebSocketMessageType.Close) break;
+                msg.Write(buf, 0, r.Count);
+                if (!r.EndOfMessage) continue;
+                var node = JsonNode.Parse(msg.ToArray()) as JsonObject;
+                msg.SetLength(0);
+                if (node != null) Handle(node);
+            }
+        }
+        catch (Exception e) when (e is WebSocketException or OperationCanceledException or JsonException) { }
+        finally
+        {
+            foreach (var p in _pending.Values) p.TrySetException(new InvalidOperationException("The server disconnected."));
+        }
+    }
+
+    void Handle(JsonObject m)
+    {
+        switch ((string?)m["t"])
+        {
+            case "hello":
+                McVersion = (string?)m["mc"];
+                _ = PushSettingsAsync();
+                break;
+            case "players":
+            {
+                var online = new HashSet<string>();
+                foreach (var info in m["players"]!.AsArray().OfType<JsonObject>())
+                {
+                    var uuid = (string)info["uuid"]!;
+                    online.Add(uuid);
+                    var p = Players.GetOrAdd(uuid, u => new Player { Uuid = u });
+                    p.Name = (string?)info["name"] ?? p.Name;
+                    p.Info = info;
+                }
+                foreach (var gone in Players.Keys.Where(k => !online.Contains(k)).ToList()) Players.TryRemove(gone, out _);
+                _server.SetPlayers(Players.Values.Select(p => p.Name).Order(StringComparer.OrdinalIgnoreCase).ToList());
+                _hub.Broadcast(new { t = "players", id = _server.Id, players = m["players"] });
+                break;
+            }
+            case "inv":
+            {
+                var uuid = (string)m["uuid"]!;
+                var p = Players.GetOrAdd(uuid, u => new Player { Uuid = u });
+                var full = (bool?)m["full"] == true;
+                Apply(p.Inv, m["inv"]!.AsObject(), full);
+                Apply(p.Ender, m["ender"]!.AsObject(), full);
+                _hub.Broadcast(new { t = "inv", id = _server.Id, uuid, full, inv = m["inv"], ender = m["ender"] });
+                break;
+            }
+            case "stats":
+            {
+                var uuid = (string)m["uuid"]!;
+                if (Players.TryGetValue(uuid, out var p)) p.Stats = m["stats"]!.AsObject();
+                _hub.Broadcast(new { t = "pstats", id = _server.Id, uuid, stats = m["stats"] });
+                break;
+            }
+            case "perf":
+                Mspt = (double?)m["mspt"] ?? 0;
+                Tps = (double?)m["tps"] ?? 0;
+                _hub.Broadcast(new { t = "perf", id = _server.Id, mspt = Mspt, tps = Tps });
+                break;
+            case "event":
+                _server.OnLinkEvent(m);
+                _hub.Broadcast(new { t = "event", id = _server.Id, ev = m });
+                break;
+            case "reply":
+                if (_pending.TryRemove((long)m["id"]!, out var tcs))
+                {
+                    if ((bool?)m["ok"] == true) tcs.TrySetResult(m["data"]?.DeepClone());
+                    else tcs.TrySetException(new InvalidOperationException((string?)m["error"] ?? "The server refused."));
+                }
+                break;
+        }
+    }
+
+    static void Apply(JsonObject target, JsonObject changes, bool full)
+    {
+        if (full) target.Clear();
+        foreach (var (slot, item) in changes)
+        {
+            if (item is null) target.Remove(slot);
+            else target[slot] = item.DeepClone();
+        }
+    }
+
+    /// <summary>Ask the mod to do something; it answers on the server thread within a tick or two.</summary>
+    public async Task<JsonNode?> RequestAsync(JsonObject request, CancellationToken ct = default)
+    {
+        var id = Interlocked.Increment(ref _nextId);
+        request["id"] = id;
+        var tcs = new TaskCompletionSource<JsonNode?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        _pending[id] = tcs;
+        var bytes = Encoding.UTF8.GetBytes(request.ToJsonString());
+        await _send.WaitAsync(ct);
+        try { await _ws.SendAsync(bytes, WebSocketMessageType.Text, true, ct); }
+        finally { _send.Release(); }
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+        await using (timeout.Token.Register(() => tcs.TrySetException(new InvalidOperationException("The server didn't answer in time."))))
+            return await tcs.Task;
+    }
+
+    public Task PushSettingsAsync() =>
+        RequestAsync(new JsonObject { ["op"] = "settings", ["settings"] = LinkSetup.Settings(_server) })
+            .ContinueWith(_ => { }, TaskScheduler.Default);
+}

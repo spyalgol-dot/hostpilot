@@ -20,6 +20,8 @@ public sealed class ServerInstance
     public string? Error { get; private set; }
     public List<string> Players { get; private set; } = [];
     public double Cpu { get; private set; }
+    public LinkSession? Link { get; set; }
+    public Snapshots Snapshots { get; }
     public long RamMb { get; private set; }
 
     readonly Hub _hub;
@@ -39,6 +41,7 @@ public sealed class ServerInstance
         Id = Path.GetFileName(dir);
         Config = ServerConfig.Load(dir);
         _hub = hub;
+        Snapshots = new Snapshots(dir);
     }
 
     string PidFile => Path.Combine(Dir, ".hostpilot.pid");
@@ -58,6 +61,10 @@ public sealed class ServerInstance
             MaxPlayers = p.GetInt("max-players", 20),
             Cracked = p.Get("online-mode") == "false",
             Players, Cpu = Math.Round(Cpu, 1), RamMb,
+            LinkSupported = LinkSetup.Supported(Config),
+            Linked = Link != null,
+            Tps = Link?.Tps, Mspt = Link?.Mspt,
+            Config.Owners,
         };
     }
 
@@ -130,6 +137,7 @@ public sealed class ServerInstance
                     $"Windows can only spare {freeCommit / 1024.0:0.0} GB of memory and this server needs about {need / 1024.0:0.0} GB to start. " +
                     "Close something, or lower this server's RAM in Settings.");
 
+            await LinkSetup.PrepareAsync(this, new Progress<string>(m => AppendLog([$"[HostPilot] {m}"])));
             AppendLog([$"[HostPilot] Starting with Java {major}, {Config.RamMb / 1024.0:0.#} GB RAM…"]);
             StartTail(fromEnd: true); // the old latest.log is replaced on start; LogTail notices and rewinds
             var proc = Process.Start(psi) ?? throw new InvalidOperationException("Java did not start.");
@@ -186,6 +194,7 @@ public sealed class ServerInstance
         try { code = p.ExitCode; } catch (InvalidOperationException) { }
         _rcon?.Dispose();
         _rcon = null;
+        Link = null;
         if (File.Exists(PidFile)) File.Delete(PidFile);
         Players = [];
         var restart = false;
@@ -270,20 +279,35 @@ public sealed class ServerInstance
         }
     }
 
-    /// <summary>Player list via vanilla "list" (works for every server type).</summary>
+    /// <summary>Things the Link mod reports: joins and leaves update the list, deaths and leaves take snapshots.</summary>
+    public void OnLinkEvent(System.Text.Json.Nodes.JsonObject e)
+    {
+        var kind = (string?)e["kind"];
+        var uuid = (string?)e["uuid"] ?? "";
+        var name = (string?)e["name"] ?? "";
+        if (kind == "death" && e["inv"] is System.Text.Json.Nodes.JsonObject inv)
+            Snapshots.Take(uuid, name, "death", inv["inv"]!.AsObject(), inv["ender"]!.AsObject(), (string?)e["text"]);
+        if (kind == "leave" && Link?.Players.TryGetValue(uuid, out var p) == true)
+            Snapshots.Take(uuid, name, "leave", p.Inv, p.Ender, null);
+        if (kind is "join" or "leave") _ = RefreshPlayersAsync();
+    }
+
+    public void SetPlayers(List<string> names)
+    {
+        if (names.SequenceEqual(Players)) return;
+        Players = names;
+        Push();
+    }
+
+    /// <summary>Player list via vanilla "list" (works for every server type; the Link mod reports it live instead).</summary>
     public async Task RefreshPlayersAsync()
     {
-        if (_rcon == null) return;
+        if (_rcon == null || Link != null) return;
         try
         {
             var reply = await SendAsync("list");
             var colon = reply.IndexOf(':');
-            var names = colon < 0 ? [] : reply[(colon + 1)..].Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToList();
-            if (!names.SequenceEqual(Players))
-            {
-                Players = names;
-                Push();
-            }
+            SetPlayers(colon < 0 ? [] : reply[(colon + 1)..].Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToList());
         }
         catch (InvalidOperationException) { }
     }

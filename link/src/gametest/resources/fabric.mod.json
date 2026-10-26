@@ -1,0 +1,11 @@
+{
+	"schemaVersion": 1,
+	"id": "hostpilot-link-test",
+	"version": "1.0.0",
+	"name": "HostPilot Link tests",
+	"environment": "*",
+	"entrypoints": {
+		"fabric-gametest": ["dev.playstix.hostpilot.link.LinkGameTest"]
+	},
+	"depends": { "hostpilot-link": "*" }
+}

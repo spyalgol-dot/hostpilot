@@ -39,6 +39,8 @@ public static class WebHost
             using var ws = await ctx.WebSockets.AcceptWebSocketAsync();
             await mgr.Hub.ServeAsync(ws, Hello(mgr), ctx.RequestAborted);
         });
+        PlayerApi.MapLink(app, mgr);
+        PlayerApi.MapIcons(app);
 
         var api = app.MapGroup("/api");
         api.MapGet("/state", () => Hello(mgr));
@@ -110,6 +112,7 @@ public static class WebHost
             return Task.FromResult(Results.Ok());
         }));
         one.MapDelete("", (string id) => Try(() => { mgr.Delete(id); return Task.FromResult(Results.Ok()); }));
+        PlayerApi.MapPlayers(one, mgr);
 
         return app;
     }
@@ -124,7 +127,7 @@ public static class WebHost
     };
 
     /// <summary>Errors the user can act on become a 400 with a readable message.</summary>
-    static async Task<IResult> Try(Func<Task<IResult>> f)
+    internal static async Task<IResult> Try(Func<Task<IResult>> f)
     {
         try { return await f(); }
         catch (Exception e) when (e is InvalidOperationException or KeyNotFoundException or IOException)

@@ -19,6 +19,8 @@ public sealed class ServerConfig
     public bool AutoRestart { get; set; } = true;
     public List<string> Owners { get; set; } = [];
     public string? ImportedFrom { get; set; }
+    /// <summary>Shared secret the Link mod presents when it connects back to the app.</summary>
+    public string? LinkToken { get; set; }
 
     public static ServerConfig Load(string dir) => Json.Read<ServerConfig>(Path.Combine(dir, FileName)) ?? new ServerConfig();
     public void Save(string dir) => Json.Write(Path.Combine(dir, FileName), this);
