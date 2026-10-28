@@ -25,7 +25,7 @@ $jar = Get-ChildItem (Join-Path $root 'link\build\libs\hostpilot-link-*.jar') | 
 $body = "Download **HostPilot-Setup.exe** and run it (no admin needed). Already installed? HostPilot offers this update by itself.`n`n$Notes"
 # Through a file: Windows PowerShell mangles double quotes inside arguments to native programs.
 $notesFile = Join-Path $env:TEMP "hostpilot-$tag-notes.md"
-Set-Content $notesFile $body -Encoding utf8
+[IO.File]::WriteAllText($notesFile, $body) # UTF-8 without the BOM Set-Content adds in PowerShell 5.1
 gh release create $tag (Join-Path $root 'publish\HostPilot-Setup.exe') $jar.FullName --title "HostPilot $tag" --notes-file $notesFile --generate-notes
 if ($LASTEXITCODE -ne 0) { throw 'gh release create failed' }
 gh release view $tag --json url -q .url
