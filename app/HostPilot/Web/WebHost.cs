@@ -78,6 +78,17 @@ public static class WebHost
         });
         api.MapGet("/tailscale/check", async (bool? fresh) => Tailscale.Installed ? await Tailscale.CheckAsync(fresh == true) : null);
         api.MapPost("/tailscale/open", () => { Tailscale.OpenApp(); return Results.Ok(); });
+        // Friends' devices that are online right now, and whether each reaches this PC directly.
+        api.MapGet("/tailscale/peers", async () =>
+            ((await Tailscale.StatusAsync(fresh: true))?.ByIp ?? new Dictionary<string, Tailscale.Peer>())
+                .Where(p => p.Value.Online && p.Key.Contains('.'))
+                .Select(p => new { ip = p.Key, user = p.Value.User, direct = p.Value.Direct, relay = p.Value.Relay })
+                .OrderBy(p => p.direct).ThenBy(p => p.user).ToList());
+        api.MapPost("/tailscale/direct", async (PathRequest req) =>
+        {
+            var (direct, via) = await Tailscale.ForceDirectAsync(req.Path);
+            return new { direct, via };
+        });
         api.MapGet("/free-port", () => Net.FreePort(25565, mgr.All.Select(s => s.Props().GetInt("server-port", 25565)).ToHashSet()));
 
         api.MapPost("/servers", (CreateRequest req) => Results.Ok(mgr.RunJob($"Create {req.Name}", async log =>

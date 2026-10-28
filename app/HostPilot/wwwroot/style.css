@@ -255,6 +255,9 @@ table.kv td:first-child { color: var(--muted); font-family: var(--mono); font-si
 .conn-verdict { padding: 8px 10px; border-radius: 8px; border-left: 3px solid; }
 .conn-verdict.good { background: #3fb95012; border-color: var(--accent); }
 .conn-verdict.warn { background: #d2992212; border-color: var(--warn); }
+.friends { display: grid; gap: 2px; margin-top: 10px; }
+.friend { display: flex; align-items: center; gap: 10px; padding: 6px 0; border-bottom: 1px solid var(--line); }
+.update-check { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
 .stat-top b small { font-size: 13px; color: var(--muted); font-weight: 600; }
 .hp-pill { font-size: 11px; padding: 1px 7px; border-radius: 99px; margin-left: 4px; font-weight: 600; background: #2a303c; color: var(--muted); }
 .hp-pill.good { background: #3fb95022; color: var(--accent); }

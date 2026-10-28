@@ -85,7 +85,8 @@ public static partial class Tailscale
 
     // ---------- making connections direct ----------
 
-    public sealed record Check(bool Udp, bool HardNat, string? PortMapping, string? NearestRelay, double? RelayMs, string Verdict, bool Good);
+    public sealed record Check(bool Udp, bool HardNat, string? PortMapping, string? NearestRelay, double? RelayMs, string Verdict, bool Good,
+        string? Firewall = null);
 
     static Check? _check;
     static DateTime _checkedAt;
@@ -99,7 +100,7 @@ public static partial class Tailscale
         if (!fresh && _check != null && DateTime.UtcNow - _checkedAt < TimeSpan.FromMinutes(10)) return _check;
         var text = await RunAsync("netcheck");
         if (text == null) return null;
-        _check = ParseCheck(text);
+        _check = ParseCheck(text) with { Firewall = await ThirdPartyFirewallAsync() };
         _checkedAt = DateTime.UtcNow;
         return _check;
     }
@@ -134,9 +135,38 @@ public static partial class Tailscale
         lock (_nudging) if (!_nudging.Add(ip)) return;
         _ = Task.Run(async () =>
         {
-            try { await RunAsync("ping", "--until-direct", "--c", "20", "--timeout", "2s", ip); }
+            try { await RunAsync(TimeSpan.FromSeconds(60), "ping", "--until-direct", "--c", "20", "--timeout", "2s", ip); }
             finally { lock (_nudging) _nudging.Remove(ip); }
         });
+    }
+
+    /// <summary>
+    /// Pings a friend until Tailscale finds a direct path or gives up (about 30 s): the "Connect directly" button.
+    /// Returns whether it went direct and the last answer, e.g. "1.2.3.4:41641 in 18ms" or "DERP(jnb) in 110ms".
+    /// </summary>
+    public static async Task<(bool direct, string? via)> ForceDirectAsync(string ip)
+    {
+        if (!System.Net.IPAddress.TryParse(ip, out _)) return (false, null);
+        var output = await RunAsync(TimeSpan.FromSeconds(45), "ping", "--until-direct", "--c", "15", "--timeout", "3s", ip) ?? "";
+        var last = PongRegex().Matches(output).LastOrDefault();
+        if (last == null) return (false, null);
+        var via = last.Groups[1].Value;
+        return (!via.StartsWith("DERP"), $"{via} in {last.Groups[2].Value} ms");
+    }
+
+    /// <summary>The firewall Windows reports when it isn't its own (Norton, McAfee, …): those often drop friends' direct packets.</summary>
+    public static async Task<string?> ThirdPartyFirewallAsync()
+    {
+        var psi = new ProcessStartInfo("powershell.exe", "-NoProfile -NonInteractive -Command \"(Get-CimInstance -Namespace root/SecurityCenter2 -ClassName FirewallProduct).displayName\"")
+            { RedirectStandardOutput = true, CreateNoWindow = true, UseShellExecute = false };
+        try
+        {
+            using var p = Process.Start(psi)!;
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+            var names = (await p.StandardOutput.ReadToEndAsync(timeout.Token)).Split('\n', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+            return names.FirstOrDefault(n => !n.Contains("Windows", StringComparison.OrdinalIgnoreCase));
+        }
+        catch (Exception e) when (e is OperationCanceledException or System.ComponentModel.Win32Exception) { return null; }
     }
 
     /// <summary>Opens the Tailscale app so the user can sign in or reconnect (HostPilot never changes its settings).</summary>
@@ -146,7 +176,9 @@ public static partial class Tailscale
         if (File.Exists(gui)) Process.Start(new ProcessStartInfo(gui) { UseShellExecute = true });
     }
 
-    static async Task<string?> RunAsync(params string[] args)
+    static Task<string?> RunAsync(params string[] args) => RunAsync(TimeSpan.FromSeconds(8), args);
+
+    static async Task<string?> RunAsync(TimeSpan limit, params string[] args)
     {
         var exe = Exe();
         if (exe == null) return null;
@@ -155,7 +187,7 @@ public static partial class Tailscale
         try
         {
             using var p = Process.Start(psi)!;
-            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(8));
+            using var timeout = new CancellationTokenSource(limit);
             var output = await p.StandardOutput.ReadToEndAsync(timeout.Token);
             await p.WaitForExitAsync(timeout.Token);
             return output;

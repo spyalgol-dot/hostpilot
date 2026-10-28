@@ -496,7 +496,13 @@ function UpdateBox() {
   const [u, setU] = useState(null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
-  const check = force => api('GET', `/update${force ? '?force=true' : ''}`).then(setU).catch(() => {});
+  const [status, setStatus] = useState(''); // after a manual check: 'checking' | 'latest' | 'offline'
+  const check = force => {
+    if (force) setStatus('checking');
+    return api('GET', `/update${force ? '?force=true' : ''}`)
+      .then(r => { setU(r); if (force) setStatus(r.available ? '' : 'latest'); })
+      .catch(() => force && setStatus('offline'));
+  };
   useEffect(() => { check(); const t = setInterval(check, 6 * 3600 * 1000); return () => clearInterval(t); }, []);
   if (!u) return null;
   const install = async () => {
@@ -510,7 +516,10 @@ function UpdateBox() {
       <button class="btn primary block" disabled=${busy} onClick=${install}>${busy ? 'Updating…' : 'Install update'}</button>
       ${err && html`<div class="err">${err}</div>`}
     </div>`}
-    <button class="ver" title="Check for updates" onClick=${() => check(true)}>HostPilot v${u.current}</button>
+    <div class="update-check">
+      <span class="ver">HostPilot v${u.current}${status === 'latest' ? ' · up to date' : status === 'offline' ? ' · couldn’t reach GitHub' : ''}</span>
+      ${!u.available && html`<button class="btn ghost small" disabled=${status === 'checking'} onClick=${() => check(true)}>${status === 'checking' ? 'Checking…' : 'Check for updates'}</button>`}
+    </div>
   </div>`;
 }
 

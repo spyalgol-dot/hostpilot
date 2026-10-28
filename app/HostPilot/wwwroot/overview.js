@@ -160,6 +160,35 @@ function Connection() {
       : html`
         ${check && html`<div class=${`conn-verdict ${check.good ? 'good' : 'warn'}`}>${check.verdict}</div>`}
         ${check?.nearestRelay && html`<p class="sub" style="margin:8px 0 0">If a friend can't connect directly, they go through Tailscale's ${check.nearestRelay} relay${check.relayMs ? ` (${Math.round(check.relayMs)} ms from you)` : ''}. HostPilot keeps nudging relayed players onto a direct path while they play.</p>`}
+        <${Friends} firewall=${check?.firewall} />
         <button class="btn small" style="margin-top:10px" disabled=${busy} onClick=${() => load(true)}>${busy ? 'Checking…' : 'Check again'}</button>`}
+  </div>`;
+}
+
+/** Friends online on Tailscale, direct or relayed, with a button that keeps trying until it's direct. */
+function Friends({ firewall }) {
+  const [peers, setPeers] = useState(null);
+  const [tries, setTries] = useState({}); // ip → 'trying' | { direct, via }
+  const load = () => api('GET', '/tailscale/peers').then(setPeers).catch(() => {});
+  useEffect(() => { load(); }, []);
+  const force = async ip => {
+    setTries(t => ({ ...t, [ip]: 'trying' }));
+    const r = await api('POST', '/tailscale/direct', { path: ip }).catch(() => ({ direct: false }));
+    setTries(t => ({ ...t, [ip]: r }));
+    load();
+  };
+  if (!peers?.length) return null;
+  const failed = Object.values(tries).some(r => r && r !== 'trying' && !r.direct);
+  return html`<div class="friends">
+    ${peers.map(p => { const t = tries[p.ip]; return html`<div class="friend">
+      <span class=${`dot ${p.direct ? 'running' : 'starting'}`}></span>
+      <span class="grow">${p.user}<div class="sub">${t === 'trying' ? 'Trying to connect directly… (up to 30 s)'
+        : t ? (t.direct ? `Direct now: ${t.via}` : `Still relayed${t.via ? `: ${t.via}` : ''}`)
+        : p.direct ? 'Direct' : `Relayed through ${p.relay || 'Tailscale'}`}</div></span>
+      ${!p.direct && html`<button class="btn small" disabled=${t === 'trying'} onClick=${() => force(p.ip)}>Connect directly</button>`}
+    </div>`; })}
+    ${failed && html`<div class="conn-verdict warn" style="margin-top:8px">
+      Direct didn't work. ${firewall ? html`<b>${firewall}</b> is this PC's firewall and is the usual cause: in it, allow <code>tailscaled.exe</code> (C:\\Program Files\\Tailscale) for incoming and outgoing traffic.` : 'An antivirus firewall on this PC is the usual cause: allow tailscaled.exe in it.'}
+      If it still fails, the block is on your friend's side (their firewall, or a mobile/hotspot connection).</div>`}
   </div>`;
 }
