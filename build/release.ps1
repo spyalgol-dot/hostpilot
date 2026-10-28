@@ -23,6 +23,9 @@ git push -q origin $tag
 
 $jar = Get-ChildItem (Join-Path $root 'link\build\libs\hostpilot-link-*.jar') | Select-Object -First 1
 $body = "Download **HostPilot-Setup.exe** and run it (no admin needed). Already installed? HostPilot offers this update by itself.`n`n$Notes"
-gh release create $tag (Join-Path $root 'publish\HostPilot-Setup.exe') $jar.FullName --title "HostPilot $tag" --notes $body --generate-notes
+# Through a file: Windows PowerShell mangles double quotes inside arguments to native programs.
+$notesFile = Join-Path $env:TEMP "hostpilot-$tag-notes.md"
+Set-Content $notesFile $body -Encoding utf8
+gh release create $tag (Join-Path $root 'publish\HostPilot-Setup.exe') $jar.FullName --title "HostPilot $tag" --notes-file $notesFile --generate-notes
 if ($LASTEXITCODE -ne 0) { throw 'gh release create failed' }
 gh release view $tag --json url -q .url
