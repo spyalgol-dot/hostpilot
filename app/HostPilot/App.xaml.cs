@@ -39,8 +39,12 @@ public partial class App : Application
             MessageBox.Show($"HostPilot hit an error and has to close:\n\n{ev.Exception.Message}\n\nDetails: {log}",
                 "HostPilot", MessageBoxButton.OK, MessageBoxImage.Error);
         };
-        _single = new Mutex(true, "HostPilot.Single." + Paths.Root.GetHashCode(), out var first);
-        var show = new EventWaitHandle(false, EventResetMode.AutoReset, "HostPilot.Show." + Paths.Root.GetHashCode());
+        // One HostPilot per data folder. The name must be the same in every process: string.GetHashCode() is
+        // randomised per run, so up to v0.5.0 a second launch never found the first and failed on the port instead.
+        var key = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(
+            System.Text.Encoding.UTF8.GetBytes(Paths.Root.ToLowerInvariant())))[..16];
+        _single = new Mutex(true, "HostPilot.Single." + key, out var first);
+        var show = new EventWaitHandle(false, EventResetMode.AutoReset, "HostPilot.Show." + key);
         if (!first)
         {
             show.Set(); // wake the copy that's already running
@@ -51,6 +55,16 @@ public partial class App : Application
         var settingsPath = Path.Combine(Paths.Root, "settings.json");
         var settings = Json.Read<Settings>(settingsPath) ?? new Settings();
         if (!File.Exists(settingsPath)) Json.Write(settingsPath, settings);
+
+        // An older HostPilot (before the fix above) may still be running: show it instead of failing on its port.
+        // (Asked directly: "is the port free" can't see a loopback-only listener. Nothing there = refused at once.)
+        if (await ShowRunningCopyAsync(settings.Port) is { } running)
+        {
+            if (!running) MessageBox.Show("HostPilot is already running. Open it from its icon in the taskbar tray (the ^ arrow, bottom right).",
+                "HostPilot", MessageBoxButton.OK, MessageBoxImage.Information);
+            Shutdown();
+            return;
+        }
 
         var webRoot = Environment.GetEnvironmentVariable("HOSTPILOT_WEBROOT") is { Length: > 0 } wr
             ? wr
@@ -71,6 +85,7 @@ public partial class App : Application
         }
         _url = $"http://127.0.0.1:{settings.Port}/";
         WebHost.Quit = () => Dispatcher.Invoke(Shutdown);
+        WebHost.Show = () => Dispatcher.Invoke(ShowWindow);
         if (e.Args.Contains("--headless")) return;
 
         CreateTray();
@@ -79,6 +94,25 @@ public partial class App : Application
         {
             while (show.WaitOne()) Dispatcher.Invoke(ShowWindow);
         }) { IsBackground = true }.Start();
+    }
+
+    /// <summary>
+    /// Is a HostPilot already answering on this port? true = it showed its window, false = it's HostPilot but too old
+    /// to be asked, null = something else has the port.
+    /// </summary>
+    static async Task<bool?> ShowRunningCopyAsync(int port)
+    {
+        try
+        {
+            using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(3) };
+            var info = await http.GetStringAsync($"http://127.0.0.1:{port}/api/system");
+            if (!info.Contains("\"version\"")) return null;
+            using var req = new HttpRequestMessage(HttpMethod.Post, $"http://127.0.0.1:{port}/api/show");
+            req.Headers.Add("X-HostPilot", "1");
+            using var res = await http.SendAsync(req);
+            return res.IsSuccessStatusCode;
+        }
+        catch (Exception e) when (e is HttpRequestException or TaskCanceledException) { return null; }
     }
 
     void ShowWindow()

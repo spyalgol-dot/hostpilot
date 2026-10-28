@@ -13,6 +13,9 @@ public static class WebHost
     /// <summary>Set by the desktop app: how to quit after handing over to the update installer.</summary>
     public static Action? Quit { get; set; }
 
+    /// <summary>Set by the desktop app: bring the window up (asked by a second launch, see App.ShowRunningCopyAsync).</summary>
+    public static Action? Show { get; set; }
+
     public static WebApplication Build(ServerManager mgr, int port, string webRoot)
     {
         var builder = WebApplication.CreateSlimBuilder(new WebApplicationOptions
@@ -58,6 +61,7 @@ public static class WebHost
             var (total, free, commit) = SystemInfo.Memory();
             return new { totalMb = total, freeMb = free, freeCommitMb = commit, cores = Environment.ProcessorCount, version = AppVersion };
         });
+        api.MapPost("/show", () => { Show?.Invoke(); return Show == null ? Results.NotFound() : Results.Ok(); });
         api.MapGet("/update", async (bool? force) => new { current = Updater.Current.ToString(3), available = await Updater.CheckAsync(force == true) });
         api.MapPost("/update/install", () => Try(async () =>
         {
