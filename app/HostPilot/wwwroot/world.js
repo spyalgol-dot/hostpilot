@@ -1,8 +1,8 @@
-import { html, useState, useEffect } from './vendor/preact-htm.js';
+import { html, useState, useEffect, useRef } from './vendor/preact-htm.js';
 import { api } from './api.js';
 
 const fmtSize = b => b > 1 << 30 ? `${(b / (1 << 30)).toFixed(1)} GB` : `${Math.max(1, Math.round(b / (1 << 20)))} MB`;
-const REASONS = { manual: 'Manual', auto: 'Automatic', scheduled: 'Scheduled', 'before-restore': 'Before a restore', 'before-reset-nether': 'Before Nether reset', 'before-reset-end': 'Before End reset' };
+const REASONS = { manual: 'Manual', auto: 'Automatic', scheduled: 'Scheduled', 'before-restore': 'Before a restore', 'before-reset-nether': 'Before Nether reset', 'before-reset-end': 'Before End reset', 'before-import': 'Before a world import' };
 
 export function WorldTab({ server, lines, onJob }) {
   const [backups, setBackups] = useState(null);
@@ -10,6 +10,7 @@ export function WorldTab({ server, lines, onJob }) {
   const [err, setErr] = useState('');
   const [msg, setMsg] = useState('');
   const [radius, setRadius] = useState(2000);
+  const [danger, setDanger] = useState(null);
   const running = server.state === 'running';
   const stopped = server.state === 'stopped' || server.state === 'crashed';
 
@@ -79,13 +80,88 @@ export function WorldTab({ server, lines, onJob }) {
           <button class="btn" disabled=${!running} onClick=${() => cmd('chunky continue')}>Continue</button>
         </div>
         <small>Generating the world ahead of time stops lag spikes when friends explore. ${chunky ? `Last: ${chunky.replace(/^\[[^\]]*\] \[[^\]]*\]: /, '')}` : ''}</small></div>
-      <div class="row">
-        <button class="btn" disabled=${!stopped} onClick=${() => confirm('Delete the Nether? It regenerates when someone next goes there. A backup is taken first.') && job('POST', `/servers/${server.id}/reset/nether`, undefined, 'Resetting the Nether…')}>Reset the Nether</button>
-        <button class="btn" disabled=${!stopped} onClick=${() => confirm('Delete the End (including the dragon fight)? A backup is taken first.') && job('POST', `/servers/${server.id}/reset/end`, undefined, 'Resetting the End…')}>Reset the End</button>
-        <button class="btn" onClick=${() => job('POST', `/servers/${server.id}/export-world`, undefined, 'Exporting…', dir => api('POST', '/reveal', { path: dir }))}>Export world as .zip</button>
+      <button class="btn" onClick=${() => job('POST', `/servers/${server.id}/export-world`, undefined, 'Exporting…', dir => api('POST', '/reveal', { path: dir }))}>Export world as .zip</button>
+    </div>
+
+    <${ImportWorld} server=${server} stopped=${stopped} onAsk=${setDanger} />
+
+    <div class="card danger-zone"><h3>Danger zone</h3>
+      <p class="sub" style="margin-top:-6px">These delete parts of the world. HostPilot backs up first, but players lose anything they built there since.</p>
+      <div class="danger-row">
+        <div class="grow"><b>Reset the Nether</b><div class="sub">Deletes every Nether build, portal link and fortress loot. It regenerates on the next visit.</div></div>
+        <button class="btn danger-solid" disabled=${!stopped} onClick=${() => setDanger({ title: 'Reset the Nether', word: 'nether',
+          body: 'Everything built in the Nether is deleted for good (a backup is taken first). Portals lead to a brand-new Nether.',
+          go: () => job('POST', `/servers/${server.id}/reset/nether`, undefined, 'Resetting the Nether…') })}>Reset the Nether</button>
       </div>
-      ${!stopped && html`<p class="sub" style="margin:8px 0 0">Stop the server to reset dimensions or restore backups.</p>`}
-    </div>`;
+      <div class="danger-row">
+        <div class="grow"><b>Reset the End</b><div class="sub">Deletes the End islands, builds and the dragon fight state.</div></div>
+        <button class="btn danger-solid" disabled=${!stopped} onClick=${() => setDanger({ title: 'Reset the End', word: 'end',
+          body: 'Every End island, build and elytra spot is deleted for good (a backup is taken first). The dragon fight starts over.',
+          go: () => job('POST', `/servers/${server.id}/reset/end`, undefined, 'Resetting the End…') })}>Reset the End</button>
+      </div>
+      ${!stopped && html`<p class="sub" style="margin:8px 0 0">Stop the server to use these.</p>`}
+    </div>
+    ${danger && html`<${DangerConfirm} ...${danger} onClose=${() => setDanger(null)} />`}`;
+}
+
+/** A red, typed confirmation for things that can't be undone by clicking around. */
+export function DangerConfirm({ title, body, word, go, onClose }) {
+  const [typed, setTyped] = useState('');
+  const box = useRef();
+  useEffect(() => box.current?.focus(), []); // autofocus doesn't fire for a dialog added after page load
+  const ok = typed.trim().toLowerCase() === word;
+  return html`<div class="backdrop" onClick=${e => e.target === e.currentTarget && onClose()}>
+    <div class="modal danger-modal" role="alertdialog" aria-label=${title}>
+      <h2>${title}?</h2>
+      <p>${body}</p>
+      <label class="field"><span>Type <b>${word}</b> to confirm</span>
+        <input ref=${box} type="text" value=${typed} onInput=${e => setTyped(e.target.value)}
+          onKeyDown=${e => e.key === 'Enter' && ok && (go(), onClose())} /></label>
+      <div class="foot">
+        <button class="btn ghost" onClick=${onClose}>Cancel</button>
+        <button class="btn danger-solid" disabled=${!ok} onClick=${() => { go(); onClose(); }}>${title}</button>
+      </div>
+    </div></div>`;
+}
+
+const ago = t => {
+  const d = (Date.now() - new Date(t)) / 86400000;
+  return d < 1 ? 'today' : d < 2 ? 'yesterday' : d < 30 ? `${Math.floor(d)} days ago` : new Date(t).toLocaleDateString();
+};
+
+/** Bring in a singleplayer world from this PC's launchers, or a .zip someone sent. */
+function ImportWorld({ server, stopped, onAsk }) {
+  const [saves, setSaves] = useState(null);
+  const [err, setErr] = useState('');
+  const [msg, setMsg] = useState('');
+  const [q, setQ] = useState('');
+  const pick = useRef();
+  useEffect(() => { api('GET', '/saves').then(setSaves).catch(e => setErr(e.message)); }, []);
+
+  const replace = (what, go) => onAsk({ title: 'Replace the world', word: 'replace',
+    body: `${server.name}'s current world is swapped for ${what}. HostPilot backs the current one up first, so you can get it back from Backups.`, go });
+  const run = async f => { setErr(''); setMsg(''); try { await f(); setMsg('Importing… watch the progress in the corner.'); } catch (e) { setErr(e.message); } };
+  const fromSave = s => replace(`"${s.name}" (${s.launcher})`, () => run(() => api('POST', `/servers/${server.id}/world/import`, { path: s.path })));
+  const fromZip = file => replace(`the world in ${file.name}`, () => run(async () => {
+    const r = await fetch(`/api/servers/${server.id}/world/upload`, { method: 'POST', headers: { 'X-HostPilot': '1' }, body: file });
+    if (!r.ok) throw new Error((await r.json().catch(() => null))?.error || 'Upload failed.');
+  }));
+  const shown = (saves || []).filter(s => !q || `${s.name} ${s.launcher}`.toLowerCase().includes(q.toLowerCase()));
+
+  return html`<div class="card"><div class="row" style="margin-bottom:10px"><h3 style="margin:0">Import a world</h3><span class="spacer"></span>
+      <button class="btn" disabled=${!stopped} onClick=${() => pick.current.click()}>Upload a .zip</button>
+      <input ref=${pick} type="file" accept=".zip" hidden onChange=${e => { e.target.files[0] && fromZip(e.target.files[0]); e.target.value = ''; }} /></div>
+    <p class="sub" style="margin:-4px 0 10px">Play a singleplayer world with friends: pick one from this PC (Minecraft, TLauncher, CurseForge, Modrinth, Prism) or upload a .zip.
+      ${!stopped && html` <b>Stop the server first.</b>`}</p>
+    ${err && html`<div class="err">${err}</div>`}${msg && html`<div class="ok" style="margin-bottom:8px">${msg}</div>`}
+    ${saves?.length > 6 && html`<input type="text" placeholder="Search worlds…" value=${q} onInput=${e => setQ(e.target.value)} style="margin-bottom:8px" />`}
+    ${saves?.length === 0 && html`<p class="sub">No singleplayer worlds found on this PC.</p>`}
+    <div class="saves">${shown.slice(0, 40).map(s => html`<div class="save">
+      ${s.hasIcon ? html`<img src=${`/api/saves/icon?path=${encodeURIComponent(s.path)}`} alt="" width="40" height="40" />` : html`<span class="save-blank"></span>`}
+      <div class="grow"><b>${s.name}</b><div class="sub">${s.launcher} · played ${ago(s.played)}</div></div>
+      <button class="btn small" disabled=${!stopped} onClick=${() => fromSave(s)}>Use this world</button>
+    </div>`)}</div>
+  </div>`;
 }
 
 /** Shown when a server crashed: what broke and which mod Fabric blames. */

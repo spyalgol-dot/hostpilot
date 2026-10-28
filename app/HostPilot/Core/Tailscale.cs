@@ -83,6 +83,69 @@ public static partial class Tailscale
     [GeneratedRegex(@"via (\S+) in (\d+)")]
     private static partial Regex PongRegex();
 
+    // ---------- making connections direct ----------
+
+    public sealed record Check(bool Udp, bool HardNat, string? PortMapping, string? NearestRelay, double? RelayMs, string Verdict, bool Good);
+
+    static Check? _check;
+    static DateTime _checkedAt;
+
+    /// <summary>
+    /// "tailscale netcheck" in plain words: can friends reach this PC directly, or only through a relay
+    /// (the extra ping)? Cached for 10 minutes; it takes a few seconds.
+    /// </summary>
+    public static async Task<Check?> CheckAsync(bool fresh = false)
+    {
+        if (!fresh && _check != null && DateTime.UtcNow - _checkedAt < TimeSpan.FromMinutes(10)) return _check;
+        var text = await RunAsync("netcheck");
+        if (text == null) return null;
+        _check = ParseCheck(text);
+        _checkedAt = DateTime.UtcNow;
+        return _check;
+    }
+
+    public static Check ParseCheck(string text)
+    {
+        string? Field(string name) => Regex.Match(text, $@"\* {name}: (.+)") is { Success: true } m ? m.Groups[1].Value.Trim() : null;
+        var udp = Field("UDP") == "true";
+        var hard = Field("MappingVariesByDestIP") == "true";
+        var mapping = Field("PortMapping") is { Length: > 0 } pm ? pm : null;
+        var relay = Field("Nearest DERP");
+        var ms = Regex.Match(text, @"- \w+: ([\d.]+)ms") is { Success: true } lm ? double.Parse(lm.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture) : (double?)null;
+        var (good, verdict) = (udp, hard, mapping) switch
+        {
+            (false, _, _) => (false, "UDP is blocked here, so every friend goes through a relay. Allow Tailscale through your firewall or antivirus (Norton's firewall included)."),
+            (_, true, null) => (false, "Your router changes ports for every connection (a \"hard NAT\"), so friends often end up relayed. Turn on UPnP in your router's settings and Tailscale can open a direct path."),
+            (_, _, { } how) => (true, $"Your router lets Tailscale open a port ({how}), so friends can connect straight to you."),
+            _ => (true, "Your network allows direct connections."),
+        };
+        return new Check(udp, hard, mapping, relay, ms, verdict, good);
+    }
+
+    static readonly HashSet<string> _nudging = [];
+
+    /// <summary>
+    /// Keeps pinging a relayed friend until Tailscale finds a direct path (it punches through both routers),
+    /// which is what takes their ping from relay-level to "next door". Tiny packets; one at a time per friend.
+    /// </summary>
+    public static void NudgeDirect(string ip)
+    {
+        if (!System.Net.IPAddress.TryParse(ip, out _)) return;
+        lock (_nudging) if (!_nudging.Add(ip)) return;
+        _ = Task.Run(async () =>
+        {
+            try { await RunAsync("ping", "--until-direct", "--c", "20", "--timeout", "2s", ip); }
+            finally { lock (_nudging) _nudging.Remove(ip); }
+        });
+    }
+
+    /// <summary>Opens the Tailscale app so the user can sign in or reconnect (HostPilot never changes its settings).</summary>
+    public static void OpenApp()
+    {
+        var gui = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "Tailscale", "tailscale-ipn.exe");
+        if (File.Exists(gui)) Process.Start(new ProcessStartInfo(gui) { UseShellExecute = true });
+    }
+
     static async Task<string?> RunAsync(params string[] args)
     {
         var exe = Exe();

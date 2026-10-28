@@ -1,4 +1,4 @@
-import { html, useState, useRef } from './vendor/preact-htm.js';
+import { html, useState, useRef, useEffect } from './vendor/preact-htm.js';
 import { api } from './api.js';
 
 const fmtGb = mb => `${(mb / 1024).toFixed(mb % 1024 ? 1 : 0)} GB`;
@@ -133,6 +133,33 @@ export function Overview({ server, live, hist, onJob, goto }) {
             <button class="btn" onClick=${() => goto('settings')}>Settings</button>
           </div>
         </div>
+        <${Connection} />
       </div>
     </div>`;
+}
+
+/** Can friends reach this PC directly (low ping), or only through a Tailscale relay? */
+function Connection() {
+  const [ts, setTs] = useState(null);
+  const [check, setCheck] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const load = async fresh => {
+    setBusy(true);
+    try {
+      const t = await api('GET', '/tailscale');
+      setTs(t);
+      if (t.installed) setCheck(await api('GET', `/tailscale/check${fresh ? '?fresh=true' : ''}`));
+    } catch { /* shown as unknown */ } finally { setBusy(false); }
+  };
+  useEffect(() => { load(false); }, []);
+  if (!ts) return null;
+  return html`<div class="card"><h3>Friends' connection</h3>
+    ${!ts.installed ? html`<p class="sub" style="margin:0">Install <a href="https://tailscale.com/download" target="_blank" rel="noopener">Tailscale</a> so friends can join with low ping and no port forwarding.</p>`
+      : !ts.running ? html`<p class="sub">Tailscale isn't connected, so friends can't reach this PC right now.</p>
+          <button class="btn primary" onClick=${() => api('POST', '/tailscale/open').then(() => setTimeout(() => load(true), 8000))}>Open Tailscale</button>`
+      : html`
+        ${check && html`<div class=${`conn-verdict ${check.good ? 'good' : 'warn'}`}>${check.verdict}</div>`}
+        ${check?.nearestRelay && html`<p class="sub" style="margin:8px 0 0">If a friend can't connect directly, they go through Tailscale's ${check.nearestRelay} relay${check.relayMs ? ` (${Math.round(check.relayMs)} ms from you)` : ''}. HostPilot keeps nudging relayed players onto a direct path while they play.</p>`}
+        <button class="btn small" style="margin-top:10px" disabled=${busy} onClick=${() => load(true)}>${busy ? 'Checking…' : 'Check again'}</button>`}
+  </div>`;
 }

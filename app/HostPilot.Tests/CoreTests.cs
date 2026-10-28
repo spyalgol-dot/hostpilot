@@ -6,6 +6,45 @@ using HostPilot.Core;
 
 namespace HostPilot.Tests;
 
+public class NetworkAndSkinTests
+{
+    const string Netcheck = "Report:\n\t* Time: 2026-10-28 13:00:40\n\t* UDP: true\n\t* IPv4: yes, 1.2.3.4:26002\n\t* MappingVariesByDestIP: true\n" +
+        "\t* PortMapping: UPnP\n\t* CaptivePortal: false\n\t* Nearest DERP: Johannesburg\n\t* DERP latency:\n\t\t- jnb: 22.5ms  (Johannesburg)\n\t\t- nai: 87.3ms  (Nairobi)\n";
+
+    [Fact]
+    public void ReadsNetcheck() // the real report from the host PC, 2026-10-28
+    {
+        var c = Tailscale.ParseCheck(Netcheck);
+        Assert.True(c.Udp && c.HardNat && c.Good);
+        Assert.Equal("UPnP", c.PortMapping);
+        Assert.Equal("Johannesburg", c.NearestRelay);
+        Assert.Equal(22.5, c.RelayMs);
+        var noUpnp = Tailscale.ParseCheck(Netcheck.Replace("\t* PortMapping: UPnP\n", "\t* PortMapping: \n"));
+        Assert.False(noUpnp.Good);
+        Assert.Contains("UPnP", noUpnp.Verdict);
+        Assert.False(Tailscale.ParseCheck(Netcheck.Replace("UDP: true", "UDP: false")).Good);
+    }
+
+    [Fact]
+    public void SkinConfigKeepsTheModsOwnSettings()
+    {
+        var existing = """{"version":3,"language":"de_de","join":{"refreshSkin":false,"autoFetch":{"enabled":false,"providers":["mojang"]}},"providers":{"mineskin":{"apiKey":"old","name":"web"},"custom":[{"name":"mine","type":"yggdrasil"},{"name":"tlauncher","type":"username-url","urlTemplate":"x"}]}}""";
+        var c = new ServerConfig { Skins = true, SkinsFirst = "tlauncher", MineskinKey = " key " };
+        var j = Skins.Configure(existing, c, 8765);
+        Assert.Equal("de_de", (string?)j["language"]);
+        Assert.False((bool)j["join"]!["refreshSkin"]!);
+        Assert.True((bool)j["join"]!["autoFetch"]!["enabled"]!);
+        Assert.Equal("""["tlauncher","mojang"]""", j["join"]!["autoFetch"]!["providers"]!.ToJsonString());
+        Assert.Equal("key", (string?)j["providers"]!["mineskin"]!["apiKey"]);
+        var custom = j["providers"]!["custom"]!.AsArray();
+        Assert.Equal(2, custom.Count); // the user's own provider stays, ours is replaced, not duplicated
+        Assert.Equal("http://127.0.0.1:8765/skins/tlauncher/{username}", (string?)custom[1]!["urlTemplate"]);
+        // No MineSkin key: TLauncher pictures can't be signed, so only official skins are looked up.
+        Assert.Equal("""["mojang"]""", Skins.Configure(null, new ServerConfig { Skins = true }, 8765)["join"]!["autoFetch"]!["providers"]!.ToJsonString());
+        Assert.Equal(3, (int)Skins.Configure(null, c, 8765)["version"]!);
+    }
+}
+
 public class FilesTests
 {
     [Fact]

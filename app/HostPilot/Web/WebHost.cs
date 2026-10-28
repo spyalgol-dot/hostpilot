@@ -42,6 +42,12 @@ public static class WebHost
             using var ws = await ctx.WebSockets.AcceptWebSocketAsync();
             await mgr.Hub.ServeAsync(ws, Hello(mgr), ctx.RequestAborted);
         });
+        // SkinRestorer on the servers asks here for TLauncher skins by player name (see Skins.cs).
+        app.MapGet("/skins/tlauncher/{name}", async (string name, CancellationToken ct) =>
+        {
+            try { return await Skins.TLauncherAsync(name, ct) is { } png ? Results.File(png, "image/png") : Results.NotFound(); }
+            catch (Exception e) when (e is HttpRequestException or TaskCanceledException or System.Text.Json.JsonException) { return Results.NotFound(); }
+        });
         PlayerApi.MapLink(app, mgr);
         PlayerApi.MapIcons(app);
 
@@ -70,6 +76,8 @@ public static class WebHost
             var ts = Tailscale.Installed ? await Tailscale.StatusAsync() : null;
             return new { installed = Tailscale.Installed, running = ts?.Running == true, dnsName = ts?.DnsName, ips = ts?.SelfIps ?? [] };
         });
+        api.MapGet("/tailscale/check", async (bool? fresh) => Tailscale.Installed ? await Tailscale.CheckAsync(fresh == true) : null);
+        api.MapPost("/tailscale/open", () => { Tailscale.OpenApp(); return Results.Ok(); });
         api.MapGet("/free-port", () => Net.FreePort(25565, mgr.All.Select(s => s.Props().GetInt("server-port", 25565)).ToHashSet()));
 
         api.MapPost("/servers", (CreateRequest req) => Results.Ok(mgr.RunJob($"Create {req.Name}", async log =>
@@ -142,6 +150,9 @@ public static class WebHost
                 if (u.BackupKeep is { } bk) c.BackupKeep = Math.Clamp(bk, 1, 200);
                 if (u.Schedule != null) c.Schedule = u.Schedule;
                 if (u.DiscordJoins is { } dj) c.DiscordJoins = dj;
+                if (u.Skins is { } sk) c.Skins = sk;
+                if (u.SkinsFirst is "tlauncher" or "official") c.SkinsFirst = u.SkinsFirst;
+                if (u.MineskinKey != null) c.MineskinKey = u.MineskinKey.Trim();
                 if (u.DiscordWebhook != null)
                 {
                     if (u.DiscordWebhook.Length > 0 && !Upkeep.ValidWebhook(u.DiscordWebhook))
@@ -190,6 +201,29 @@ public static class WebHost
             var s = mgr.Get(id);
             if (s.IsRunning) throw new InvalidOperationException("Stop the server first.");
             return Task.FromResult(Results.Ok(mgr.RunJob($"Reset the {dim}", async log => { await Backups.ResetDimensionAsync(s, dim, log); return s.Id; })));
+        }));
+        api.MapGet("/saves", () => WorldImport.List());
+        api.MapGet("/saves/icon", (string path) =>
+        {
+            try { return Results.File(File.ReadAllBytes(Path.Combine(WorldImport.Known(path), "icon.png")), "image/png"); }
+            catch (Exception e) when (e is InvalidOperationException or IOException) { return Results.NotFound(); }
+        });
+        one.MapPost("/world/import", (string id, PathRequest req) => Try(() =>
+        {
+            var s = mgr.Get(id);
+            if (s.IsRunning) throw new InvalidOperationException("Stop the server first.");
+            WorldImport.Known(req.Path);
+            return Task.FromResult(Results.Ok(mgr.RunJob($"Import a world into {s.Config.Name}", async log => { await WorldImport.FromFolderAsync(s, req.Path, log); return s.Id; })));
+        }));
+        // The .zip arrives as the raw request body, like the modpack upload.
+        one.MapPost("/world/upload", (HttpContext ctx, string id) => Try(async () =>
+        {
+            var s = mgr.Get(id);
+            if (s.IsRunning) throw new InvalidOperationException("Stop the server first.");
+            ctx.Features.Get<Microsoft.AspNetCore.Http.Features.IHttpMaxRequestBodySizeFeature>()!.MaxRequestBodySize = 8L << 30;
+            var file = Path.Combine(Paths.Cache, $"world-upload-{Guid.NewGuid():n}.zip");
+            await using (var f = File.Create(file)) await ctx.Request.Body.CopyToAsync(f);
+            return Results.Ok(mgr.RunJob($"Import a world into {s.Config.Name}", async log => { await WorldImport.FromZipAsync(s, file, log); return s.Id; }));
         }));
         one.MapPost("/export-world", (string id) => Try(() =>
         {
@@ -274,6 +308,7 @@ public sealed record ImportRequest(string Folder);
 public sealed record CommandRequest(string Command);
 public sealed record ConfigUpdate(string? Name, int? RamMb, bool? AutoRestart, string? ExtraJvmArgs, string? JavaPath,
     bool? TailscaleOnly, bool? LockNames, int? SleepAfterMinutes, int? BackupEveryHours, int? BackupKeep,
-    List<ScheduledTask>? Schedule, string? DiscordWebhook, bool? DiscordJoins);
+    List<ScheduledTask>? Schedule, string? DiscordWebhook, bool? DiscordJoins,
+    bool? Skins = null, string? SkinsFirst = null, string? MineskinKey = null);
 public sealed record MigrateRequest(bool ToOffline);
 public sealed record GameRule(string Name, string Value);

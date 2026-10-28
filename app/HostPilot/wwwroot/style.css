@@ -27,8 +27,7 @@ a { color: var(--info); }
 /* ---------- sidebar ---------- */
 .side { background: var(--panel); border-right: 1px solid var(--line); display: flex; flex-direction: column; min-height: 0; }
 .brand { display: flex; align-items: center; gap: 10px; padding: 18px 16px 14px; font-weight: 700; font-size: 16px; }
-.brand-mark { width: 26px; height: 26px; border-radius: 7px; background: var(--accent); color: #fff;
-  display: grid; place-items: center; font-size: 15px; }
+.brand-mark { width: 30px; height: 30px; flex: none; }
 .side-label { padding: 6px 16px; color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: .06em; }
 .server-list { flex: 1; overflow: auto; padding: 0 8px; }
 .server-item { width: 100%; display: flex; align-items: center; gap: 10px; padding: 9px 10px; border: 0; border-radius: 8px;
@@ -217,6 +216,18 @@ table.kv td:first-child { color: var(--muted); font-family: var(--mono); font-si
 .ver { border: 0; background: none; color: var(--muted); font-size: 12px; cursor: pointer; padding: 2px; }
 .ver:hover { color: var(--text); }
 
+/* ---------- danger zone, world import ---------- */
+.danger-zone { border-color: #f8514966; background: linear-gradient(#f851490d, #f8514905); }
+.danger-zone h3 { color: var(--danger); }
+.danger-row { display: flex; gap: 14px; align-items: center; padding: 12px 0; border-top: 1px solid #f8514933; }
+.btn.danger-solid { background: #da3633; border-color: #da3633; color: #fff; font-weight: 600; }
+.btn.danger-solid:hover:not(:disabled) { background: #f85149; border-color: #f85149; }
+.danger-modal { border-color: #f8514988; }
+.danger-modal h2 { color: var(--danger); }
+.saves { display: grid; gap: 6px; max-height: 360px; overflow: auto; }
+.save { display: flex; align-items: center; gap: 12px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; }
+.save img, .save-blank { width: 40px; height: 40px; border-radius: 6px; image-rendering: pixelated; flex: none; background: #2b3444; }
+
 /* ---------- server icon ---------- */
 .srv-icon { width: 32px; height: 32px; border-radius: 8px; image-rendering: pixelated; flex: none; object-fit: cover; }
 .srv-icon.letter { display: grid; place-items: center; background: #2b3444; color: var(--muted); font-weight: 700; }
@@ -241,6 +252,9 @@ table.kv td:first-child { color: var(--muted); font-family: var(--mono); font-si
 .feed-dot.leave { background: #4b5263; }
 .feed-dot.death { background: var(--danger); }
 .cmdline.say input { font-family: inherit; }
+.conn-verdict { padding: 8px 10px; border-radius: 8px; border-left: 3px solid; }
+.conn-verdict.good { background: #3fb95012; border-color: var(--accent); }
+.conn-verdict.warn { background: #d2992212; border-color: var(--warn); }
 .stat-top b small { font-size: 13px; color: var(--muted); font-weight: 600; }
 .hp-pill { font-size: 11px; padding: 1px 7px; border-radius: 99px; margin-left: 4px; font-weight: 600; background: #2a303c; color: var(--muted); }
 .hp-pill.good { background: #3fb95022; color: var(--accent); }

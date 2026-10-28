@@ -12,6 +12,7 @@
     <RootNamespace>HostPilot</RootNamespace>
     <!-- Lightweight: no background GC thread and no profile-guided re-JIT; precompiled code (ReadyToRun)
          is shared from disk instead of JIT-compiled into private memory on every start. -->
+    <ApplicationIcon>hostpilot.ico</ApplicationIcon>
     <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
     <TieredPGO>false</TieredPGO>
     <PublishReadyToRun>true</PublishReadyToRun>
@@ -24,6 +25,7 @@
 
   <ItemGroup>
     <Content Include="wwwroot\**" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="hostpilot.ico" CopyToOutputDirectory="PreserveNewest" />
     <!-- The Link mod, built by link/gradlew jar; installed into Fabric servers before they start. -->
     <Content Include="..\..\link\build\libs\hostpilot-link-*.jar" Link="link\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>

@@ -143,7 +143,9 @@ public sealed class ServerInstance
                     $"Windows can only spare {freeCommit / 1024.0:0.0} GB of memory and this server needs about {need / 1024.0:0.0} GB to start. " +
                     "Close something, or lower this server's RAM in Settings.");
 
-            await LinkSetup.PrepareAsync(this, new Progress<string>(m => AppendLog([$"[HostPilot] {m}"])));
+            var setupLog = new Progress<string>(m => AppendLog([$"[HostPilot] {m}"]));
+            await LinkSetup.PrepareAsync(this, setupLog);
+            await Skins.PrepareAsync(this, setupLog);
             AppendLog([$"[HostPilot] Starting with Java {major}, {Config.RamMb / 1024.0:0.#} GB RAM…"]);
             StartTail(fromEnd: true); // the old latest.log is replaced on start; LogTail notices and rewinds
             var proc = Process.Start(psi) ?? throw new InvalidOperationException("Java did not start.");

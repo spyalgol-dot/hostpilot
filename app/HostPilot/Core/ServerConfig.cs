@@ -38,6 +38,12 @@ public sealed class ServerConfig
     /// <summary>Discord webhook URL for up/down/crash/join/death messages; empty = off.</summary>
     public string? DiscordWebhook { get; set; }
     public bool DiscordJoins { get; set; } = true;
+    /// <summary>With TLauncher players allowed: give everyone their skin back (SkinRestorer mod, set up by HostPilot).</summary>
+    public bool Skins { get; set; }
+    /// <summary>"tlauncher" tries TLauncher skins first, "official" tries Minecraft accounts first.</summary>
+    public string SkinsFirst { get; set; } = "tlauncher";
+    /// <summary>Free key from account.mineskin.org; TLauncher skins need it, official skins don't.</summary>
+    public string? MineskinKey { get; set; }
 
     public static ServerConfig Load(string dir) => Json.Read<ServerConfig>(Path.Combine(dir, FileName)) ?? new ServerConfig();
     public void Save(string dir) => Json.Write(Path.Combine(dir, FileName), this);

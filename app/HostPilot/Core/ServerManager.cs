@@ -94,8 +94,13 @@ public sealed class ServerManager
             // Only while a server runs: no point starting tailscale.exe every 30 s for an idle tray icon.
             if (tick % 15 == 1 && Tailscale.Installed && _servers.Values.Any(s => s.IsRunning))
             {
-                await Tailscale.StatusAsync(fresh: true);
+                var ts = await Tailscale.StatusAsync(fresh: true);
                 foreach (var s in _servers.Values) _ = s.Link?.PushSettingsAsync(force: false); // new friends' devices
+                // Anyone playing through a relay: keep punching until it's direct (relays are where the lag comes from).
+                foreach (var p in _servers.Values.SelectMany(s => s.Link?.Players.Values ?? Enumerable.Empty<LinkSession.Player>()))
+                    if (System.Net.IPAddress.TryParse((string?)p.Info?["ip"], out var addr) // Java writes IPv6 in full; Tailscale shortens it
+                        && ts?.ByIp.TryGetValue(addr.ToString(), out var peer) == true && !peer.Direct)
+                        Tailscale.NudgeDirect(addr.ToString());
             }
             foreach (var s in _servers.Values)
             {

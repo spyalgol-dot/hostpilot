@@ -375,6 +375,22 @@ Move everyone's save files to their new IDs now? (A backup is made first. The se
         label="Lock each name to its Tailscale account" hint="The first account a name joins from owns it, so nobody can log in as you or your friends. Unlock a name on the Players tab." />
       <p class="sub" style="margin:0">These need the HostPilot Link mod (Fabric 26.3).</p>
     </div>
+    ${val('online-mode') === 'false' && server.loader === 'fabric' && html`<div class="card"><h3>Skins</h3>
+      <${Check} checked=${cfg('skins')} onChange=${v => setCfg('skins', v)}
+        label="Show everyone's skins" hint="With TLauncher players allowed, nobody's skin shows by default. HostPilot adds the SkinRestorer mod, which looks each player up when they join." />
+      ${cfg('skins') && html`
+        <label class="field"><span>Look for skins first on</span>
+          <select value=${cfg('skinsFirst')} onChange=${e => setCfg('skinsFirst', e.target.value)}>
+            <option value="tlauncher">TLauncher, then official Minecraft</option>
+            <option value="official">Official Minecraft, then TLauncher</option>
+          </select>
+          <small>Official Minecraft finds the skin of the real account with that name, so pick TLauncher first if your friends use TLauncher.</small></label>
+        <label class="field"><span>MineSkin key (for TLauncher skins)</span>
+          <input type="text" placeholder="Paste your key" value=${cfg('mineskinKey') || ''} onInput=${e => setCfg('mineskinKey', e.target.value)} />
+          <small>Official skins work without it. TLauncher pictures must be signed by MineSkin first: make a free account at
+            <a href="https://account.mineskin.org/keys" target="_blank" rel="noopener">account.mineskin.org/keys</a> and paste the key here.</small></label>
+        <p class="sub" style="margin:0">Players can also change their own skin in game with <code>/skin set</code>. Takes effect after a restart.</p>`}
+    </div>`}
     ${server.state === 'running' && html`<${GameRules} server=${server} />`}
     <${DiscordCard} server=${server} />
     <div class="card"><h3>Performance</h3>
@@ -547,7 +563,7 @@ function App() {
     ${!state.online && html`<div class="offline">Connecting to HostPilot…</div>`}
     <div class="shell">
       <aside class="side">
-        <div class="brand"><div class="brand-mark">H</div>HostPilot</div>
+        <div class="brand"><img class="brand-mark" src="icon.png" alt="" />HostPilot</div>
         <div class="side-label">Servers</div>
         <nav class="server-list">
           ${servers.map(s => html`<button class=${`server-item ${s.id === state.selected ? 'active' : ''}`} onClick=${() => dispatch({ t: 'select', id: s.id })}>

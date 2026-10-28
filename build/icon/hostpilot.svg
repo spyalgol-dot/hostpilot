@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <!-- HostPilot: a grass block (the server) on a dark tile, with a flight path circling it (the pilot). -->
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#1d2733"/>
+      <stop offset="1" stop-color="#0d1117"/>
+    </linearGradient>
+    <linearGradient id="top" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#6ee07a"/>
+      <stop offset="1" stop-color="#3fb950"/>
+    </linearGradient>
+  </defs>
+  <rect x="8" y="8" width="240" height="240" rx="56" fill="url(#bg)"/>
+  <rect x="8.5" y="8.5" width="239" height="239" rx="55.5" fill="none" stroke="#3fb950" stroke-opacity=".35" stroke-width="3"/>
+  <!-- flight path, behind the block -->
+  <ellipse cx="128" cy="140" rx="98" ry="38" fill="none" stroke="#58a6ff" stroke-width="10" stroke-linecap="round"
+           stroke-dasharray="250 400" transform="rotate(-18 128 140)"/>
+  <!-- the block -->
+  <polygon points="128,52 196,90 128,128 60,90" fill="url(#top)"/>
+  <polygon points="60,90 128,128 128,206 60,168" fill="#8b5a2b"/>
+  <polygon points="196,90 128,128 128,206 196,168" fill="#6b4220"/>
+  <!-- grass lip on the sides -->
+  <polygon points="60,90 128,128 128,146 60,108" fill="#3fb950"/>
+  <polygon points="196,90 128,128 128,146 196,108" fill="#2e8b3e"/>
+  <!-- flight path, in front of the block, ending in the pilot's arrow -->
+  <path d="M 38 176 A 98 38 -18 0 0 214 98" fill="none" stroke="#58a6ff" stroke-width="10" stroke-linecap="round"
+        transform="translate(0 0)"/>
+  <polygon points="226,82 222,112 200,98" fill="#58a6ff"/>
+</svg>

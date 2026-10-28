@@ -1,5 +1,4 @@
 ﻿using System.Drawing;
-using System.Drawing.Drawing2D;
 using System.Windows;
 using HostPilot.Core;
 using Microsoft.AspNetCore.Builder;
@@ -119,30 +118,12 @@ public partial class App : Application
             await Task.WhenAll(_mgr!.All.Select(s => s.StopAsync()));
             Shutdown();
         });
-        _tray = new Forms.NotifyIcon { Icon = MakeIcon(), Text = "HostPilot", ContextMenuStrip = menu, Visible = true };
-        _tray.DoubleClick += (_, _) => ShowWindow();
-    }
-
-    /// <summary>A green rounded square with an "H", drawn at runtime instead of shipping an .ico.</summary>
-    static Icon MakeIcon()
-    {
-        using var bmp = new Bitmap(32, 32);
-        using (var g = Graphics.FromImage(bmp))
+        _tray = new Forms.NotifyIcon
         {
-            g.SmoothingMode = SmoothingMode.AntiAlias;
-            using var path = new GraphicsPath();
-            path.AddArc(1, 1, 10, 10, 180, 90);
-            path.AddArc(21, 1, 10, 10, 270, 90);
-            path.AddArc(21, 21, 10, 10, 0, 90);
-            path.AddArc(1, 21, 10, 10, 90, 90);
-            path.CloseFigure();
-            using var fill = new SolidBrush(Color.FromArgb(0x3f, 0xb9, 0x50));
-            g.FillPath(fill, path);
-            using var font = new Font("Segoe UI", 15, System.Drawing.FontStyle.Bold, GraphicsUnit.Pixel);
-            var size = g.MeasureString("H", font);
-            g.DrawString("H", font, Brushes.White, (32 - size.Width) / 2, (32 - size.Height) / 2);
-        }
-        return Icon.FromHandle(bmp.GetHicon());
+            Icon = new Icon(Path.Combine(AppContext.BaseDirectory, "hostpilot.ico"), Forms.SystemInformation.SmallIconSize),
+            Text = "HostPilot", ContextMenuStrip = menu, Visible = true,
+        };
+        _tray.DoubleClick += (_, _) => ShowWindow();
     }
 
     [System.Runtime.InteropServices.DllImport("psapi.dll")]
