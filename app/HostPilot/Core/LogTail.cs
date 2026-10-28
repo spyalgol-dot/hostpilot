@@ -9,29 +9,40 @@ namespace HostPilot.Core;
 public sealed class LogTail : IDisposable
 {
     readonly string _path;
-    readonly Action<List<string>> _onLines;
+    readonly Action<List<string>, bool> _onLines;
     readonly CancellationTokenSource _cts = new();
     Decoder _decoder = Encoding.UTF8.GetDecoder();
     readonly StringBuilder _partial = new();
     long _pos;
     byte[] _head = [];
+    bool _replaying;
 
-    public LogTail(string path, Action<List<string>> onLines, bool fromEnd)
+    /// <param name="onLines">Called with new lines; the flag is true for history replayed at the start (not things happening now).</param>
+    /// <param name="replayTail">
+    /// True when re-attaching to a running server: show the end of its current log as history.
+    /// False when starting one: the file there is the previous run's, so skip it and wait for the new one.
+    /// </param>
+    public LogTail(string path, Action<List<string>, bool> onLines, bool replayTail)
     {
         _path = path;
         _onLines = onLines;
-        if (fromEnd && File.Exists(path))
+        if (File.Exists(path))
         {
-            // Show the tail of what is already there, starting on a line boundary.
             using var fs = Open();
             _head = ReadHead(fs);
-            _pos = Math.Max(0, fs.Length - 48_000);
-            if (_pos > 0)
+            _pos = fs.Length;
+            if (replayTail)
             {
-                fs.Position = _pos;
-                int b;
-                while ((b = fs.ReadByte()) >= 0 && b != '\n') { }
-                _pos = fs.Position;
+                // The tail of what is already there, starting on a line boundary.
+                _replaying = true;
+                _pos = Math.Max(0, fs.Length - 48_000);
+                if (_pos > 0)
+                {
+                    fs.Position = _pos;
+                    int b;
+                    while ((b = fs.ReadByte()) >= 0 && b != '\n') { }
+                    _pos = fs.Position;
+                }
             }
         }
         _ = Loop();
@@ -70,6 +81,7 @@ public sealed class LogTail : IDisposable
             _pos = 0;
             _partial.Clear();
             _decoder = Encoding.UTF8.GetDecoder();
+            _replaying = false;
         }
         if (head.Length > _head.Length || replaced) _head = head;
         if (fs.Length == _pos) return;
@@ -87,7 +99,9 @@ public sealed class LogTail : IDisposable
         if (lastNl < 0) return;
         _partial.Clear().Append(text.AsSpan(lastNl + 1));
         var lines = text[..lastNl].Split('\n').Select(l => l.TrimEnd('\r')).ToList();
-        if (lines.Count > 0) _onLines(lines);
+        var old = _replaying;
+        _replaying = false; // only the first read is history; everything after is live
+        if (lines.Count > 0) _onLines(lines, old);
     }
 
     public void Dispose() => _cts.Cancel();

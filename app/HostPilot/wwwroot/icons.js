@@ -33,6 +33,14 @@ const P = {
   backup: html`<rect x="3" y="4" width="18" height="5" rx="1.5" /><path d="M5 9v9a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V9" /><path d="M10 13h4" />`,
   command: html`<path d="M9 6a3 3 0 1 0-3 3h12a3 3 0 1 0-3-3v12a3 3 0 1 0 3-3H6a3 3 0 1 0 3 3z" />`,
   arrow: html`<path d="M5 12h14M13 6l6 6-6 6" />`,
+  chat: html`<path d="M4 5h16v11H9l-5 4z" /><path d="M8 9.5h8M8 12.5h5" />`,
+  code: html`<path d="M8 7l-5 5 5 5M16 7l5 5-5 5M13.5 4l-3 16" />`,
+  lock: html`<rect x="5" y="11" width="14" height="9" rx="2" /><path d="M8 11V8a4 4 0 0 1 8 0v3" />`,
+  skull: html`<path d="M12 3a8 8 0 0 0-5 14.2V20h10v-2.8A8 8 0 0 0 12 3z" /><circle cx="9" cy="11.5" r="1.5" fill="currentColor" /><circle cx="15" cy="11.5" r="1.5" fill="currentColor" /><path d="M10.5 20v-2M13.5 20v-2" />`,
+  enter: html`<path d="M9 10l-5 5 5 5" /><path d="M20 4v7a4 4 0 0 1-4 4H4" />`,
+  leave: html`<path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3" /><path d="M10 17l-5-5 5-5M5 12h11" />`,
+  flask: html`<path d="M9 3h6M10 3v6l-5.5 9.5A1.7 1.7 0 0 0 6 21h12a1.7 1.7 0 0 0 1.5-2.5L14 9V3" /><path d="M7.5 15h9" />`,
+  book: html`<path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2z" /><path d="M4 19V5M8 7h7" />`,
 };
 
 export function Icon({ name, size = 16, label }) {

@@ -4,6 +4,7 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
@@ -20,7 +21,10 @@ final class Requests {
 		var id = m.has("id") ? m.get("id").getAsLong() : -1;
 		try {
 			var data = run(m.get("op").getAsString(), m);
-			if (id >= 0) Link.reply(id, data, null);
+			// Suggestions can finish later; never block the server thread waiting for them.
+			if (data instanceof CompletableFuture<?> later)
+				later.whenComplete((v, e) -> { if (id >= 0) Link.reply(id, v, e == null ? null : e.toString()); });
+			else if (id >= 0) Link.reply(id, data, null);
 		} catch (Exception e) {
 			if (id >= 0) Link.reply(id, null, e.getMessage() != null ? e.getMessage() : e.toString());
 			else Link.LOG.warn("Request failed: {}", e.toString());
@@ -102,6 +106,23 @@ final class Requests {
 			}
 			case "describe" -> { // panel's "give" preview: what would this item look like
 				return Json.view(Json.fromRaw(m.get("item")));
+			}
+			case "complete" -> { // console autocomplete: the same suggestions the in-game chat box shows
+				var text = m.get("text").getAsString();
+				var dispatcher = s.getCommands().getDispatcher();
+				var parse = dispatcher.parse(text, s.createCommandSourceStack());
+				return dispatcher.getCompletionSuggestions(parse).thenApply(sug -> {
+					var arr = new JsonArray();
+					for (var x : sug.getList()) {
+						if (arr.size() >= 50) break;
+						var o = new JsonObject();
+						o.addProperty("text", x.getText());
+						o.addProperty("start", x.getRange().getStart());
+						o.addProperty("end", x.getRange().getEnd());
+						arr.add(o);
+					}
+					return arr;
+				});
 			}
 			default -> throw new IllegalArgumentException("Unknown request: " + op);
 		}

@@ -1,0 +1,220 @@
+import { html, useState, useEffect, useRef } from './vendor/preact-htm.js';
+import { api } from './api.js';
+import { Icon } from './icons.js';
+
+const SIM_EVENTS = [['join', 'Player joins'], ['leave', 'Player leaves'], ['chat', 'Player chats'], ['command', 'Player types a !command'],
+  ['death', 'Player dies'], ['advancement', 'Player gets an advancement'], ['ready', 'Server is ready'], ['stop', 'Server stops']];
+
+/**
+ * HostPilot scripts (like Auto-MCS's amscript, in JavaScript): a list with on/off switches, an editor that reloads on save,
+ * a gallery of ready-made scripts, a cheat sheet and a "simulate" panel to test without anyone online.
+ */
+export function ScriptsTab({ server }) {
+  const [list, setList] = useState(null);
+  const [open, setOpen] = useState(null); // { file, text, saved }
+  const [status, setStatus] = useState(null);
+  const [gallery, setGallery] = useState(false);
+  const [err, setErr] = useState('');
+  const base = `/servers/${server.id}/scripts`;
+
+  const load = () => api('GET', base).then(l => { setList(l); return l; }).catch(e => setErr(e.message));
+  useEffect(() => { load(); }, [server.id]);
+  // Errors from timers and events arrive later: refresh the status of the open script now and then.
+  useEffect(() => {
+    if (!open) return;
+    const t = setInterval(() => load().then(l => setStatus(l?.find(x => x.file === open.file) || null)), 4000);
+    return () => clearInterval(t);
+  }, [open?.file]);
+
+  const openFile = async file => {
+    setErr('');
+    try {
+      const r = await api('GET', `${base}/${encodeURIComponent(file)}`);
+      setOpen({ file, text: r.text, saved: r.text });
+      setStatus(list?.find(x => x.file === file) || null);
+    } catch (e) { setErr(e.message); }
+  };
+  const save = async (file = open.file, text = open.text) => {
+    setErr('');
+    try {
+      const st = await api('PUT', `${base}/${encodeURIComponent(file)}`, { text });
+      setStatus(st);
+      setOpen({ file, text, saved: text });
+      load();
+    } catch (e) { setErr(e.message); }
+  };
+  const create = async t => {
+    let name = prompt('Name for the script:', t.title.toLowerCase().replace(/[^a-z0-9 _-]/g, '').trim().replace(/\s+/g, '-'));
+    if (!name) return;
+    if (!name.endsWith('.js')) name += '.js';
+    setGallery(false);
+    await save(name, t.code);
+  };
+  const toggle = async (s, enabled) => {
+    try { await api('POST', `${base}/${encodeURIComponent(s.file)}/enabled`, { enabled }); load(); } catch (e) { setErr(e.message); }
+  };
+  const remove = async s => {
+    if (!confirm(`Delete the script "${s.file}"? This can't be undone.`)) return;
+    try { await api('DELETE', `${base}/${encodeURIComponent(s.file)}`); if (open?.file === s.file) setOpen(null); load(); } catch (e) { setErr(e.message); }
+  };
+
+  return html`<div class="scripts">
+    <aside class="script-list">
+      <div class="row" style="margin-bottom:10px"><b class="grow">Scripts</b>
+        <button class="btn primary small" onClick=${() => setGallery(true)}><${Icon} name="plus" size=${14} /> New</button></div>
+      ${list?.length === 0 && html`<div class="empty-mini"><p class="sub" style="margin:0 0 10px">Scripts make the server do things by itself: welcome players, add !home, reward playtime…</p>
+        <button class="btn small" onClick=${() => setGallery(true)}>Pick a ready-made one</button></div>`}
+      ${list?.map(s => html`<div class=${`script-item ${open?.file === s.file ? 'active' : ''}`}>
+        <button class="script-open" onClick=${() => openFile(s.file)}>
+          <span class=${`dot ${!s.enabled ? '' : s.errors.length ? 'crashed' : s.running ? 'running' : ''}`}></span>
+          <span class="grow"><span class="server-name">${s.file.replace(/\.js$/, '')}</span>
+            <span class="meta">${!s.enabled ? 'Off' : s.errors.length ? 'Has errors' : [...s.events, ...s.commands].join(' · ') || 'Running'}</span></span>
+        </button>
+        <label class="switch" title=${s.enabled ? 'Turn off' : 'Turn on'}><input type="checkbox" checked=${s.enabled} onChange=${e => toggle(s, e.target.checked)} aria-label=${`${s.file} on`} /><i></i></label>
+      </div>`)}
+      <${Simulate} server=${server} />
+    </aside>
+    <section class="script-main">
+      ${err && html`<div class="err">${err}</div>`}
+      ${!open ? html`<${Docs} />` : html`<${Editor} file=${open} status=${status} onChange=${text => setOpen(o => ({ ...o, text }))}
+        onSave=${() => save()} onDelete=${() => remove(list.find(x => x.file === open.file) || open)} onClose=${() => setOpen(null)} />`}
+    </section>
+    ${gallery && html`<${Gallery} onPick=${create} onClose=${() => setGallery(false)} />`}
+  </div>`;
+}
+
+function Editor({ file, status, onChange, onSave, onDelete, onClose }) {
+  const area = useRef();
+  const gutter = useRef();
+  const dirty = file.text !== file.saved;
+  useEffect(() => {
+    const k = e => { if ((e.ctrlKey || e.metaKey) && e.key === 's') { e.preventDefault(); onSave(); } };
+    addEventListener('keydown', k);
+    return () => removeEventListener('keydown', k);
+  }, [file]);
+  const lines = file.text.split('\n').length;
+  // Tab indents (two spaces) instead of leaving the editor; Enter keeps the line's indentation.
+  const key = e => {
+    const t = e.target, { selectionStart: a, selectionEnd: b, value: v } = t;
+    if (e.key === 'Tab') {
+      e.preventDefault();
+      const next = v.slice(0, a) + '  ' + v.slice(b);
+      onChange(next);
+      requestAnimationFrame(() => { t.selectionStart = t.selectionEnd = a + 2; });
+    } else if (e.key === 'Enter') {
+      const indent = v.slice(v.lastIndexOf('\n', a - 1) + 1, a).match(/^\s*/)[0] + (/[{([]\s*$/.test(v.slice(0, a)) ? '  ' : '');
+      e.preventDefault();
+      onChange(v.slice(0, a) + '\n' + indent + v.slice(b));
+      requestAnimationFrame(() => { t.selectionStart = t.selectionEnd = a + 1 + indent.length; });
+    }
+  };
+  return html`<div class="editor-wrap">
+    <div class="row editor-bar">
+      <${Icon} name="code" /><b class="grow">${file.file}</b>
+      ${dirty ? html`<span class="badge warn">Unsaved</span>` : status?.running && !status.errors.length ? html`<span class="badge ok-badge">Running</span>` : null}
+      <button class="btn ghost small" onClick=${onClose}>Close</button>
+      <button class="btn ghost small danger" onClick=${onDelete}><${Icon} name="trash" size=${14} /> Delete</button>
+      <button class="btn primary small" disabled=${!dirty} onClick=${onSave}>Save <kbd>Ctrl S</kbd></button>
+    </div>
+    <div class="code-area">
+      <pre class="gutter" ref=${gutter} aria-hidden="true">${Array.from({ length: lines }, (_, i) => i + 1).join('\n')}</pre>
+      <textarea ref=${area} class="code" spellcheck="false" value=${file.text} aria-label="Script code"
+        onInput=${e => onChange(e.target.value)} onKeyDown=${key} onScroll=${e => { gutter.current.scrollTop = e.target.scrollTop; }}></textarea>
+    </div>
+    ${status && html`<div class="script-status">
+      ${status.errors.length > 0 && html`<div class="script-errors">${status.errors.map(e => html`<div><${Icon} name="x" size=${13} /> ${e}</div>`)}</div>`}
+      <span>Events: <b>${status.events.join(', ') || 'none'}</b></span>
+      <span>Commands: <b>${status.commands.join(', ') || 'none'}</b></span>
+      <span>Timers: <b>${status.timers}</b></span>
+      ${!status.enabled && html`<span class="badge">Switched off</span>`}
+    </div>`}
+  </div>`;
+}
+
+function Simulate({ server }) {
+  const [ev, setEv] = useState('join');
+  const [player, setPlayer] = useState('');
+  const [text, setText] = useState('');
+  const [msg, setMsg] = useState('');
+  const run = async () => {
+    setMsg('');
+    try {
+      await api('POST', `/servers/${server.id}/scripts/simulate`, { event: ev, player, text });
+      setMsg('Fired. Script output appears in the Console.');
+    } catch (e) { setMsg(e.message); }
+  };
+  const needsText = ev === 'chat' || ev === 'command' || ev === 'advancement' || ev === 'death';
+  return html`<div class="simulate">
+    <div class="side-label" style="padding:0 0 6px"><${Icon} name="flask" size=${13} /> Test a script</div>
+    <select value=${ev} onChange=${e => setEv(e.target.value)} aria-label="Event to simulate">${SIM_EVENTS.map(([k, l]) => html`<option value=${k}>${l}</option>`)}</select>
+    ${!['ready', 'stop'].includes(ev) && html`<input type="text" placeholder="Player name (Steve)" value=${player} onInput=${e => setPlayer(e.target.value)} aria-label="Player name" />`}
+    ${needsText && html`<input type="text" placeholder=${ev === 'command' ? '!home' : ev === 'chat' ? 'hello everyone' : ev === 'death' ? 'Steve fell from a high place' : 'Stone Age'}
+      value=${text} onInput=${e => setText(e.target.value)} aria-label="Text" />`}
+    <button class="btn small" onClick=${run}><${Icon} name="play" size=${12} /> Simulate</button>
+    ${msg && html`<div class="sub" style="font-size:12px">${msg}</div>`}
+  </div>`;
+}
+
+function Gallery({ onPick, onClose }) {
+  const [list, setList] = useState(null);
+  useEffect(() => { api('GET', '/script-templates').then(setList); }, []);
+  useEffect(() => {
+    const k = e => e.key === 'Escape' && onClose();
+    addEventListener('keydown', k);
+    return () => removeEventListener('keydown', k);
+  }, []);
+  return html`<div class="backdrop" onClick=${e => e.target === e.currentTarget && onClose()}>
+    <div class="modal wide" role="dialog" aria-label="New script"><h2>New script</h2>
+      <p class="sub" style="margin-top:-8px">Start from one of these; you can change everything after.</p>
+      <div class="gallery">${(list || []).map(t => html`<button class="gallery-card" onClick=${() => onPick(t)}>
+        <b>${t.title}</b><span class="sub">${t.description}</span></button>`)}</div>
+      <div class="foot"><button class="btn ghost" onClick=${onClose}>Cancel</button></div>
+    </div></div>`;
+}
+
+const API = [
+  ['Events', [
+    ["on('join', player => …)", 'a player joins (also leave)'],
+    ["on('chat', (player, message) => …)", 'a chat message'],
+    ["on('whisper', (player, to, message) => …)", 'a /msg between players'],
+    ["on('death', (player, killer, message, mob) => …)", 'killer is a player or null; mob is a name'],
+    ["on('advancement', (player, title) => …)", 'an advancement'],
+    ["on('output', line => …)", 'every console line'],
+    ["on('start' | 'ready' | 'stop', …)", 'server lifecycle'],
+  ]],
+  ['Chat commands', [
+    ["command('home', (player, args) => …, { help, ownerOnly })", 'players type !home; hidden from chat'],
+    ['Built in', '!help, !tps, !online, owners: !backup, !restart'],
+  ]],
+  ['Timers', [
+    ["every(10, 'minutes', () => …)", "seconds, minutes, hours (runs while online)"],
+    ["after(30, () => …)", 'once, in 30 seconds'],
+  ]],
+  ['server', [
+    ["server.run('time set day')", 'any command; returns the reply'],
+    ["server.say('Hi!', 'gold')", 'message everyone'],
+    ['server.players / server.player(name)', 'who is online'],
+    ['server.log(text) · server.backup()', 'console line · backup'],
+    ['server.name, version, tps, online', ''],
+  ]],
+  ['player', [
+    ["player.tell('hi', 'green') · player.title('Hi', 'sub')", 'message them'],
+    ["player.give('minecraft:diamond', 3)", ''],
+    ['player.teleport(x, y, z) · player.teleportTo(name)', ''],
+    ["player.run('effect give @s speed') · player.kick(reason)", ''],
+    ['player.name, x, y, z, dimension, health, food, level, gamemode, ping, isOwner', ''],
+  ]],
+  ['store (kept across restarts)', [
+    ["store.set('key', value) · store.get('key', fallback) · store.delete('key')", ''],
+  ]],
+];
+
+function Docs() {
+  return html`<div class="docs">
+    <h3><${Icon} name="book" /> Scripting cheat sheet</h3>
+    <p class="sub">Scripts are JavaScript. They run safely inside HostPilot (no access to your files or PC), and every call is time-limited.
+      Pick a script on the left, or press <b>New</b> for ready-made ones.</p>
+    ${API.map(([title, rows]) => html`<div class="docs-group"><div class="side-label" style="padding:10px 0 4px">${title}</div>
+      ${rows.map(([code, what]) => html`<div class="docs-row"><code>${code}</code><span class="sub">${what}</span></div>`)}</div>`)}
+  </div>`;
+}

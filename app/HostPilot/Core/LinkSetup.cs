@@ -64,6 +64,8 @@ public static class LinkSetup
             ["self"] = ts?.SelfUserId,
             ["peers"] = peers,
             ["nameLocks"] = locks,
+            ["aliases"] = new JsonArray(s.Scripts.Aliases().Select(a => (JsonNode)a).ToArray()),
+            ["hideOwnerCommands"] = s.Config.HideOwnerCommands,
         };
     }
 }

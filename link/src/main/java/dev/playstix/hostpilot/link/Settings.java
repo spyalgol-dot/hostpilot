@@ -23,6 +23,10 @@ final class Settings {
 	Map<String, String> nameLocks = new HashMap<>();
 	/** Tailscale login of the PC running the server (connections from this PC count as it). */
 	String self;
+	/** Lower-case names of the "!name" chat commands HostPilot handles (scripts and built-ins); those messages stay out of chat. */
+	Set<String> aliases = new HashSet<>();
+	/** Don't announce owners' command results to the other ops (and the server log). */
+	boolean hideOwnerCommands;
 
 	static Settings read(Path file) {
 		var s = new Settings();
@@ -54,6 +58,12 @@ final class Settings {
 		if (o.has("peers")) {
 			peers = new HashMap<>();
 			o.getAsJsonObject("peers").entrySet().forEach(e -> peers.put(normalize(e.getKey()), e.getValue().getAsString()));
+		}
+		if (o.has("hideOwnerCommands")) hideOwnerCommands = o.get("hideOwnerCommands").getAsBoolean();
+		if (o.has("aliases")) {
+			var a = new HashSet<String>();
+			o.getAsJsonArray("aliases").forEach(e -> a.add(e.getAsString().toLowerCase(Locale.ROOT)));
+			aliases = a;
 		}
 		if (o.has("nameLocks")) {
 			nameLocks = new HashMap<>();

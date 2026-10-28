@@ -9,7 +9,7 @@ public enum ServerState { Stopped, Starting, Running, Stopping, Crashed }
 /// One server folder and its (detached) java process. Commands go over RCON and the console is
 /// read from latest.log, so the app can quit and re-attach without touching the server.
 /// </summary>
-public sealed class ServerInstance
+public sealed partial class ServerInstance
 {
     const int LogMax = 2000;
 
@@ -35,6 +35,7 @@ public sealed class ServerInstance
     SleepListener? _sleeper;
     DateTime? _emptySince;
     bool _stopRequested;
+    bool _readyAnnounced;
     TimeSpan _lastCpu;
     DateTime _lastSample;
 
@@ -45,7 +46,11 @@ public sealed class ServerInstance
         Config = ServerConfig.Load(dir);
         _hub = hub;
         Snapshots = new Snapshots(dir);
+        Scripts = new ScriptHost(this);
+        Scripts.LoadAll();
     }
+
+    public ScriptHost Scripts { get; }
 
     string PidFile => Path.Combine(Dir, ".hostpilot.pid");
     string PropsPath => Path.Combine(Dir, "server.properties");
@@ -97,7 +102,8 @@ public sealed class ServerInstance
                 throw new InvalidOperationException("pid reused");
             _proc = p;
             State = ServerState.Running;
-            StartTail(fromEnd: true);
+            _readyAnnounced = true; // it was up before HostPilot restarted: no second "server is up"
+            StartTail(replayTail: true); // it was already running: show recent history
             Watch(p);
             _ = ConnectRconAsync(p);
         }
@@ -116,6 +122,7 @@ public sealed class ServerInstance
             State = ServerState.Starting;
             _stopRequested = false;
             Error = null;
+            _readyAnnounced = false;
         }
         Push();
         try
@@ -147,7 +154,7 @@ public sealed class ServerInstance
             await LinkSetup.PrepareAsync(this, setupLog);
             await Skins.PrepareAsync(this, setupLog);
             AppendLog([$"[HostPilot] Starting with Java {major}, {Config.RamMb / 1024.0:0.#} GB RAM…"]);
-            StartTail(fromEnd: true); // the old latest.log is replaced on start; LogTail notices and rewinds
+            StartTail(replayTail: false); // the latest.log there is the last run's: skip it; log4j replaces it and the tail rewinds
             var proc = Process.Start(psi) ?? throw new InvalidOperationException("Java did not start.");
             // The host plays on this PC too: a step above normal keeps ticks on time when the game, Discord
             // or a browser want the CPU, without the starvation risk of High.
@@ -156,6 +163,7 @@ public sealed class ServerInstance
             File.WriteAllText(PidFile, $"{proc.Id} {proc.StartTime.ToUniversalTime().Ticks.ToString(CultureInfo.InvariantCulture)}");
             Watch(proc);
             _ = ConnectRconAsync(proc);
+            Scripts.Fire("start", _ => []);
         }
         catch (Exception e)
         {
@@ -245,6 +253,7 @@ public sealed class ServerInstance
         AppendLog([$"[HostPilot] {(State == ServerState.Crashed ? Error : "Server stopped.")}"]);
         _ = Upkeep.DiscordAsync(this, State == ServerState.Crashed ? $"💥 {Error}" : "🔴 The server stopped.");
         Push();
+        Scripts.Fire("stop", r => [r.Wrap(State == ServerState.Crashed)]);
         bookkept.TrySetResult();
         if (restart)
         {
@@ -336,6 +345,14 @@ public sealed class ServerInstance
                 lock (_gate)
                     if (State == ServerState.Starting) State = ServerState.Running;
                 Push();
+                // "Ready" means commands work: RCON opens a moment after "Done", so scripts' first commands succeed.
+                // Once per start, not on reconnects or old log lines.
+                if (!_readyAnnounced)
+                {
+                    _readyAnnounced = true;
+                    _ = Upkeep.DiscordAsync(this, "🟢 The server is up.");
+                    Scripts.Fire("ready", _ => []);
+                }
                 await RefreshPlayersAsync();
             }
             catch (Exception)
@@ -372,6 +389,34 @@ public sealed class ServerInstance
         if (kind == "leave" && Link?.Players.TryGetValue(uuid, out var p) == true)
             Snapshots.Take(uuid, name, "leave", p.Inv, p.Ender, null);
         if (kind is "join" or "leave") _ = RefreshPlayersAsync();
+        var text = (string?)e["text"];
+        switch (kind)
+        {
+            case "alias":
+                Scripts.Alias(name, text ?? "");
+                return; // a command, not chat: nobody else sees it
+            case "whisper": // only the host sees these, in the Chat tab
+                var to = string.Join(", ", e["to"]?.AsArray().Select(x => (string?)x) ?? []);
+                AddChat(new ChatLine(DateTime.UtcNow, "whisper", name, text ?? "", to));
+                Scripts.FirePlayer("whisper", name, to, text);
+                return;
+            case "command":
+                // Whispers already show in chat; everything else goes to the command log.
+                if (text != null && !System.Text.RegularExpressions.Regex.IsMatch(text, @"^(msg|tell|w)\s", System.Text.RegularExpressions.RegexOptions.IgnoreCase))
+                    AddCommand(new ChatLine(DateTime.UtcNow, "command", name, text, null));
+                return;
+            case "join" or "leave":
+                Scripts.FirePlayer(kind, name);
+                break;
+            case "chat":
+                Scripts.FirePlayer("chat", name, text);
+                break;
+            case "death":
+                var killer = (string?)e["killer"];
+                Scripts.Fire("death", r => [r.Wrap(Scripts.Player(name)), r.Wrap(killer == null ? null : Scripts.Player(killer)), r.Wrap(text), r.Wrap((string?)e["mob"])]);
+                break;
+        }
+        if (kind is "chat" or "join" or "leave" or "death") AddChat(new ChatLine(DateTime.UtcNow, kind, name, text ?? "", null));
         if (Config.DiscordJoins && kind is "join" or "leave" or "death")
             _ = Upkeep.DiscordAsync(this, kind switch
             {
@@ -379,6 +424,64 @@ public sealed class ServerInstance
                 "leave" => $"⬅️ {name} left.",
                 _ => $"💀 {(string?)e["text"] ?? name + " died"}",
             });
+    }
+
+    // ---------- chat ----------
+
+    public sealed record ChatLine(DateTime Time, string Kind, string? Name, string Text, string? To);
+    readonly LinkedList<ChatLine> _chat = new();
+
+    /// <summary>The last 300 chat lines, kept here so the Chat tab is full whenever the window opens.</summary>
+    public List<ChatLine> Chat()
+    {
+        lock (_chat) return [.. _chat];
+    }
+
+    void AddChat(ChatLine line)
+    {
+        lock (_chat)
+        {
+            _chat.AddLast(line);
+            if (_chat.Count > 300) _chat.RemoveFirst();
+        }
+        _hub.Broadcast(new { t = "chat", id = Id, line });
+    }
+
+    readonly LinkedList<ChatLine> _commands = new();
+
+    /// <summary>The last 300 commands players typed (owners' too: the host sees everything).</summary>
+    public List<ChatLine> Commands()
+    {
+        lock (_commands) return [.. _commands];
+    }
+
+    void AddCommand(ChatLine line)
+    {
+        lock (_commands)
+        {
+            _commands.AddLast(line);
+            if (_commands.Count > 300) _commands.RemoveFirst();
+        }
+        _hub.Broadcast(new { t = "pcommand", id = Id, line });
+    }
+
+    /// <summary>Chat from the panel as "[Host]": to everyone, or privately to one player.</summary>
+    public async Task SendChatAsync(string text, string? to)
+    {
+        text = text.Trim();
+        if (text.Length is 0 or > 256) throw new InvalidOperationException("Write a message of up to 256 characters.");
+        if (to != null && !System.Text.RegularExpressions.Regex.IsMatch(to, "^[A-Za-z0-9_]{1,16}$")) throw new InvalidOperationException("Unknown player.");
+        // JSON-encoded, so a message with quotes or { } can't break the command.
+        var json = System.Text.Json.JsonSerializer.Serialize(new object[]
+        {
+            "",
+            new { text = to == null ? "[Host] " : "[Host → you] ", color = "#3fb950", bold = true },
+            new { text, color = to == null ? "white" : "gray", italic = to != null },
+        });
+        var reply = await SendAsync($"tellraw {to ?? "@a"} {json}");
+        // To everyone with nobody online the reply is also "No player was found": that's fine, it's still in the history.
+        if (to != null && reply.Contains("No player was found")) throw new InvalidOperationException($"{to} isn't online.");
+        AddChat(new ChatLine(DateTime.UtcNow, "host", null, text, to));
     }
 
     /// <summary>First join from a Tailscale account claims the name; later joins from other accounts are refused by the mod.</summary>
@@ -420,13 +523,16 @@ public sealed class ServerInstance
 
     // ---------- console ----------
 
-    void StartTail(bool fromEnd)
+    void StartTail(bool replayTail)
     {
         _tail?.Dispose();
-        _tail = new LogTail(Path.Combine(Dir, "logs", "latest.log"), AppendLog, fromEnd);
+        _tail = new LogTail(Path.Combine(Dir, "logs", "latest.log"), (lines, old) => AppendLog(lines, old), replayTail);
     }
 
-    public void AppendLog(List<string> lines)
+    public void AppendLog(List<string> lines) => AppendLog(lines, false);
+
+    /// <param name="history">Old lines shown for context (after an app restart): shown, but nothing reacts to them.</param>
+    void AppendLog(List<string> lines, bool history)
     {
         lock (_log)
         {
@@ -436,6 +542,11 @@ public sealed class ServerInstance
                 if (_log.Count > LogMax) _log.RemoveFirst();
             }
         }
+        if (history)
+        {
+            _hub.Broadcast(new { t = "log", id = Id, lines });
+            return;
+        }
         foreach (var l in lines)
         {
             if (l.Contains("Stopping the server")) _stopRequested = true; // /stop typed in-game or in the console
@@ -443,13 +554,22 @@ public sealed class ServerInstance
             {
                 State = ServerState.Running;
                 Push();
-                _ = Upkeep.DiscordAsync(this, "🟢 The server is up.");
+            }
+            if (!l.StartsWith("[HostPilot]") && !l.StartsWith("[Script ")) // scripts' own lines would loop back into them
+            {
+                var line = l;
+                Scripts.Fire("output", r => [r.Wrap(line)]);
+                if (AdvancementRegex().Match(l) is { Success: true } adv)
+                    Scripts.FirePlayer("advancement", adv.Groups[1].Value, adv.Groups[2].Value);
             }
             if ((l.Contains(" joined the game") || l.Contains(" left the game")) && _rcon != null)
                 _ = RefreshPlayersAsync();
         }
         _hub.Broadcast(new { t = "log", id = Id, lines });
     }
+
+    [System.Text.RegularExpressions.GeneratedRegex(@"\]: (\w{1,16}) has (?:made the advancement|completed the challenge|reached the goal) \[(.+)\]$")]
+    private static partial System.Text.RegularExpressions.Regex AdvancementRegex();
 
     public List<string> Log()
     {

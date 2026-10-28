@@ -44,6 +44,10 @@ public sealed class ServerConfig
     public string SkinsFirst { get; set; } = "tlauncher";
     /// <summary>Free key from account.mineskin.org; TLauncher skins need it, official skins don't.</summary>
     public string? MineskinKey { get; set; }
+    /// <summary>Script files (hostpilot-scripts/*.js) that are switched off.</summary>
+    public List<string> DisabledScripts { get; set; } = [];
+    /// <summary>Owners' commands aren't announced to other ops ("[Steve: Gave …]"). The host still sees them in the panel.</summary>
+    public bool HideOwnerCommands { get; set; } = true;
 
     public static ServerConfig Load(string dir) => Json.Read<ServerConfig>(Path.Combine(dir, FileName)) ?? new ServerConfig();
     public void Save(string dir) => Json.Write(Path.Combine(dir, FileName), this);

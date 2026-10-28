@@ -2,6 +2,7 @@ using System.Buffers.Binary;
 using System.Net;
 using System.Net.Sockets;
 using System.Text;
+using System.Text.Json.Nodes;
 using HostPilot.Core;
 
 namespace HostPilot.Tests;
@@ -62,6 +63,167 @@ public class NetworkAndSkinTests
         // No MineSkin key: TLauncher pictures can't be signed, so only official skins are looked up.
         Assert.Equal("""["mojang"]""", Skins.Configure(null, new ServerConfig { Skins = true }, 8765)["join"]!["autoFetch"]!["providers"]!.ToJsonString());
         Assert.Equal(3, (int)Skins.Configure(null, c, 8765)["version"]!);
+    }
+}
+
+public class ScriptTests : IDisposable
+{
+    readonly string _dir = Path.Combine(Path.GetTempPath(), "hp-scripts-" + Guid.NewGuid().ToString("N"));
+    readonly ServerInstance _server;
+
+    public ScriptTests()
+    {
+        Directory.CreateDirectory(_dir);
+        _server = new ServerInstance(_dir, new Hub());
+    }
+
+    public void Dispose()
+    {
+        _server.Scripts.Dispose();
+        Directory.Delete(_dir, true);
+    }
+
+    void Write(string file, string code)
+    {
+        Directory.CreateDirectory(_server.Scripts.Dir);
+        File.WriteAllText(Path.Combine(_server.Scripts.Dir, file), code);
+        _server.Scripts.Reload(file);
+    }
+
+    /// <summary>Script calls run on the thread pool; wait for their effect.</summary>
+    static void Eventually(Func<bool> done, string what)
+    {
+        var until = DateTime.UtcNow.AddSeconds(15);
+        while (!done())
+        {
+            if (DateTime.UtcNow > until) throw new Xunit.Sdk.XunitException($"Timed out waiting for: {what}");
+            Thread.Sleep(20);
+        }
+    }
+
+    dynamic Describe(string file) => _server.Scripts.Describe(file);
+    string[] Errors(string file) => ((dynamic)_server.Scripts.Describe(file)).errors;
+
+    [Fact]
+    public void EventsCommandsAndStoreWork()
+    {
+        Write("t.js", """
+            on('join', player => store.set('joined', { name: player.name, owner: player.isOwner }));
+            on('chat', (player, message) => store.set('said', message.toUpperCase()));
+            on('death', (player, killer, message, mob) => store.set('death', [player.name, killer, message, mob]));
+            command('home', (player, args) => store.set('home', args.length + ':' + args[0]), { help: 'go home' });
+            every(5, 'minutes', () => {});
+            """);
+        var d = Describe("t.js");
+        Assert.True((bool)d.running);
+        Assert.Equal(new[] { "chat", "death", "join" }, (string[])d.events);
+        Assert.Equal(new[] { "!home" }, (string[])d.commands);
+        Assert.Equal(1, (int)d.timers);
+        Assert.Contains("home", _server.Scripts.Aliases());
+        Assert.Contains("help", _server.Scripts.Aliases()); // built-ins too
+
+        _server.Scripts.FirePlayer("join", "Steve");
+        Eventually(() => _server.Scripts.Store()["joined"] != null, "join handler");
+        Assert.Equal("Steve", (string?)_server.Scripts.Store()["joined"]!["name"]);
+        Assert.False((bool)_server.Scripts.Store()["joined"]!["owner"]!);
+
+        _server.Scripts.FirePlayer("chat", "Steve", "hello there");
+        Eventually(() => _server.Scripts.Store()["said"] != null, "chat handler");
+        Assert.Equal("HELLO THERE", (string?)_server.Scripts.Store()["said"]);
+
+        _server.Scripts.Fire("death", r => [r.Wrap(_server.Scripts.Player("Steve")), r.Wrap(null), r.Wrap("Steve fell"), r.Wrap("Zombie")]);
+        Eventually(() => _server.Scripts.Store()["death"] != null, "death handler");
+        Assert.Equal("""["Steve",null,"Steve fell","Zombie"]""", _server.Scripts.Store()["death"]!.ToJsonString());
+
+        _server.Scripts.Alias("Steve", "!HOME base two");
+        Eventually(() => _server.Scripts.Store()["home"] != null, "!home command");
+        Assert.Equal("2:base", (string?)_server.Scripts.Store()["home"]);
+        Assert.Empty(Errors("t.js"));
+
+        // store.json survives: a new host reads it back.
+        Eventually(() => File.Exists(Path.Combine(_server.Scripts.Dir, "store.json")), "store saved");
+        Assert.Contains("HELLO THERE", File.ReadAllText(Path.Combine(_server.Scripts.Dir, "store.json")));
+    }
+
+    [Fact]
+    public void BrokenScriptsAreReportedNotFatal()
+    {
+        Write("syntax.js", "on('join', player => {");
+        Assert.Contains("SyntaxError", Errors("syntax.js")[0]);
+
+        Write("unknown.js", "on('jump', () => {});");
+        Assert.Contains("Unknown event", Errors("unknown.js")[0]);
+
+        Write("loop.js", "on('ready', () => { while (true) {} });");
+        _server.Scripts.Fire("ready", _ => []);
+        Eventually(() => Errors("loop.js").Length > 0, "endless loop stopped");
+        Assert.Contains("stopped", Errors("loop.js")[0]);
+
+        // No sandbox escape: there is no CLR, require or file access.
+        Write("escape.js", "store.set('t', typeof System + typeof require + typeof importNamespace);");
+        Eventually(() => _server.Scripts.Store()["t"] != null, "escape probe");
+        Assert.Equal("undefinedundefinedundefined", (string?)_server.Scripts.Store()["t"]);
+
+        // Switched off: no handlers run, and its !command goes away.
+        Write("cmd.js", "command('fly', p => {});"); // no options object: must still work
+        Assert.Contains("fly", _server.Scripts.Aliases());
+        Write("bad-timer.js", "every(5, 'minutes');");
+        Assert.Contains("must be a function", Errors("bad-timer.js")[0]);
+        _server.UpdateConfig(c => c.DisabledScripts.Add("cmd.js"));
+        _server.Scripts.Reload("cmd.js");
+        Assert.DoesNotContain("fly", _server.Scripts.Aliases());
+        Assert.False((bool)Describe("cmd.js").running);
+    }
+
+    [Fact]
+    public void WhispersCommandsAndChatGoToTheRightPlaces()
+    {
+        Write("w.js", "on('whisper', (p, to, msg) => store.set('w', p.name + '>' + to + ':' + msg));");
+        JsonObject Ev(string json) => (JsonObject)JsonNode.Parse(json)!;
+        _server.OnLinkEvent(Ev("""{"kind":"whisper","name":"Alex","to":["Bob","Cy"],"text":"secret plan"}"""));
+        _server.OnLinkEvent(Ev("""{"kind":"chat","name":"Alex","text":"hello all"}"""));
+        _server.OnLinkEvent(Ev("""{"kind":"command","name":"Alex","text":"give @s diamond 64"}"""));
+        _server.OnLinkEvent(Ev("""{"kind":"command","name":"Alex","text":"msg Bob secret plan"}""")); // shown as the whisper, not twice
+        _server.OnLinkEvent(Ev("""{"kind":"alias","name":"Alex","text":"!help"}"""));               // a command, never chat
+
+        var chat = _server.Chat();
+        Assert.Equal(["whisper", "chat"], chat.Select(c => c.Kind));
+        Assert.Equal("Bob, Cy", chat[0].To);
+        Assert.Equal("secret plan", chat[0].Text);
+        Assert.Equal(["give @s diamond 64"], _server.Commands().Select(c => c.Text));
+        Eventually(() => _server.Scripts.Store()["w"] != null, "whisper event");
+        Assert.Equal("Alex>Bob, Cy:secret plan", (string?)_server.Scripts.Store()["w"]);
+    }
+
+    [Fact]
+    public void EveryTemplateLoadsCleanly()
+    {
+        foreach (var t in ScriptTemplates.All)
+        {
+            Write($"{t.Id}.js", t.Code);
+            var d = Describe($"{t.Id}.js");
+            Assert.True(Errors($"{t.Id}.js").Length == 0, $"{t.Id}: {string.Join(" | ", Errors($"{t.Id}.js"))}");
+            Assert.True((bool)d.running, t.Id);
+        }
+        // The homes template, end to end through its !commands (player has no position offline: it says so and stores nothing).
+        _server.Scripts.Alias("Steve", "!home");
+        _server.Scripts.Alias("Steve", "!sethome");
+        Thread.Sleep(300);
+        Assert.Null(_server.Scripts.Store()["home:Steve"]);
+        Assert.All(ScriptTemplates.All, t => Assert.Empty(Errors($"{t.Id}.js")));
+    }
+
+    [Fact]
+    public void TellrawCannotBeBrokenByMessages()
+    {
+        const string nasty = "hi\" } run op Bob {\"";
+        var cmd = ScriptHost.Tellraw("@a", nasty, "red");
+        Assert.StartsWith("tellraw @a {", cmd);
+        var json = System.Text.Json.Nodes.JsonNode.Parse(cmd["tellraw @a ".Length..])!; // one JSON value, nothing after it
+        Assert.Equal(nasty, (string?)json["text"]);
+        Assert.Equal("red", (string?)json["color"]);
+        Assert.Throws<InvalidOperationException>(() => ScriptHost.CheckName("../evil.js"));
+        Assert.Equal("my script.js", ScriptHost.CheckName("my script.js"));
     }
 }
 
@@ -243,8 +405,10 @@ public class LogTailTests
         var path = Path.Combine(dir, "latest.log");
         File.WriteAllText(path, "[10:00:00] old line\n");
         var got = new List<string>();
-        using var tail = new LogTail(path, l => { lock (got) got.AddRange(l); }, fromEnd: true);
-        await Task.Delay(400);
+        var history = new List<string>();
+        using var tail = new LogTail(path, (l, old) => { lock (got) (old ? history : got).AddRange(l); }, replayTail: true);
+        await WaitFor(() => history.Contains("[10:00:00] old line")); // re-attached: old lines come as history only
+        Assert.Empty(got);
         File.AppendAllText(path, "[10:00:01] second\n");
         await WaitFor(() => got.Contains("[10:00:01] second"));
         // log4j replaces the file on server start; the new one is longer than nothing but starts differently
@@ -253,6 +417,21 @@ public class LogTailTests
         Assert.DoesNotContain("partial", got);
         File.AppendAllText(path, " done\n");
         await WaitFor(() => got.Contains("partial done"));
+    }
+
+    [Fact]
+    public async Task StartingSkipsThePreviousRunsLog() // 2026-10-28: a start replayed the last run's "Done"/"Stopping"
+    {
+        var dir = Directory.CreateTempSubdirectory().FullName;
+        var path = Path.Combine(dir, "latest.log");
+        File.WriteAllText(path, "[13:49:21] Stopping the server\n[13:49:30] Done (1s)!\n");
+        var got = new List<string>();
+        using var tail = new LogTail(path, (l, old) => { lock (got) got.AddRange(l.Select(x => old ? "OLD " + x : x)); }, replayTail: false);
+        await Task.Delay(500);
+        Assert.Empty(got);
+        File.WriteAllText(path, "[14:21:05] Loading Minecraft 26.3\n");
+        await WaitFor(() => got.Contains("[14:21:05] Loading Minecraft 26.3"));
+        Assert.DoesNotContain(got, l => l.Contains("13:49"));
     }
 
     static async Task WaitFor(Func<bool> ok)

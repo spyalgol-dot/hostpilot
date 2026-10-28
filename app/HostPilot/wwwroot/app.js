@@ -7,8 +7,12 @@ import { Overview, health } from './overview.js';
 import { FilesTab } from './files.js';
 import { Icon } from './icons.js';
 import { Palette } from './palette.js';
+import { ChatTab } from './chat.js';
+import { ScriptsTab } from './scripts.js';
 
 const LOG_MAX = 2000;
+const CHAT_MAX = 300;
+const keep = (list, line) => [...(list || []), line].slice(-CHAT_MAX);
 const HIST_MAX = 150; // stats arrive every 2 s: 5 minutes of graph
 
 const live = (s, id, f) => ({ ...s, live: { ...s.live, [id]: f(s.live[id] || {}) } });
@@ -48,6 +52,14 @@ function reducer(s, a) {
     }
     case 'hist':
       return { ...s, hist: { ...s.hist, [a.id]: a.points } };
+    case 'chatset':
+      return { ...s, chat: { ...s.chat, [a.id]: a.lines } };
+    case 'chat': // before the history is loaded, the load brings this line too
+      return s.chat[a.id] ? { ...s, chat: { ...s.chat, [a.id]: keep(s.chat[a.id], a.line) } } : s;
+    case 'pcmdset':
+      return { ...s, pcmds: { ...s.pcmds, [a.id]: a.lines } };
+    case 'pcommand':
+      return s.pcmds[a.id] ? { ...s, pcmds: { ...s.pcmds, [a.id]: keep(s.pcmds[a.id], a.line) } } : s;
     case 'backlog':
       return { ...s, logs: { ...s.logs, [a.id]: a.lines } };
     case 'job':
@@ -82,7 +94,7 @@ function reducer(s, a) {
 }
 
 function useLive() {
-  const [state, dispatch] = useReducer(reducer, { online: false, servers: {}, jobs: {}, logs: {}, live: {}, hist: {}, selected: null });
+  const [state, dispatch] = useReducer(reducer, { online: false, servers: {}, jobs: {}, logs: {}, live: {}, hist: {}, chat: {}, pcmds: {}, selected: null });
   useEffect(() => {
     let ws, stop = false, retry;
     const connect = () => {
@@ -227,25 +239,49 @@ function lineClass(l) {
   return '';
 }
 
+const QUICK = [['Day', 'time set day'], ['Night', 'time set night'], ['Clear weather', 'weather clear'], ['Save world', 'save-all'],
+  ['Who is online', 'list'], ['Keep inventory on', 'gamerule keep_inventory true'], ['TPS check', 'tick query']];
+const LEVELS = [['all', 'All'], ['warn', 'Warnings & errors'], ['hp', 'HostPilot & scripts']];
+
 function Console({ server, lines }) {
   const box = useRef();
   const stick = useRef(true);
   const [cmd, setCmd] = useState('');
   const [hist, setHist] = useState({ list: [], i: -1 });
   const [err, setErr] = useState('');
+  const [find, setFind] = useState('');
+  const [level, setLevel] = useState('all');
+  const [sug, setSug] = useState({ list: [], i: 0, for: '' }); // suggestions from the server's own command tree
+  const up = server.state === 'running';
 
-  useEffect(() => { if (stick.current && box.current) box.current.scrollTop = box.current.scrollHeight; }, [lines]);
+  useEffect(() => { if (stick.current && box.current) box.current.scrollTop = box.current.scrollHeight; }, [lines, find, level]);
+  // Ask the server what could come next (like the in-game chat box), a moment after typing stops.
+  useEffect(() => {
+    if (!up || !server.linked || !cmd || cmd === sug.for) return;
+    const t = setTimeout(() => api('GET', `/servers/${server.id}/complete?text=${encodeURIComponent(cmd)}`)
+      .then(list => setSug({ list: list.filter(s => cmd.slice(s.start, s.end) !== s.text).slice(0, 8), i: 0, for: cmd })).catch(() => {}), 120);
+    return () => clearTimeout(t);
+  }, [cmd]);
+  const open = sug.for === cmd && sug.list.length > 0;
+  const accept = s => { setCmd(cmd.slice(0, s.start) + s.text + (s.end >= cmd.length ? ' ' : cmd.slice(s.end))); setSug({ list: [], i: 0, for: '' }); };
 
-  const send = async () => {
-    if (!cmd.trim()) return;
+  const send = async (c = cmd) => {
+    if (!c.trim()) return;
     setErr('');
-    setHist(h => ({ list: [cmd, ...h.list.filter(x => x !== cmd)].slice(0, 50), i: -1 }));
-    const c = cmd;
+    setHist(h => ({ list: [c, ...h.list.filter(x => x !== c)].slice(0, 50), i: -1 }));
     setCmd('');
+    setSug({ list: [], i: 0, for: '' });
+    stick.current = true;
     try { await api('POST', `/servers/${server.id}/command`, { command: c }); } catch (e) { setErr(e.message); }
   };
   const key = e => {
-    if (e.key === 'Enter') send();
+    if (open && (e.key === 'Tab' || (e.key === 'ArrowRight' && e.target.selectionStart === cmd.length))) { e.preventDefault(); accept(sug.list[sug.i]); }
+    else if (open && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
+      e.preventDefault();
+      setSug(s => ({ ...s, i: (s.i + (e.key === 'ArrowDown' ? 1 : -1) + s.list.length) % s.list.length }));
+    }
+    else if (open && e.key === 'Escape') setSug({ list: [], i: 0, for: cmd });
+    else if (e.key === 'Enter') send();
     else if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
       e.preventDefault();
       const i = Math.max(-1, Math.min(hist.list.length - 1, hist.i + (e.key === 'ArrowUp' ? 1 : -1)));
@@ -254,17 +290,31 @@ function Console({ server, lines }) {
     }
   };
 
+  const q = find.toLowerCase();
+  const shown = (lines || []).filter(l => (!q || l.toLowerCase().includes(q))
+    && (level === 'all' || (level === 'warn' ? /\/(WARN|ERROR|FATAL)\]/.test(l) : l.startsWith('[HostPilot]') || l.startsWith('[Script '))));
+
   return html`
+    <div class="console-bar row">
+      <div class="seg">${LEVELS.map(([k, label]) => html`<button class=${level === k ? 'on' : ''} onClick=${() => setLevel(k)}>${label}</button>`)}</div>
+      <label class="console-find"><${Icon} name="search" size=${14} /><input type="text" placeholder="Find in console…" value=${find} onInput=${e => setFind(e.target.value)} aria-label="Find in console" /></label>
+    </div>
     <div class="console" ref=${box} onScroll=${e => { const b = e.target; stick.current = b.scrollHeight - b.scrollTop - b.clientHeight < 40; }}>
-      ${(lines || []).map(l => html`<div class=${lineClass(l)}>${l}</div>`)}
+      ${shown.map(l => html`<div class=${lineClass(l)}>${l}</div>`)}
       ${lines?.length === 0 && html`<div class="sub">No output yet. Start the server to see its console here.</div>`}
+      ${lines?.length > 0 && shown.length === 0 && html`<div class="sub">Nothing matches.</div>`}
     </div>
     ${err && html`<div class="err">${err}</div>`}
+    <div class="quick-cmds">${QUICK.map(([label, c]) => html`<button class="btn small" disabled=${!up} title=${c} onClick=${() => send(c)}>${label}</button>`)}</div>
     <div class="cmdline">
-      <input type="text" value=${cmd} onInput=${e => setCmd(e.target.value)} onKeyDown=${key}
-        placeholder=${server.state === 'running' ? 'Type a command, e.g. say hi or op Steve' : 'Start the server to send commands'}
-        disabled=${server.state !== 'running'} aria-label="Server command" />
-      <button class="btn" onClick=${send} disabled=${server.state !== 'running'}>Send</button>
+      ${open && html`<ul class="suggest" role="listbox">${sug.list.map((s, n) => html`<li role="option" aria-selected=${n === sug.i} class=${n === sug.i ? 'on' : ''}
+          onMouseDown=${e => { e.preventDefault(); accept(s); }}><code>${s.text}</code></li>`)}
+        <li class="suggest-hint"><kbd>Tab</kbd> complete · <kbd>↑</kbd><kbd>↓</kbd> choose</li></ul>`}
+      <span class="prompt">/</span>
+      <input type="text" value=${cmd} onInput=${e => setCmd(e.target.value)} onKeyDown=${key} autocomplete="off"
+        placeholder=${up ? 'Type a command: say hi, op Steve, gamerule… (Tab completes)' : 'Start the server to send commands'}
+        disabled=${!up} aria-label="Server command" aria-autocomplete="list" />
+      <button class="btn" onClick=${() => send()} disabled=${!up}><${Icon} name="send" /> Run</button>
     </div>`;
 }
 
@@ -377,6 +427,12 @@ Move everyone's save files to their new IDs now? (A backup is made first. The se
         label="Lock each name to its Tailscale account" hint="The first account a name joins from owns it, so nobody can log in as you or your friends. Unlock a name on the Players tab." />
       <p class="sub" style="margin:0">These need the HostPilot Link mod (Fabric 26.3).</p>
     </div>
+    <div class="card"><h3><${Icon} name="lock" /> Owners' privacy</h3>
+      <${Check} checked=${cfg('hideOwnerCommands')} onChange=${v => setCfg('hideOwnerCommands', v)}
+        label="Hide owners' commands from other players"
+        hint="Minecraft tells every op when someone runs a command (\"[Steve: Gave 1 diamond to Steve]\"). With this on, owners' commands aren't announced. You still see every command and whisper in the Chat tab." />
+      <p class="sub" style="margin:0">Owners are set on the Players tab. Applies right away while the server runs.</p>
+    </div>
     ${val('online-mode') === 'false' && server.loader === 'fabric' && html`<div class="card"><h3>Skins</h3>
       <${Check} checked=${cfg('skins')} onChange=${v => setCfg('skins', v)}
         label="Show everyone's skins" hint="With TLauncher players allowed, nobody's skin shows by default. HostPilot adds the SkinRestorer mod, which looks each player up when they join." />
@@ -440,15 +496,15 @@ function Invite({ port }) {
     : html`<span class="address off"><${Icon} name="link" size=${14} />${ts.installed ? "Tailscale isn't connected: friends can't reach this PC" : 'Install Tailscale so friends can join'}</span>`;
 }
 
-const TABS = [['overview', 'Overview', 'overview'], ['console', 'Console', 'console'], ['players', 'Players', 'players'], ['files', 'Files', 'files'],
-  ['mods', 'Mods', 'mods'], ['world', 'World & backups', 'world'], ['settings', 'Settings', 'settings']];
+const TABS = [['overview', 'Overview', 'overview'], ['console', 'Console', 'console'], ['chat', 'Chat', 'chat'], ['players', 'Players', 'players'],
+  ['scripts', 'Scripts', 'code'], ['files', 'Files', 'files'], ['mods', 'Mods', 'mods'], ['world', 'World & backups', 'world'], ['settings', 'Settings', 'settings']];
 const STATE_TEXT = { running: 'Online', starting: 'Starting', stopping: 'Stopping', stopped: 'Offline', crashed: 'Crashed', sleeping: 'Sleeping' };
 
 const SrvIcon = ({ server, big }) => server.icon
   ? html`<img class=${`srv-icon ${big ? 'big' : ''}`} src=${`/api/servers/${server.id}/icon?v=${server.icon}`} alt="" />`
   : html`<span class=${`srv-icon letter ${big ? 'big' : ''}`}>${server.name[0]?.toUpperCase()}</span>`;
 
-function ServerView({ server, lines, system, live, hist, dispatch, onJob, tab, setTab }) {
+function ServerView({ server, lines, system, live, hist, chat, pcmds, dispatch, onJob, tab, setTab }) {
   const [err, setErr] = useState('');
   const act = async a => { setErr(''); try { await api('POST', `/servers/${server.id}/${a}`); } catch (e) { setErr(e.message); } };
   const s = server.state;
@@ -482,7 +538,9 @@ function ServerView({ server, lines, system, live, hist, dispatch, onJob, tab, s
       ${TABS.map(([k, label, icon]) =>
         html`<button class=${`tab ${tab === k ? 'active' : ''}`} role="tab" aria-selected=${tab === k} onClick=${() => setTab(k)}><${Icon} name=${icon} />${label}</button>`)}
     </nav>
-    <div class=${`body ${tab === 'console' ? 'fill' : ''}`} key=${tab}>
+    <div class=${`body ${tab === 'console' || tab === 'chat' || tab === 'scripts' ? 'fill' : ''}`} key=${tab}>
+      ${tab === 'chat' && html`<${ChatTab} server=${server} chat=${chat} commands=${pcmds} dispatch=${dispatch} />`}
+      ${tab === 'scripts' && html`<${ScriptsTab} server=${server} />`}
       ${tab === 'overview' && html`<${Overview} server=${server} live=${live} hist=${hist} onJob=${onJob} goto=${setTab} />`}
       ${tab === 'console' && html`<${Console} server=${server} lines=${lines} />`}
       ${tab === 'files' && html`<${FilesTab} server=${server} />`}
@@ -639,7 +697,7 @@ function App() {
       </aside>
       ${selected
         ? html`<${ServerView} key=${selected.id} server=${selected} lines=${state.logs[selected.id]} system=${system} live=${state.live[selected.id] || {}}
-            hist=${state.hist[selected.id]} dispatch=${dispatch} onJob=${watchJob} tab=${tab} setTab=${setTab} />`
+            hist=${state.hist[selected.id]} chat=${state.chat[selected.id]} pcmds=${state.pcmds[selected.id]} dispatch=${dispatch} onJob=${watchJob} tab=${tab} setTab=${setTab} />`
         : html`<main class="main"><div class="empty">
             <img src="icon.png" alt="" width="88" height="88" />
             <h2>${servers.length ? 'Pick a server' : 'Host your first server'}</h2>

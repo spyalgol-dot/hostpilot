@@ -21,7 +21,7 @@ import org.slf4j.LoggerFactory;
  */
 public final class Link implements DedicatedServerModInitializer {
 	public static final Logger LOG = LoggerFactory.getLogger("hostpilot-link");
-	public static final String VERSION = "1.1.0";
+	public static final String VERSION = "1.2.0";
 
 	static MinecraftServer server;
 	static Wire wire;
@@ -53,10 +53,22 @@ public final class Link implements DedicatedServerModInitializer {
 		ServerLivingEntityEvents.ALLOW_DEATH.register((entity, source, amount) -> {
 			if (entity instanceof ServerPlayer p) {
 				var e = eventJson("death", p, source.getLocalizedDeathMessage(p).getString());
+				var by = source.getEntity();
+				if (by instanceof ServerPlayer killer) e.addProperty("killer", killer.getGameProfile().name());
+				else if (by != null) e.addProperty("mob", by.getName().getString());
 				e.add("inv", Tracker.fullInventory(p));
 				send(e);
 			}
 			return true;
+		});
+		// "!home"-style commands that HostPilot (scripts or built-ins) answers go to the app instead of into chat.
+		ServerMessageEvents.ALLOW_CHAT_MESSAGE.register((message, sender, params) -> {
+			var text = message.signedContent();
+			if (!text.startsWith("!") || wire == null || !wire.connected()) return true;
+			var name = text.substring(1).split("\\s+", 2)[0].toLowerCase(java.util.Locale.ROOT);
+			if (!settings.aliases.contains(name)) return true;
+			event("alias", sender, text);
+			return false;
 		});
 		ServerMessageEvents.CHAT_MESSAGE.register((message, sender, params) ->
 			event("chat", sender, message.signedContent()));
