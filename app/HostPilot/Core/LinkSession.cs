@@ -33,6 +33,7 @@ public sealed class LinkSession
     public string? McVersion { get; private set; }
     public double Mspt { get; private set; }
     public double Tps { get; private set; }
+    public JsonObject? Perf { get; private set; }
 
     public LinkSession(WebSocket ws, ServerInstance server, Hub hub)
     {
@@ -110,7 +111,9 @@ public sealed class LinkSession
             case "perf":
                 Mspt = (double?)m["mspt"] ?? 0;
                 Tps = (double?)m["tps"] ?? 0;
-                _hub.Broadcast(new { t = "perf", id = _server.Id, mspt = Mspt, tps = Tps });
+                m.Remove("t");
+                Perf = m; // also target tick rate and /tick freeze/sprint/step, pause and stall states (Link 1.1+)
+                _hub.Broadcast(new { t = "perf", id = _server.Id, perf = m });
                 break;
             case "event":
                 _server.OnLinkEvent(m);

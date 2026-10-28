@@ -101,6 +101,11 @@ public static class WebHost
             if (output.Length > 0) s.AppendLog(output.Split('\n').ToList());
             return Results.Ok(new { output });
         }));
+        one.MapGet("/history", (string id) => Try(() =>
+        {
+            var h = mgr.Get(id).History;
+            lock (h) return Task.FromResult(Results.Ok(h.ToArray()));
+        }));
         one.MapGet("/log", (string id) => Try(() => Task.FromResult(Results.Ok(mgr.Get(id).Log()))));
         one.MapGet("/properties", (string id) => Try(() => Task.FromResult(Results.Ok(mgr.Get(id).Props().All()))));
         one.MapPut("/properties", (string id, Dictionary<string, string> changes) => Try(() =>
@@ -207,6 +212,7 @@ public static class WebHost
         }));
         PlayerApi.MapPlayers(one, mgr);
         ModsApi.Map(app, one, mgr);
+        FilesApi.Map(one, mgr);
 
         return app;
     }

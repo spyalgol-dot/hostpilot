@@ -1,0 +1,109 @@
+import { html, useState, useEffect, useRef } from './vendor/preact-htm.js';
+import { api } from './api.js';
+
+const fmtSize = b => b < 1024 ? `${b} B` : b < 1 << 20 ? `${(b / 1024).toFixed(1)} KB` : b < 1 << 30 ? `${(b / (1 << 20)).toFixed(1)} MB` : `${(b / (1 << 30)).toFixed(2)} GB`;
+const join = (dir, name) => (dir ? `${dir}/${name}` : name);
+const TEXT = /\.(txt|json|json5|properties|toml|yml|yaml|cfg|conf|ini|log|md|mcmeta|js|csv|snbt|sk|xml|bat|sh)$/i;
+const q = p => encodeURIComponent(p);
+
+/** File manager for the server's folder: browse, edit text files, upload, download, rename, delete. */
+export function FilesTab({ server }) {
+  const [dir, setDir] = useState('');
+  const [entries, setEntries] = useState(null);
+  const [err, setErr] = useState('');
+  const [editing, setEditing] = useState(null); // { path, text, original }
+  const [busy, setBusy] = useState(false);
+  const [drag, setDrag] = useState(false);
+  const pick = useRef();
+  const base = `/servers/${server.id}/files`;
+
+  const load = (d = dir) => api('GET', `${base}?path=${q(d)}`).then(e => { setEntries(e); setErr(''); }).catch(e => setErr(e.message));
+  useEffect(() => { setEntries(null); load(dir); }, [dir, server.id]);
+
+  const run = async f => { setErr(''); try { await f(); await load(); } catch (e) { setErr(e.message); } };
+  const open = e => {
+    if (e.dir) return setDir(join(dir, e.name));
+    run(async () => {
+      const r = await api('GET', `${base}/read?path=${q(join(dir, e.name))}`);
+      setEditing({ path: join(dir, e.name), text: r.text, original: r.text });
+    });
+  };
+  const upload = files => run(async () => {
+    setBusy(true);
+    try {
+      for (const f of files) {
+        const r = await fetch(`/api${base}/upload?path=${q(dir)}&name=${q(f.name)}`, { method: 'POST', headers: { 'X-HostPilot': '1' }, body: f });
+        if (!r.ok) throw new Error((await r.json().catch(() => null))?.error || `Couldn't upload ${f.name}.`);
+      }
+    } finally { setBusy(false); }
+  });
+  const rename = e => {
+    const to = prompt(`Rename "${e.name}" to:`, e.name);
+    if (to && to !== e.name) run(() => api('POST', `${base}/rename`, { from: join(dir, e.name), to: join(dir, to) }));
+  };
+  const remove = e => confirm(`Delete "${e.name}"${e.dir ? ' and everything in it' : ''}? This can't be undone (backups can bring it back).`)
+    && run(() => api('POST', `${base}/delete`, { path: join(dir, e.name) }));
+  const mkdir = () => {
+    const name = prompt('New folder name:');
+    if (name) run(() => api('POST', `${base}/mkdir`, { path: join(dir, name) }));
+  };
+
+  if (editing) return html`<${Editor} server=${server} file=${editing} onChange=${setEditing}
+    onSave=${() => run(async () => { await api('PUT', `${base}/write`, { path: editing.path, text: editing.text }); setEditing({ ...editing, original: editing.text }); })}
+    onClose=${() => (editing.text === editing.original || confirm('Close without saving your changes?')) && setEditing(null)} err=${err} />`;
+
+  const crumbs = dir ? dir.split('/') : [];
+  return html`
+    <div class=${`files ${drag ? 'drag' : ''}`}
+      onDragOver=${e => { e.preventDefault(); setDrag(true); }} onDragLeave=${() => setDrag(false)}
+      onDrop=${e => { e.preventDefault(); setDrag(false); e.dataTransfer.files.length && upload([...e.dataTransfer.files]); }}>
+      <div class="row files-bar">
+        <nav class="crumbs">
+          <button class="crumb" onClick=${() => setDir('')}>${server.name}</button>
+          ${crumbs.map((c, i) => html`<span class="sub">/</span><button class="crumb" onClick=${() => setDir(crumbs.slice(0, i + 1).join('/'))}>${c}</button>`)}
+        </nav>
+        <span class="spacer"></span>
+        <button class="btn" onClick=${mkdir}>New folder</button>
+        <button class="btn primary" disabled=${busy} onClick=${() => pick.current.click()}>${busy ? 'Uploading…' : 'Upload'}</button>
+        <input ref=${pick} type="file" multiple hidden onChange=${e => { upload([...e.target.files]); e.target.value = ''; }} />
+      </div>
+      ${err && html`<div class="err">${err}</div>`}
+      <div class="ftable">
+        ${dir && html`<div class="frow" onClick=${() => setDir(crumbs.slice(0, -1).join('/'))}><span class="ficon">↩</span><span class="grow">..</span></div>`}
+        ${!entries && !err && html`<p class="sub">Loading…</p>`}
+        ${entries?.length === 0 && html`<p class="sub" style="padding:10px">Empty folder. Drop files here to upload them.</p>`}
+        ${entries?.map(e => html`<div class="frow">
+          <span class=${`ficon ${e.dir ? 'dir' : ''}`}>${e.dir ? '▸' : '·'}</span>
+          <button class="fname grow" onClick=${() => open(e)} title=${e.dir || TEXT.test(e.name) ? 'Open' : 'Try to open as text'}>${e.name}</button>
+          <span class="sub fsize">${e.dir ? '' : fmtSize(e.size)}</span>
+          <span class="sub fdate">${new Date(e.modified).toLocaleString()}</span>
+          <span class="factions">
+            ${!e.dir && html`<a class="btn ghost small" href=${`/api${base}/download?path=${q(join(dir, e.name))}`} download=${e.name}>Download</a>`}
+            <button class="btn ghost small" onClick=${() => rename(e)}>Rename</button>
+            <button class="btn ghost small danger" onClick=${() => remove(e)}>Delete</button>
+          </span>
+        </div>`)}
+      </div>
+      <p class="sub" style="margin-top:10px">Tip: drag files from Explorer onto this list to upload. Most config changes apply after a restart.</p>
+    </div>`;
+}
+
+function Editor({ server, file, onChange, onSave, onClose, err }) {
+  const dirty = file.text !== file.original;
+  useEffect(() => {
+    const k = e => { if ((e.ctrlKey || e.metaKey) && e.key === 's') { e.preventDefault(); onSave(); } };
+    addEventListener('keydown', k);
+    return () => removeEventListener('keydown', k);
+  }, [file]);
+  return html`<div class="editor">
+    <div class="row files-bar">
+      <button class="btn ghost" onClick=${onClose}>← Back</button>
+      <code class="grow">${file.path}</code>
+      ${dirty && html`<span class="badge warn">Unsaved</span>`}
+      <button class="btn primary" disabled=${!dirty} onClick=${onSave}>Save</button>
+    </div>
+    ${err && html`<div class="err">${err}</div>`}
+    ${server.state === 'running' && /server\.properties$/.test(file.path) && html`<div class="sub" style="margin-bottom:8px">The server reads this file on start: restart it after saving.</div>`}
+    <textarea class="code" spellcheck="false" value=${file.text} onInput=${e => onChange({ ...file, text: e.target.value })}></textarea>
+  </div>`;
+}

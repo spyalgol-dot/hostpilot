@@ -55,6 +55,8 @@ public static class Files
     public static void WriteAtomic(string path, string text)
     {
         var tmp = path + ".tmp";
+        // First run on a fresh PC: %LOCALAPPDATA%\HostPilot doesn't exist yet.
+        Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path))!);
         File.WriteAllText(tmp, text);
         File.Move(tmp, path, true);
     }

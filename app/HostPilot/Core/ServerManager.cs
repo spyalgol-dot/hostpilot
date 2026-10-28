@@ -91,7 +91,8 @@ public sealed class ServerManager
             tick++;
             if (tick % 30 == 0)
                 foreach (var s in _servers.Values) _ = Upkeep.MinuteAsync(s, DateTime.Now);
-            if (tick % 15 == 1 && Tailscale.Installed)
+            // Only while a server runs: no point starting tailscale.exe every 30 s for an idle tray icon.
+            if (tick % 15 == 1 && Tailscale.Installed && _servers.Values.Any(s => s.IsRunning))
             {
                 await Tailscale.StatusAsync(fresh: true);
                 foreach (var s in _servers.Values) _ = s.Link?.PushSettingsAsync(force: false); // new friends' devices

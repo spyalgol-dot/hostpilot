@@ -67,8 +67,9 @@ public sealed class ServerInstance
             Players, Cpu = Math.Round(Cpu, 1), RamMb,
             LinkSupported = LinkSetup.Supported(Config),
             Linked = Link != null,
-            Tps = Link?.Tps, Mspt = Link?.Mspt,
+            Link?.Perf,
             Config.Owners,
+            Icon = File.Exists(Path.Combine(Dir, "server-icon.png")) ? File.GetLastWriteTimeUtc(Path.Combine(Dir, "server-icon.png")).Ticks : 0,
         };
     }
 
@@ -146,6 +147,9 @@ public sealed class ServerInstance
             AppendLog([$"[HostPilot] Starting with Java {major}, {Config.RamMb / 1024.0:0.#} GB RAM…"]);
             StartTail(fromEnd: true); // the old latest.log is replaced on start; LogTail notices and rewinds
             var proc = Process.Start(psi) ?? throw new InvalidOperationException("Java did not start.");
+            // The host plays on this PC too: a step above normal keeps ticks on time when the game, Discord
+            // or a browser want the CPU, without the starvation risk of High.
+            try { proc.PriorityClass = ProcessPriorityClass.AboveNormal; } catch (Exception e) when (e is InvalidOperationException or System.ComponentModel.Win32Exception) { }
             _proc = proc;
             File.WriteAllText(PidFile, $"{proc.Id} {proc.StartTime.ToUniversalTime().Ticks.ToString(CultureInfo.InvariantCulture)}");
             Watch(proc);
@@ -189,6 +193,9 @@ public sealed class ServerInstance
             AppendLog(["[HostPilot] Server did not stop in 90 s; killing it."]);
             p.Kill(entireProcessTree: true);
         }
+        // Java has exited, but the watcher may not have marked it Stopped yet; Restart's start would see
+        // "Stopping" and quietly do nothing (found 2026-10-28: Restart left servers off).
+        await _exited.WaitAsync(TimeSpan.FromSeconds(10)).ContinueWith(_ => { });
     }
 
     public async Task RestartAsync()
@@ -197,7 +204,17 @@ public sealed class ServerInstance
         await StartAsync();
     }
 
-    void Watch(Process p) => _ = Task.Run(async () =>
+    /// <summary>Finishes once the exit bookkeeping (state, log, Discord) is done, not just when Java exits.</summary>
+    Task _exited = Task.CompletedTask;
+
+    void Watch(Process p)
+    {
+        var bookkept = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        _exited = bookkept.Task;
+        _ = Task.Run(() => OnExitAsync(p, bookkept));
+    }
+
+    async Task OnExitAsync(Process p, TaskCompletionSource bookkept)
     {
         await p.WaitForExitAsync();
         int? code = null;
@@ -226,13 +243,14 @@ public sealed class ServerInstance
         AppendLog([$"[HostPilot] {(State == ServerState.Crashed ? Error : "Server stopped.")}"]);
         _ = Upkeep.DiscordAsync(this, State == ServerState.Crashed ? $"💥 {Error}" : "🔴 The server stopped.");
         Push();
+        bookkept.TrySetResult();
         if (restart)
         {
             AppendLog(["[HostPilot] Restarting in 5 s…"]);
             await Task.Delay(5000);
             if (State == ServerState.Crashed) await StartAsync();
         }
-    });
+    }
 
     // ---------- sleeping ----------
 
@@ -457,9 +475,17 @@ public sealed class ServerInstance
             _lastCpu = cpu;
             _lastSample = now;
             RamMb = p.WorkingSet64 >> 20;
+            // The Overview graphs: kept here so they're full when the window (re)opens from the tray.
+            lock (History)
+            {
+                History.Enqueue(new { Cpu = Math.Round(Cpu, 1), Ram = RamMb, Players = Players.Count, Link?.Tps, Mspt = Link?.Mspt });
+                while (History.Count > 150) History.Dequeue(); // 5 minutes at one sample per 2 s
+            }
         }
         catch (InvalidOperationException) { }
     }
+
+    public readonly Queue<object> History = new();
 
     public void Push() => _hub.Broadcast(new { t = "server", server = Summary() });
 }

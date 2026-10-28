@@ -30,6 +30,16 @@ public partial class App : Application
     protected override async void OnStartup(StartupEventArgs e)
     {
         ShutdownMode = ShutdownMode.OnExplicitShutdown;
+        // The window is only a frame around WebView2: no Direct3D device needed to draw it.
+        System.Windows.Media.RenderOptions.ProcessRenderMode = System.Windows.Interop.RenderMode.SoftwareOnly;
+        // Never vanish silently: say what broke and keep a log to send.
+        DispatcherUnhandledException += (_, ev) =>
+        {
+            var log = Path.Combine(Path.GetTempPath(), "HostPilot-crash.txt");
+            File.WriteAllText(log, ev.Exception.ToString());
+            MessageBox.Show($"HostPilot hit an error and has to close:\n\n{ev.Exception.Message}\n\nDetails: {log}",
+                "HostPilot", MessageBoxButton.OK, MessageBoxImage.Error);
+        };
         _single = new Mutex(true, "HostPilot.Single." + Paths.Root.GetHashCode(), out var first);
         var show = new EventWaitHandle(false, EventResetMode.AutoReset, "HostPilot.Show." + Paths.Root.GetHashCode());
         if (!first)
@@ -82,6 +92,8 @@ public partial class App : Application
                 _window = null; // WebView2 goes with the window: idle HostPilot stays small
                 GC.Collect();
                 GC.WaitForPendingFinalizers();
+                // Aggressive also gives the freed heap back to Windows: commit, not RAM, is what servers run out of.
+                GC.Collect(2, GCCollectionMode.Aggressive, blocking: true, compacting: true);
                 EmptyWorkingSet(System.Diagnostics.Process.GetCurrentProcess().Handle);
                 if (_toldAboutTray) return;
                 _toldAboutTray = true;

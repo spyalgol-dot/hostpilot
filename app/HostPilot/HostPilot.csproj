@@ -10,6 +10,11 @@
     <Version>0.1.0</Version>
     <AssemblyName>HostPilot</AssemblyName>
     <RootNamespace>HostPilot</RootNamespace>
+    <!-- Lightweight: no background GC thread and no profile-guided re-JIT; precompiled code (ReadyToRun)
+         is shared from disk instead of JIT-compiled into private memory on every start. -->
+    <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
+    <TieredPGO>false</TieredPGO>
+    <PublishReadyToRun>true</PublishReadyToRun>
   </PropertyGroup>
 
   <ItemGroup>

@@ -89,6 +89,9 @@ public static class Java
             "-Dlog4j2.formatMsgNoLookups=true",
         };
         if (major >= 24) flags.AddRange(["--enable-native-access=ALL-UNNAMED", "--sun-misc-unsafe-memory-access=allow"]);
+        // Java 25 (JEP 519): 8-byte object headers. Minecraft is millions of tiny objects, so the same world
+        // fits in roughly 10–20% less heap, which means fewer and shorter GC pauses (the lag spikes).
+        if (major >= 25) flags.Add("-XX:+UseCompactObjectHeaders");
         return flags;
     }
 }

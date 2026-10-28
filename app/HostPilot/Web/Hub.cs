@@ -11,11 +11,12 @@ namespace HostPilot;
 public sealed class Hub
 {
     readonly ConcurrentDictionary<Guid, Channel<byte[]>> _clients = new();
+    static readonly JsonSerializerOptions Compact = new(JsonSerializerDefaults.Web); // Json.Opts indents (for files on disk)
 
     public void Broadcast(object message)
     {
         if (_clients.IsEmpty) return;
-        var bytes = JsonSerializer.SerializeToUtf8Bytes(message, Json.Opts);
+        var bytes = JsonSerializer.SerializeToUtf8Bytes(message, Compact);
         foreach (var c in _clients.Values) c.Writer.TryWrite(bytes);
     }
 
@@ -24,7 +25,7 @@ public sealed class Hub
         var id = Guid.NewGuid();
         var queue = Channel.CreateBounded<byte[]>(new BoundedChannelOptions(2000) { FullMode = BoundedChannelFullMode.DropOldest });
         _clients[id] = queue;
-        queue.Writer.TryWrite(JsonSerializer.SerializeToUtf8Bytes(hello, Json.Opts));
+        queue.Writer.TryWrite(JsonSerializer.SerializeToUtf8Bytes(hello, Compact));
         var reader = Task.Run(async () =>
         {
             var buf = new byte[1024];

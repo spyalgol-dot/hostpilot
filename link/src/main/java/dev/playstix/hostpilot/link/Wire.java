@@ -41,6 +41,18 @@ final class Wire implements WebSocket.Listener {
 		connect();
 	}
 
+	/** Runs a job on the link thread every few seconds while connected; stops with the wire. */
+	void every(int seconds, Runnable job) {
+		retry.scheduleAtFixedRate(() -> {
+			if (ws == null) return;
+			try {
+				job.run();
+			} catch (RuntimeException e) {
+				Link.LOG.warn("HostPilot link job failed: {}", e.toString());
+			}
+		}, seconds, seconds, TimeUnit.SECONDS);
+	}
+
 	private void connect() {
 		if (closed) return;
 		http.newWebSocketBuilder().connectTimeout(Duration.ofSeconds(5)).buildAsync(uri, this)

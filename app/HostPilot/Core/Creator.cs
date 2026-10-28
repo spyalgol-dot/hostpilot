@@ -50,7 +50,9 @@ public static class Creator
                 Loader = "fabric",
                 LoaderVersion = loader,
                 RamMb = r.RamMb,
-                LaunchArgs = ["-jar", "fabric-server-launch.jar", "nogui"],
+                // Launcher 1.1+ ignores serverJar= in the properties file and would download Minecraft a second
+                // time on first start (and sit at "starting" on a slow link); this flag points it at our copy.
+                LaunchArgs = ["-Dfabric.installer.server.gameJar=server.jar", "-jar", "fabric-server-launch.jar", "nogui"],
             }.Save(dir);
             log.Report("Server created.");
             return dir;

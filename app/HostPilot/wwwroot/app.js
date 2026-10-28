@@ -3,8 +3,11 @@ import { api } from './api.js';
 import { Players } from './players.js';
 import { ModsTab, ModrinthSearch } from './mods.js';
 import { WorldTab, CrashBox, DiscordCard } from './world.js';
+import { Overview, health } from './overview.js';
+import { FilesTab } from './files.js';
 
 const LOG_MAX = 2000;
+const HIST_MAX = 150; // stats arrive every 2 s: 5 minutes of graph
 
 const live = (s, id, f) => ({ ...s, live: { ...s.live, [id]: f(s.live[id] || {}) } });
 function applyDiff(base, diff) {
@@ -25,15 +28,24 @@ function reducer(s, a) {
       return { ...s, servers, selected: s.selected === a.id ? null : s.selected };
     }
     case 'stats': {
-      const servers = { ...s.servers };
-      for (const st of a.stats) if (servers[st.id]) servers[st.id] = { ...servers[st.id], cpu: st.cpu, ramMb: st.ramMb };
-      return { ...s, servers };
+      const servers = { ...s.servers }, hist = { ...s.hist };
+      for (const st of a.stats) {
+        const sv = servers[st.id];
+        if (!sv) continue;
+        servers[st.id] = { ...sv, cpu: st.cpu, ramMb: st.ramMb };
+        if (sv.state !== 'running' && sv.state !== 'starting') continue;
+        const point = { cpu: st.cpu, ram: st.ramMb, players: sv.players.length, tps: s.live[st.id]?.perf?.tps };
+        hist[st.id] = [...(hist[st.id] || []), point].slice(-HIST_MAX);
+      }
+      return { ...s, servers, hist };
     }
     case 'log': {
       if (!s.logs[a.id]) return s; // not loaded yet; the backlog fetch will include these
       const lines = s.logs[a.id].concat(a.lines);
       return { ...s, logs: { ...s.logs, [a.id]: lines.length > LOG_MAX ? lines.slice(-LOG_MAX) : lines } };
     }
+    case 'hist':
+      return { ...s, hist: { ...s.hist, [a.id]: a.points } };
     case 'backlog':
       return { ...s, logs: { ...s.logs, [a.id]: a.lines } };
     case 'job':
@@ -59,16 +71,16 @@ function reducer(s, a) {
     case 'pstats':
       return live(s, a.id, L => ({ ...L, stats: { ...L.stats, [a.uuid]: a.stats } }));
     case 'perf':
-      return live(s, a.id, L => ({ ...L, perf: { mspt: a.mspt, tps: a.tps } }));
+      return live(s, a.id, L => ({ ...L, perf: a.perf }));
     case 'event':
-      return live(s, a.id, L => ({ ...L, events: [a.ev, ...(L.events || [])].slice(0, 50) }));
+      return live(s, a.id, L => ({ ...L, events: [{ ...a.ev, time: Date.now() }, ...(L.events || [])].slice(0, 50) }));
     default:
       return s;
   }
 }
 
 function useLive() {
-  const [state, dispatch] = useReducer(reducer, { online: false, servers: {}, jobs: {}, logs: {}, live: {}, selected: null });
+  const [state, dispatch] = useReducer(reducer, { online: false, servers: {}, jobs: {}, logs: {}, live: {}, hist: {}, selected: null });
   useEffect(() => {
     let ws, stop = false, retry;
     const connect = () => {
@@ -412,8 +424,16 @@ function Invite({ port }) {
   </div>`;
 }
 
-function ServerView({ server, lines, system, live, dispatch, onJob }) {
-  const [tab, setTab] = useState('console');
+const TABS = [['overview', 'Overview'], ['console', 'Console'], ['players', 'Players'], ['files', 'Files'], ['mods', 'Mods'], ['world', 'World & backups'], ['settings', 'Settings']];
+
+const SrvIcon = ({ server }) => server.icon
+  ? html`<img class="srv-icon" src=${`/api/servers/${server.id}/icon?v=${server.icon}`} alt="" />`
+  : html`<span class="srv-icon letter">${server.name[0]?.toUpperCase()}</span>`;
+
+function ServerView({ server, lines, system, live, hist, dispatch, onJob }) {
+  // The tab lives in the URL hash, so a reload (or the tray's "Open in browser") lands on the same page.
+  const [tab, setTabState] = useState(() => TABS.some(([k]) => k === location.hash.slice(1)) ? location.hash.slice(1) : 'overview');
+  const setTab = k => { setTabState(k); history.replaceState(null, '', `#${k}`); };
   const [err, setErr] = useState('');
   const act = async a => { setErr(''); try { await api('POST', `/servers/${server.id}/${a}`); } catch (e) { setErr(e.message); } };
   const s = server.state;
@@ -423,6 +443,7 @@ function ServerView({ server, lines, system, live, dispatch, onJob }) {
   return html`<div class="main">
     <div class="head">
       <div class="head-row">
+        <${SrvIcon} server=${server} />
         <h1>${server.name}</h1>
         <span class=${`pill ${s}`}>${s}</span>
         <span class="spacer"></span>
@@ -433,22 +454,17 @@ function ServerView({ server, lines, system, live, dispatch, onJob }) {
       </div>
       <div class="sub">${loaderName(server.loader)} ${server.mcVersion} · port ${server.port}${server.cracked ? ' · TLauncher allowed' : ''}</div>
       <${Invite} port=${server.port} />
-      <div class="chips">
-        <div class="chip"><span>Players</span><b>${server.players.length}/${server.maxPlayers}</b></div>
-        <div class="chip"><span>CPU</span><b>${up ? `${server.cpu}%` : '–'}</b></div>
-        ${server.linked && live.perf && html`<div class="chip" title=${`${live.perf.mspt} ms per tick`}><span>TPS</span><b style=${live.perf.tps < 18 ? 'color:var(--warn)' : ''}>${live.perf.tps}</b></div>`}
-        <div class="chip"><span>RAM</span><b>${up ? `${fmtGb(server.ramMb)} / ${fmtGb(server.ramLimitMb)}` : fmtGb(server.ramLimitMb)}</b></div>
-        ${server.players.length > 0 && html`<div class="chip"><span>Online</span>${server.players.join(', ')}</div>`}
-      </div>
       ${(err || server.error) && html`<div class="alert">${err || server.error}</div>`}
       <${CrashBox} server=${server} />
     </div>
     <div class="tabs" role="tablist">
-      ${[['console', 'Console'], ['players', 'Players'], ['mods', 'Mods'], ['world', 'World & backups'], ['settings', 'Settings']].map(([k, label]) =>
+      ${TABS.map(([k, label]) =>
         html`<button class=${`tab ${tab === k ? 'active' : ''}`} role="tab" aria-selected=${tab === k} onClick=${() => setTab(k)}>${label}</button>`)}
     </div>
     <div class=${`body ${tab === 'console' ? 'fill' : ''}`}>
+      ${tab === 'overview' && html`<${Overview} server=${server} live=${live} hist=${hist} onJob=${onJob} goto=${setTab} />`}
       ${tab === 'console' && html`<${Console} server=${server} lines=${lines} />`}
+      ${tab === 'files' && html`<${FilesTab} server=${server} />`}
       ${tab === 'players' && html`<${Players} server=${server} live=${live} dispatch=${dispatch} />`}
       ${tab === 'mods' && html`<${ModsTab} server=${server} onJob=${onJob} />`}
       ${tab === 'world' && html`<${WorldTab} server=${server} lines=${lines} onJob=${onJob} />`}
@@ -505,6 +521,8 @@ function App() {
   useEffect(() => {
     if (state.selected && !state.logs[state.selected])
       api('GET', `/servers/${state.selected}/log`).then(lines => dispatch({ t: 'backlog', id: state.selected, lines }));
+    if (state.selected && !state.hist[state.selected])
+      api('GET', `/servers/${state.selected}/history`).then(points => dispatch({ t: 'hist', id: state.selected, points }));
   }, [state.selected]);
   // Jump to a server as soon as the job that creates or imports it finishes.
   useEffect(() => {
@@ -533,8 +551,9 @@ function App() {
         <div class="side-label">Servers</div>
         <nav class="server-list">
           ${servers.map(s => html`<button class=${`server-item ${s.id === state.selected ? 'active' : ''}`} onClick=${() => dispatch({ t: 'select', id: s.id })}>
-            <span class=${`dot ${s.state}`}></span>
-            <span><div>${s.name}</div><div class="meta">${loaderName(s.loader)} ${s.mcVersion}${s.players.length ? ` · ${s.players.length} online` : ''}</div></span>
+            <span class="side-icon"><${SrvIcon} server=${s} /><span class=${`dot ${s.state}`}></span></span>
+            <span><div>${s.name}</div><div class="meta">${loaderName(s.loader)} ${s.mcVersion}${s.players.length ? ` · ${s.players.length} online` : ''}</div>
+              ${(() => { const h = s.state === 'running' && health(state.live[s.id]?.perf || s.perf); return h && h.level !== 'good' && html`<div class=${`meta hp-text ${h.level}`}>${h.label}</div>`; })()}</span>
           </button>`)}
         </nav>
         <div class="side-actions">
@@ -544,7 +563,7 @@ function App() {
         </div>
       </aside>
       ${selected
-        ? html`<${ServerView} key=${selected.id} server=${selected} lines=${state.logs[selected.id]} system=${system} live=${state.live[selected.id] || {}} dispatch=${dispatch} onJob=${watchJob} />`
+        ? html`<${ServerView} key=${selected.id} server=${selected} lines=${state.logs[selected.id]} system=${system} live=${state.live[selected.id] || {}} hist=${state.hist[selected.id]} dispatch=${dispatch} onJob=${watchJob} />`
         : html`<div class="main"><div class="empty">
             <h2>${servers.length ? 'Pick a server' : 'Host your first server'}</h2>
             <p>Make a fresh Fabric server in a minute, or bring over the ones you already run in Auto-MCS.</p>

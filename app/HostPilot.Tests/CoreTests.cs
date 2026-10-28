@@ -6,6 +6,30 @@ using HostPilot.Core;
 
 namespace HostPilot.Tests;
 
+public class FilesTests
+{
+    [Fact]
+    public void WriteAtomicCreatesMissingFolder() // first run on a fresh PC crashed here (v0.1.1)
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "hp-test-" + Guid.NewGuid().ToString("N"), "HostPilot");
+        Json.Write(Path.Combine(dir, "settings.json"), new { port = 8765 });
+        Assert.True(File.Exists(Path.Combine(dir, "settings.json")));
+        Directory.Delete(Path.GetDirectoryName(dir)!, true);
+    }
+
+    [Fact]
+    public void FileManagerStaysInsideTheServerFolder()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "srv");
+        Assert.Equal(Path.Combine(root, "config", "a.json"), FilesApi.Resolve(root, "config/a.json"));
+        Assert.Equal(Path.Combine(root, "config", "a.json"), FilesApi.Resolve(root, "/config\\a.json"));
+        Assert.Equal(root, FilesApi.Resolve(root, ""));
+        Assert.Equal(Path.Combine(root, "server", "share"), FilesApi.Resolve(root, @"\\server\share")); // UNC folds inside
+        foreach (var bad in new[] { "..", "../srv2/x", "config/../../x", "C:/Windows/win.ini", "C:x" })
+            Assert.Throws<InvalidOperationException>(() => FilesApi.Resolve(root, bad));
+    }
+}
+
 public class PropertiesTests
 {
     const string Sample = "#Minecraft server properties\r\n#Sat Oct 26 2026\r\nmotd=A Minecraft Server\r\nserver-port=25565\r\nlevel-name=world\r\nweird\\:key=a\\=b\r\n";

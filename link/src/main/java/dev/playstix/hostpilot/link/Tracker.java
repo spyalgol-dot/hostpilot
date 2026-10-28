@@ -6,30 +6,36 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
 import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.dedicated.DedicatedServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.stats.Stats;
 import net.minecraft.world.item.ItemStack;
 
-/** Streams what changed: players every second, inventory slots every half second, stats and TPS every 5 seconds. */
+/**
+ * Streams what changed: players every second, inventory slots every half second, stats every 5 seconds.
+ * Performance goes out every 5 seconds from the link thread instead (see {@link #sendPerf}).
+ */
 final class Tracker {
 	private static final Map<UUID, ItemStack[]> lastInv = new HashMap<>();
 	private static final Map<UUID, ItemStack[]> lastEnder = new HashMap<>();
 	private static String lastPlayers = "";
 	private static int tick;
+	private static volatile long lastTickNanos = System.nanoTime();
+	private static volatile long ticksDone; // written by the server thread only
+	private static long perfTicks, perfNanos = System.nanoTime(); // link thread only
 
 	private Tracker() {}
 
 	static void tick(MinecraftServer s) {
+		lastTickNanos = System.nanoTime();
+		ticksDone++;
 		var w = Link.wire;
 		if (w == null || !w.connected()) return;
 		tick++;
 		var players = s.getPlayerList().getPlayers();
 		if (tick % 10 == 0) for (var p : players) sendInventory(p);
 		if (tick % 20 == 0) sendPlayers(players);
-		if (tick % 100 == 0) {
-			sendPerf(s);
-			for (var p : players) sendStats(p);
-		}
+		if (tick % 100 == 0) for (var p : players) sendStats(p);
 	}
 
 	/** After a reconnect: send everything again. */
@@ -131,12 +137,38 @@ final class Tracker {
 		Link.send(m);
 	}
 
-	private static void sendPerf(MinecraftServer s) {
+	/**
+	 * Runs on the link thread, not the server thread, so it still reports when ticks stop: the empty-server
+	 * pause skips the end-of-tick event entirely, and a stuck tick is exactly when the app most needs to know.
+	 * Reads a few fields without locking; a value one tick stale is fine for a 5-second display.
+	 * The target and the /tick states let the app tell lag from rate changes someone made on purpose.
+	 */
+	static void sendPerf(MinecraftServer s) {
+		var rates = s.tickRateManager();
+		var target = rates.tickrate();
 		var mspt = s.getAverageTickTimeNanos() / 1_000_000.0;
+		var sinceTickMs = (System.nanoTime() - lastTickNanos) / 1_000_000;
+		var pauseWhenEmpty = s instanceof DedicatedServer d && d.pauseWhenEmptySeconds() > 0;
+		var paused = sinceTickMs > 2000 && pauseWhenEmpty && s.getPlayerCount() == 0;
+		var stalled = sinceTickMs > 2000 && !paused;
+		var sprinting = rates.isSprinting();
+		// Ticks that really ran since the last report: right when lagging, sprinting, paused or stuck alike.
+		var now = System.nanoTime();
+		var done = ticksDone;
+		var rate = (done - perfTicks) * 1e9 / Math.max(1, now - perfNanos);
+		perfTicks = done;
+		perfNanos = now;
+		var tps = sprinting ? rate : Math.min(target, rate); // timer jitter can read a hair over the target
 		var m = new JsonObject();
 		m.addProperty("t", "perf");
 		m.addProperty("mspt", round(mspt));
-		m.addProperty("tps", round(Math.min(s.tickRateManager().tickrate(), 1000.0 / Math.max(mspt, 0.001))));
+		m.addProperty("tps", round(tps));
+		m.addProperty("target", round(target));
+		m.addProperty("frozen", rates.isFrozen());
+		m.addProperty("sprinting", sprinting);
+		m.addProperty("stepping", rates.isSteppingForward());
+		m.addProperty("paused", paused);
+		if (stalled) m.addProperty("stalledMs", sinceTickMs);
 		Link.send(m);
 	}
 
