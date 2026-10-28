@@ -120,6 +120,7 @@ public static class WebHost
             if (output.Length > 0) s.AppendLog(output.Split('\n').ToList());
             return Results.Ok(new { output });
         }));
+        one.MapPost("/relay-tune", (string id) => Try(async () => Results.Ok(await Optimizer.RelayTuneAsync(mgr.Get(id)))));
         one.MapGet("/history", (string id) => Try(() =>
         {
             var h = mgr.Get(id).History;

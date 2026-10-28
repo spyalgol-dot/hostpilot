@@ -5,6 +5,8 @@ import { ModsTab, ModrinthSearch } from './mods.js';
 import { WorldTab, CrashBox, DiscordCard } from './world.js';
 import { Overview, health } from './overview.js';
 import { FilesTab } from './files.js';
+import { Icon } from './icons.js';
+import { Palette } from './palette.js';
 
 const LOG_MAX = 2000;
 const HIST_MAX = 150; // stats arrive every 2 s: 5 minutes of graph
@@ -423,6 +425,7 @@ Move everyone's save files to their new IDs now? (A backup is made first. The se
     </div>`;
 }
 
+
 let tailscale = null;
 function Invite({ port }) {
   const [ts, setTs] = useState(tailscale);
@@ -431,53 +434,55 @@ function Invite({ port }) {
   if (!ts) return null;
   const address = ts.running && ts.dnsName ? `${ts.dnsName}${port === 25565 ? '' : `:${port}`}` : null;
   const copy = () => { navigator.clipboard.writeText(address); setCopied(true); setTimeout(() => setCopied(false), 1500); };
-  return html`<div class="invite">
-    ${address
-      ? html`<span class="sub">Friends join at</span> <code>${address}</code>
-          <button class="btn ghost small" onClick=${copy}>${copied ? 'Copied' : 'Copy'}</button>
-          <span class="sub">(over Tailscale)</span>`
-      : html`<span class="sub">${ts.installed ? "Tailscale is installed but not connected; friends can't reach this PC until it is." : 'Install Tailscale so friends can join with low ping, without port forwarding.'}</span>`}
-  </div>`;
+  return address
+    ? html`<button class="address" onClick=${copy} title="Copy the address friends type into Minecraft (over Tailscale)">
+        <${Icon} name="link" size=${14} /><code>${address}</code><span class="address-copy">${copied ? html`<${Icon} name="check" size=${14} /> Copied` : html`<${Icon} name="copy" size=${14} /> Copy`}</span></button>`
+    : html`<span class="address off"><${Icon} name="link" size=${14} />${ts.installed ? "Tailscale isn't connected: friends can't reach this PC" : 'Install Tailscale so friends can join'}</span>`;
 }
 
-const TABS = [['overview', 'Overview'], ['console', 'Console'], ['players', 'Players'], ['files', 'Files'], ['mods', 'Mods'], ['world', 'World & backups'], ['settings', 'Settings']];
+const TABS = [['overview', 'Overview', 'overview'], ['console', 'Console', 'console'], ['players', 'Players', 'players'], ['files', 'Files', 'files'],
+  ['mods', 'Mods', 'mods'], ['world', 'World & backups', 'world'], ['settings', 'Settings', 'settings']];
+const STATE_TEXT = { running: 'Online', starting: 'Starting', stopping: 'Stopping', stopped: 'Offline', crashed: 'Crashed', sleeping: 'Sleeping' };
 
-const SrvIcon = ({ server }) => server.icon
-  ? html`<img class="srv-icon" src=${`/api/servers/${server.id}/icon?v=${server.icon}`} alt="" />`
-  : html`<span class="srv-icon letter">${server.name[0]?.toUpperCase()}</span>`;
+const SrvIcon = ({ server, big }) => server.icon
+  ? html`<img class=${`srv-icon ${big ? 'big' : ''}`} src=${`/api/servers/${server.id}/icon?v=${server.icon}`} alt="" />`
+  : html`<span class=${`srv-icon letter ${big ? 'big' : ''}`}>${server.name[0]?.toUpperCase()}</span>`;
 
-function ServerView({ server, lines, system, live, hist, dispatch, onJob }) {
-  // The tab lives in the URL hash, so a reload (or the tray's "Open in browser") lands on the same page.
-  const [tab, setTabState] = useState(() => TABS.some(([k]) => k === location.hash.slice(1)) ? location.hash.slice(1) : 'overview');
-  const setTab = k => { setTabState(k); history.replaceState(null, '', `#${k}`); };
+function ServerView({ server, lines, system, live, hist, dispatch, onJob, tab, setTab }) {
   const [err, setErr] = useState('');
   const act = async a => { setErr(''); try { await api('POST', `/servers/${server.id}/${a}`); } catch (e) { setErr(e.message); } };
   const s = server.state;
   const up = s === 'running' || s === 'starting';
   const asleep = s === 'sleeping';
 
-  return html`<div class="main">
-    <div class="head">
+  return html`<main class="main">
+    <header class="head">
       <div class="head-row">
-        <${SrvIcon} server=${server} />
-        <h1>${server.name}</h1>
-        <span class=${`pill ${s}`}>${s}</span>
-        <span class="spacer"></span>
-        ${!up && s !== 'stopping' && html`<button class="btn primary" onClick=${() => act('start')}>${asleep ? 'Wake up' : 'Start'}</button>`}
-        ${asleep && html`<button class="btn" onClick=${() => act('stop')}>Stop sleeping</button>`}
-        ${up && html`<button class="btn" onClick=${() => act('restart')}>Restart</button>`}
-        ${up && html`<button class="btn danger" onClick=${() => act('stop')}>Stop</button>`}
+        <${SrvIcon} server=${server} big />
+        <div class="head-title">
+          <div class="row tight"><h1>${server.name}</h1><span class=${`status ${s}`}><span class="status-dot"></span>${STATE_TEXT[s] || s}</span></div>
+          <div class="head-meta">
+            <span class="meta-chip">${loaderName(server.loader)} ${server.mcVersion}</span>
+            <span class="meta-chip">Port ${server.port}</span>
+            ${server.cracked && html`<span class="meta-chip">TLauncher allowed</span>`}
+            <${Invite} port=${server.port} />
+          </div>
+        </div>
+        <div class="head-actions">
+          ${up && html`<button class="btn" onClick=${() => act('restart')}><${Icon} name="restart" /> Restart</button>`}
+          ${up && html`<button class="btn danger" onClick=${() => act('stop')}><${Icon} name="stop" size=${14} /> Stop</button>`}
+          ${asleep && html`<button class="btn" onClick=${() => act('stop')}><${Icon} name="moon" /> Stop sleeping</button>`}
+          ${!up && s !== 'stopping' && html`<button class="btn primary big" onClick=${() => act('start')}><${Icon} name="play" size=${14} /> ${asleep ? 'Wake up' : 'Start'}</button>`}
+        </div>
       </div>
-      <div class="sub">${loaderName(server.loader)} ${server.mcVersion} · port ${server.port}${server.cracked ? ' · TLauncher allowed' : ''}</div>
-      <${Invite} port=${server.port} />
       ${(err || server.error) && html`<div class="alert">${err || server.error}</div>`}
       <${CrashBox} server=${server} />
-    </div>
-    <div class="tabs" role="tablist">
-      ${TABS.map(([k, label]) =>
-        html`<button class=${`tab ${tab === k ? 'active' : ''}`} role="tab" aria-selected=${tab === k} onClick=${() => setTab(k)}>${label}</button>`)}
-    </div>
-    <div class=${`body ${tab === 'console' ? 'fill' : ''}`}>
+    </header>
+    <nav class="tabs" role="tablist" aria-label="Server sections">
+      ${TABS.map(([k, label, icon]) =>
+        html`<button class=${`tab ${tab === k ? 'active' : ''}`} role="tab" aria-selected=${tab === k} onClick=${() => setTab(k)}><${Icon} name=${icon} />${label}</button>`)}
+    </nav>
+    <div class=${`body ${tab === 'console' ? 'fill' : ''}`} key=${tab}>
       ${tab === 'overview' && html`<${Overview} server=${server} live=${live} hist=${hist} onJob=${onJob} goto=${setTab} />`}
       ${tab === 'console' && html`<${Console} server=${server} lines=${lines} />`}
       ${tab === 'files' && html`<${FilesTab} server=${server} />`}
@@ -486,7 +491,7 @@ function ServerView({ server, lines, system, live, hist, dispatch, onJob }) {
       ${tab === 'world' && html`<${WorldTab} server=${server} lines=${lines} onJob=${onJob} />`}
       ${tab === 'settings' && html`<${Settings} server=${server} system=${system} onDeleted=${() => dispatch({ t: 'select', id: null })} />`}
     </div>
-  </div>`;
+  </main>`;
 }
 
 // ---------- app ----------
@@ -503,7 +508,13 @@ function UpdateBox() {
       .then(r => { setU(r); if (force) setStatus(r.available ? '' : 'latest'); })
       .catch(() => force && setStatus('offline'));
   };
-  useEffect(() => { check(); const t = setInterval(check, 6 * 3600 * 1000); return () => clearInterval(t); }, []);
+  useEffect(() => {
+    check();
+    const t = setInterval(check, 6 * 3600 * 1000);
+    const manual = () => check(true); // the command palette's "Check for updates"
+    addEventListener('hp-check-update', manual);
+    return () => { clearInterval(t); removeEventListener('hp-check-update', manual); };
+  }, []);
   if (!u) return null;
   const install = async () => {
     setBusy(true); setErr('');
@@ -511,13 +522,13 @@ function UpdateBox() {
   };
   return html`<div class="update">
     ${u.available && html`<div class="update-card">
-      <b>Update: v${u.available.version}</b>
+      <div class="row tight"><${Icon} name="download" /><b>Update ready: v${u.available.version}</b></div>
       <div class="sub">Servers keep running while HostPilot updates and restarts.</div>
       <button class="btn primary block" disabled=${busy} onClick=${install}>${busy ? 'Updating…' : 'Install update'}</button>
       ${err && html`<div class="err">${err}</div>`}
     </div>`}
     <div class="update-check">
-      <span class="ver">HostPilot v${u.current}${status === 'latest' ? ' · up to date' : status === 'offline' ? ' · couldn’t reach GitHub' : ''}</span>
+      <span class="ver">v${u.current}${status === 'latest' ? ' · up to date' : status === 'offline' ? ' · offline' : ''}</span>
       ${!u.available && html`<button class="btn ghost small" disabled=${status === 'checking'} onClick=${() => check(true)}>${status === 'checking' ? 'Checking…' : 'Check for updates'}</button>`}
     </div>
   </div>`;
@@ -526,11 +537,25 @@ function UpdateBox() {
 function Jobs({ jobs, dispatch }) {
   const list = Object.values(jobs);
   if (!list.length) return null;
-  return html`<div class="toasts">${list.map(j => html`<div class=${`toast ${j.error ? 'error' : ''}`}>
-    <div class="t">${!j.done && html`<span class="spin"></span>`}${j.title}${j.done && !j.error ? ' ✓' : ''}
-      <span class="spacer"></span>${j.done && html`<button class="btn ghost" style="padding:0 6px" aria-label="Dismiss" onClick=${() => dispatch({ t: 'dismiss', id: j.id })}>✕</button>`}</div>
+  return html`<div class="toasts" role="status" aria-live="polite">${list.map(j => html`<div class=${`toast ${j.error ? 'error' : j.done ? 'done' : ''}`}>
+    <div class="t">${!j.done ? html`<span class="spin"></span>` : html`<${Icon} name=${j.error ? 'x' : 'check'} />`}<span class="grow">${j.title}</span>
+      ${j.done && html`<button class="icon-btn" aria-label="Dismiss" onClick=${() => dispatch({ t: 'dismiss', id: j.id })}><${Icon} name="x" size=${14} /></button>`}</div>
     <div class="d">${j.error || j.lines.at(-1) || 'Working…'}</div>
+    ${!j.done && html`<div class="toast-bar"><i></i></div>`}
   </div>`)}</div>`;
+}
+
+function ServerItem({ s, active, live, onPick }) {
+  const h = s.state === 'running' && health(live?.perf || s.perf);
+  const note = h && h.level !== 'good' ? h.label : STATE_TEXT[s.state] || s.state;
+  return html`<button class=${`server-item ${active ? 'active' : ''}`} onClick=${onPick} aria-current=${active ? 'page' : undefined}>
+    <span class="side-icon"><${SrvIcon} server=${s} /><span class=${`dot ${s.state}`}></span></span>
+    <span class="grow">
+      <span class="server-name">${s.name}</span>
+      <span class=${`meta ${h && h.level !== 'good' ? `hp-text ${h.level}` : ''}`}>${note} · ${loaderName(s.loader)} ${s.mcVersion}</span>
+    </span>
+    ${s.state === 'running' && html`<span class="count-pill" title="Players online"><${Icon} name="user" size=${12} />${s.players.length}</span>`}
+  </button>`;
 }
 
 function App() {
@@ -538,6 +563,10 @@ function App() {
   const [dialog, setDialog] = useState(null);
   const [system, setSystem] = useState(null);
   const [waitJob, setWaitJob] = useState(null);
+  const [palette, setPalette] = useState(false);
+  // The tab lives in the URL hash, so a reload (or the tray's "Open in browser") lands on the same page.
+  const [tab, setTabState] = useState(() => TABS.some(([k]) => k === location.hash.slice(1)) ? location.hash.slice(1) : 'overview');
+  const setTab = k => { setTabState(k); history.replaceState(null, '', `#${k}`); };
   const servers = Object.values(state.servers).sort((a, b) => a.name.localeCompare(b.name));
   const selected = state.servers[state.selected] || null;
 
@@ -554,6 +583,11 @@ function App() {
     const j = waitJob && state.jobs[waitJob];
     if (j?.done && j.result) { dispatch({ t: 'select', id: j.result }); setWaitJob(null); }
   }, [state.jobs]);
+  useEffect(() => {
+    const k = e => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); setPalette(p => !p); } };
+    addEventListener('keydown', k);
+    return () => removeEventListener('keydown', k);
+  }, []);
 
   const started = job => { setDialog(null); setWaitJob(job.id); };
   const [watched, setWatched] = useState({});
@@ -568,37 +602,56 @@ function App() {
     }
   }, [state.jobs]);
 
+  const commands = () => {
+    const act = a => api('POST', `/servers/${selected.id}/${a}`).catch(() => {});
+    const s = selected?.state;
+    return [
+      ...(selected ? [
+        ...(s === 'stopped' || s === 'crashed' || s === 'sleeping' ? [{ label: `Start ${selected.name}`, icon: 'play', run: () => act('start'), keywords: 'run launch on' }] : []),
+        ...(s === 'running' ? [{ label: `Restart ${selected.name}`, icon: 'restart', run: () => act('restart') },
+          { label: `Stop ${selected.name}`, icon: 'stop', run: () => act('stop'), keywords: 'off shut down' }] : []),
+        { label: `Back up ${selected.name} now`, icon: 'backup', run: () => api('POST', `/servers/${selected.id}/backups`).then(watchJob).catch(() => {}), keywords: 'save copy' },
+        ...TABS.map(([k, label, icon]) => ({ label: `Open ${label}`, hint: selected.name, icon, run: () => setTab(k) })),
+      ] : []),
+      ...servers.filter(x => x.id !== selected?.id).map(x => ({ label: x.name, hint: `${STATE_TEXT[x.state] || x.state} · server`, icon: 'arrow', run: () => dispatch({ t: 'select', id: x.id }), keywords: 'switch go server' })),
+      { label: 'New server', icon: 'plus', run: () => setDialog('new'), keywords: 'create make modpack' },
+      { label: 'Import from Auto-MCS', icon: 'download', run: () => setDialog('import') },
+      { label: 'Check for updates', icon: 'download', run: () => dispatchEvent(new Event('hp-check-update')), keywords: 'version upgrade' },
+    ];
+  };
+
   return html`
-    ${!state.online && html`<div class="offline">Connecting to HostPilot…</div>`}
+    ${!state.online && html`<div class="offline" role="status">Connecting to HostPilot…</div>`}
     <div class="shell">
       <aside class="side">
-        <div class="brand"><img class="brand-mark" src="icon.png" alt="" />HostPilot</div>
-        <div class="side-label">Servers</div>
-        <nav class="server-list">
-          ${servers.map(s => html`<button class=${`server-item ${s.id === state.selected ? 'active' : ''}`} onClick=${() => dispatch({ t: 'select', id: s.id })}>
-            <span class="side-icon"><${SrvIcon} server=${s} /><span class=${`dot ${s.state}`}></span></span>
-            <span><div>${s.name}</div><div class="meta">${loaderName(s.loader)} ${s.mcVersion}${s.players.length ? ` · ${s.players.length} online` : ''}</div>
-              ${(() => { const h = s.state === 'running' && health(state.live[s.id]?.perf || s.perf); return h && h.level !== 'good' && html`<div class=${`meta hp-text ${h.level}`}>${h.label}</div>`; })()}</span>
-          </button>`)}
+        <div class="brand"><img class="brand-mark" src="icon.png" alt="" /><span>HostPilot</span></div>
+        <button class="jump" onClick=${() => setPalette(true)}><${Icon} name="search" /><span class="grow">Search or jump…</span><kbd>Ctrl K</kbd></button>
+        <div class="side-label"><span>Servers</span><span class="side-count">${servers.length}</span>
+          <button class="icon-btn" aria-label="New server" title="New server" onClick=${() => setDialog('new')}><${Icon} name="plus" size=${14} /></button></div>
+        <nav class="server-list" aria-label="Servers">
+          ${servers.map(s => html`<${ServerItem} s=${s} active=${s.id === state.selected} live=${state.live[s.id]} onPick=${() => dispatch({ t: 'select', id: s.id })} />`)}
         </nav>
         <div class="side-actions">
-          <button class="btn primary block" onClick=${() => setDialog('new')}>+ New server</button>
-          <button class="btn block" onClick=${() => setDialog('import')}>Import from Auto-MCS</button>
+          <button class="btn primary block" onClick=${() => setDialog('new')}><${Icon} name="plus" /> New server</button>
+          <button class="btn block" onClick=${() => setDialog('import')}><${Icon} name="download" /> Import from Auto-MCS</button>
           <${UpdateBox} />
         </div>
       </aside>
       ${selected
-        ? html`<${ServerView} key=${selected.id} server=${selected} lines=${state.logs[selected.id]} system=${system} live=${state.live[selected.id] || {}} hist=${state.hist[selected.id]} dispatch=${dispatch} onJob=${watchJob} />`
-        : html`<div class="main"><div class="empty">
+        ? html`<${ServerView} key=${selected.id} server=${selected} lines=${state.logs[selected.id]} system=${system} live=${state.live[selected.id] || {}}
+            hist=${state.hist[selected.id]} dispatch=${dispatch} onJob=${watchJob} tab=${tab} setTab=${setTab} />`
+        : html`<main class="main"><div class="empty">
+            <img src="icon.png" alt="" width="88" height="88" />
             <h2>${servers.length ? 'Pick a server' : 'Host your first server'}</h2>
-            <p>Make a fresh Fabric server in a minute, or bring over the ones you already run in Auto-MCS.</p>
+            <p>Make a fresh Fabric server in a minute, start from a modpack, or bring over the servers you already run in Auto-MCS.</p>
             <div class="row" style="justify-content:center">
-              <button class="btn primary" onClick=${() => setDialog('new')}>+ New server</button>
-              <button class="btn" onClick=${() => setDialog('import')}>Import from Auto-MCS</button>
-            </div></div></div>`}
+              <button class="btn primary big" onClick=${() => setDialog('new')}><${Icon} name="plus" /> New server</button>
+              <button class="btn big" onClick=${() => setDialog('import')}><${Icon} name="download" /> Import from Auto-MCS</button>
+            </div></div></main>`}
     </div>
     ${dialog === 'new' && html`<${NewServer} onClose=${() => setDialog(null)} onCreated=${started} />`}
     ${dialog === 'import' && html`<${ImportAutoMcs} onClose=${() => setDialog(null)} onStarted=${started} />`}
+    ${palette && html`<${Palette} commands=${commands()} onClose=${() => setPalette(false)} />`}
     <${Jobs} jobs=${state.jobs} dispatch=${dispatch} />`;
 }
 

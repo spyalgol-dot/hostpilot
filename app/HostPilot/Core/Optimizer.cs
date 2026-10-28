@@ -34,4 +34,40 @@ public static class Optimizer
             }
         }
     }
+
+    /// <summary>
+    /// "Smooth over a relay": a relay (Tailscale's DERP) carries every byte over one TCP stream, so a burst of chunk
+    /// data delays everything behind it, the stutter friends feel. Less data per player means smaller bursts.
+    /// Only ever lowers settings; returns what changed. Takes effect after a restart.
+    /// </summary>
+    public static async Task<List<string>> RelayTuneAsync(ServerInstance s, CancellationToken ct = default)
+    {
+        var changed = new List<string>();
+        var props = s.Props();
+        void AtMost(string key, int max, string why)
+        {
+            if (props.GetInt(key, int.MaxValue) <= max) return;
+            props.Set(key, max.ToString());
+            changed.Add($"{key} → {max} ({why})");
+        }
+        AtMost("view-distance", 8, "about a third less chunk data when friends move");
+        AtMost("simulation-distance", 6, "less work per tick");
+        AtMost("entity-broadcast-range-percentage", 80, "fewer far-away mob updates");
+        // Compression: -1 (off) or a huge threshold sends raw packets, which a relay feels most.
+        if (props.GetInt("network-compression-threshold", 256) is < 0 or > 512)
+        {
+            props.Set("network-compression-threshold", "256");
+            changed.Add("network-compression-threshold → 256 (compress bigger packets)");
+        }
+        if (changed.Count > 0) props.Save(Path.Combine(s.Dir, "server.properties"));
+
+        var mods = Path.Combine(s.Dir, "mods");
+        if (s.Config.Loader == "fabric" && Directory.Exists(mods) && !Directory.GetFiles(mods, "krypton*.jar").Any())
+        {
+            try { changed.Add($"Added {await Modrinth.InstallLatestAsync("krypton", s.Config.McVersion, "fabric", mods, ct)} (lighter, batched networking)"); }
+            catch (Exception e) when (e is InvalidOperationException or HttpRequestException) { changed.Add($"Couldn't add Krypton: {e.Message}"); }
+        }
+        s.Push();
+        return changed;
+    }
 }

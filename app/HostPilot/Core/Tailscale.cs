@@ -86,7 +86,7 @@ public static partial class Tailscale
     // ---------- making connections direct ----------
 
     public sealed record Check(bool Udp, bool HardNat, string? PortMapping, string? NearestRelay, double? RelayMs, string Verdict, bool Good,
-        string? Firewall = null);
+        string? Firewall = null, string? PublicIp = null, string? RouterWan = null, bool SharedAddress = false);
 
     static Check? _check;
     static DateTime _checkedAt;
@@ -100,7 +100,7 @@ public static partial class Tailscale
         if (!fresh && _check != null && DateTime.UtcNow - _checkedAt < TimeSpan.FromMinutes(10)) return _check;
         var text = await RunAsync("netcheck");
         if (text == null) return null;
-        _check = ParseCheck(text) with { Firewall = await ThirdPartyFirewallAsync() };
+        _check = Judge(ParseCheck(text) with { Firewall = await ThirdPartyFirewallAsync() }, await RouterWanAsync());
         _checkedAt = DateTime.UtcNow;
         return _check;
     }
@@ -113,6 +113,7 @@ public static partial class Tailscale
         var mapping = Field("PortMapping") is { Length: > 0 } pm ? pm : null;
         var relay = Field("Nearest DERP");
         var ms = Regex.Match(text, @"- \w+: ([\d.]+)ms") is { Success: true } lm ? double.Parse(lm.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture) : (double?)null;
+        var publicIp = Regex.Match(Field("IPv4") ?? "", @"yes, ([\d.]+):") is { Success: true } im ? im.Groups[1].Value : null;
         var (good, verdict) = (udp, hard, mapping) switch
         {
             (false, _, _) => (false, "UDP is blocked here, so every friend goes through a relay. Allow Tailscale through your firewall or antivirus (Norton's firewall included)."),
@@ -120,7 +121,69 @@ public static partial class Tailscale
             (_, _, { } how) => (true, $"Your router lets Tailscale open a port ({how}), so friends can connect straight to you."),
             _ => (true, "Your network allows direct connections."),
         };
-        return new Check(udp, hard, mapping, relay, ms, verdict, good);
+        return new Check(udp, hard, mapping, relay, ms, verdict, good, PublicIp: publicIp);
+    }
+
+    /// <summary>
+    /// The router's own idea of its internet address decides the rest: if that is a shared (100.64/10) or private
+    /// address, or not the address the internet sees, the internet provider puts several homes behind one
+    /// address (carrier-grade NAT). Then nothing at home can let friends in, and opening router ports does nothing.
+    /// </summary>
+    public static Check Judge(Check c, string? routerWan)
+    {
+        if (routerWan == null || !System.Net.IPAddress.TryParse(routerWan, out var wan)) return c;
+        var shared = IsSharedOrPrivate(wan) || (c.PublicIp != null && c.PublicIp != routerWan);
+        if (!shared) return c with { RouterWan = routerWan };
+        return c with
+        {
+            RouterWan = routerWan, SharedAddress = true, Good = false,
+            Verdict = "Your internet provider shares one internet address between many homes (\"carrier-grade NAT\"), " +
+                      "so friends can't connect straight to this PC, whatever you change at home. They go through a relay instead.",
+        };
+    }
+
+    public static bool IsSharedOrPrivate(System.Net.IPAddress ip)
+    {
+        var b = ip.GetAddressBytes();
+        return b.Length == 4 && (b[0] == 10 || (b[0] == 100 && (b[1] & 0xC0) == 64) || (b[0] == 172 && (b[1] & 0xF0) == 16)
+                                 || (b[0] == 192 && b[1] == 168));
+    }
+
+    /// <summary>
+    /// Asks the home router over UPnP what it thinks its internet address is (read-only: finds the router with an
+    /// SSDP search, reads its device description, calls GetExternalIPAddress). Null when there's no UPnP router.
+    /// </summary>
+    public static async Task<string?> RouterWanAsync()
+    {
+        try
+        {
+            using var udp = new System.Net.Sockets.UdpClient(0);
+            var search = System.Text.Encoding.ASCII.GetBytes(
+                "M-SEARCH * HTTP/1.1\r\nHOST: 239.255.255.250:1900\r\nMAN: \"ssdp:discover\"\r\nMX: 2\r\nST: urn:schemas-upnp-org:device:InternetGatewayDevice:1\r\n\r\n");
+            await udp.SendAsync(search, new System.Net.IPEndPoint(System.Net.IPAddress.Parse("239.255.255.250"), 1900));
+            using var wait = new CancellationTokenSource(TimeSpan.FromSeconds(3));
+            var reply = System.Text.Encoding.ASCII.GetString((await udp.ReceiveAsync(wait.Token)).Buffer);
+            var location = Regex.Match(reply, @"(?im)^location:\s*(\S+)").Groups[1].Value;
+            if (!Uri.TryCreate(location, UriKind.Absolute, out var loc) || !IsSharedOrPrivate(System.Net.IPAddress.Parse(loc.Host))) return null;
+
+            var desc = await Http.Client.GetStringAsync(loc, wait.Token);
+            var svc = Regex.Match(desc, @"<serviceType>(urn:schemas-upnp-org:service:WAN(?:IP|PPP)Connection:\d)</serviceType>.*?<controlURL>([^<]+)</controlURL>", RegexOptions.Singleline);
+            if (!svc.Success) return null;
+            var type = svc.Groups[1].Value;
+            using var req = new HttpRequestMessage(HttpMethod.Post, new Uri(loc, svc.Groups[2].Value))
+            {
+                Content = new StringContent(
+                    $"<?xml version=\"1.0\"?><s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\">" +
+                    $"<s:Body><u:GetExternalIPAddress xmlns:u=\"{type}\"/></s:Body></s:Envelope>", System.Text.Encoding.UTF8, "text/xml"),
+            };
+            req.Headers.Add("SOAPAction", $"\"{type}#GetExternalIPAddress\"");
+            using var res = await Http.Client.SendAsync(req, wait.Token);
+            return Regex.Match(await res.Content.ReadAsStringAsync(wait.Token), @"<NewExternalIPAddress>([^<]+)<").Groups[1].Value is { Length: > 0 } ip ? ip : null;
+        }
+        catch (Exception e) when (e is System.Net.Sockets.SocketException or OperationCanceledException or HttpRequestException or FormatException)
+        {
+            return null;
+        }
     }
 
     static readonly HashSet<string> _nudging = [];

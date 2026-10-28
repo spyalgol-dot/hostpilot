@@ -26,6 +26,26 @@ public class NetworkAndSkinTests
     }
 
     [Fact]
+    public void SpotsCarrierGradeNat() // the host PC's router reported 100.73.82.98 while the internet saw 1.2.3.4
+    {
+        var c = Tailscale.ParseCheck(Netcheck);
+        Assert.Equal("1.2.3.4", c.PublicIp);
+        var shared = Tailscale.Judge(c, "100.73.82.98");
+        Assert.True(shared.SharedAddress);
+        Assert.False(shared.Good);
+        Assert.Contains("internet provider", shared.Verdict);
+        Assert.True(Tailscale.Judge(c, "5.6.7.8").SharedAddress); // router's address isn't the one the internet sees: double NAT
+        var own = Tailscale.Judge(c, "1.2.3.4");
+        Assert.False(own.SharedAddress);
+        Assert.Equal(c.Verdict, own.Verdict);
+        Assert.Same(c, Tailscale.Judge(c, null)); // no UPnP router: no opinion
+        foreach (var ip in new[] { "100.64.0.1", "100.127.255.254", "10.1.2.3", "172.16.0.1", "192.168.1.254" })
+            Assert.True(Tailscale.IsSharedOrPrivate(System.Net.IPAddress.Parse(ip)), ip);
+        foreach (var ip in new[] { "100.128.0.1", "100.63.0.1", "172.32.0.1", "165.165.122.164" })
+            Assert.False(Tailscale.IsSharedOrPrivate(System.Net.IPAddress.Parse(ip)), ip);
+    }
+
+    [Fact]
     public void SkinConfigKeepsTheModsOwnSettings()
     {
         var existing = """{"version":3,"language":"de_de","join":{"refreshSkin":false,"autoFetch":{"enabled":false,"providers":["mojang"]}},"providers":{"mineskin":{"apiKey":"old","name":"web"},"custom":[{"name":"mine","type":"yggdrasil"},{"name":"tlauncher","type":"username-url","urlTemplate":"x"}]}}""";
