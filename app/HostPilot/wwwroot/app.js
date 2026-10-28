@@ -1,4 +1,4 @@
-import { html, render, useState, useEffect, useRef, useReducer } from './vendor/preact-htm.js';
+import { html, render, useState, useEffect, useRef, useReducer, useMemo } from './vendor/preact-htm.js';
 import { api } from './api.js';
 import { Players } from './players.js';
 import { ModsTab, ModrinthSearch } from './mods.js';
@@ -54,8 +54,12 @@ function reducer(s, a) {
       return { ...s, hist: { ...s.hist, [a.id]: a.points } };
     case 'chatset':
       return { ...s, chat: { ...s.chat, [a.id]: a.lines } };
-    case 'chat': // before the history is loaded, the load brings this line too
-      return s.chat[a.id] ? { ...s, chat: { ...s.chat, [a.id]: keep(s.chat[a.id], a.line) } } : s;
+    case 'chat': { // before the history is loaded, the load brings this line too
+      const unread = a.line.kind === 'chat' || a.line.kind === 'whisper' ? { ...s.unread, [a.id]: (s.unread[a.id] || 0) + 1 } : s.unread;
+      return { ...s, unread, chat: s.chat[a.id] ? { ...s.chat, [a.id]: keep(s.chat[a.id], a.line) } : s.chat };
+    }
+    case 'seen':
+      return s.unread[a.id] ? { ...s, unread: { ...s.unread, [a.id]: 0 } } : s;
     case 'pcmdset':
       return { ...s, pcmds: { ...s.pcmds, [a.id]: a.lines } };
     case 'pcommand':
@@ -94,7 +98,7 @@ function reducer(s, a) {
 }
 
 function useLive() {
-  const [state, dispatch] = useReducer(reducer, { online: false, servers: {}, jobs: {}, logs: {}, live: {}, hist: {}, chat: {}, pcmds: {}, selected: null });
+  const [state, dispatch] = useReducer(reducer, { online: false, servers: {}, jobs: {}, logs: {}, live: {}, hist: {}, chat: {}, pcmds: {}, unread: {}, selected: null });
   useEffect(() => {
     let ws, stop = false, retry;
     const connect = () => {
@@ -239,6 +243,39 @@ function lineClass(l) {
   return '';
 }
 
+/** Common console messages in plain words, with a fix where HostPilot has one. Checked over the last few hundred lines. */
+const KNOWN = [
+  { re: /moved too quickly|moved wrongly/, min: 3, id: 'fast', title: 'Players are being snapped back (rubber-banding)',
+    text: "Minecraft's anti-cheat thinks someone is moving too fast: a boat on ice, an elytra, or a laggy (relayed) connection that delivers moves in bursts. It pulls them back, which feels like lag.",
+    fix: 'allowFastMovement' },
+  { re: /standing on air - force-sending blocks/, min: 3, id: 'air', title: 'Ghost blocks under a player',
+    text: "A player's moves arrived late, so their game showed a block that wasn't there. Minecraft re-sent the real blocks. Harmless; it comes from connection lag." },
+  { re: /Can't keep up!/, min: 1, id: 'lag', title: 'The server fell behind',
+    text: 'Ticks took longer than they should (a lag spike). Overview → Ticks shows how it\'s doing; pre-generating the world and a lower view distance help most.' },
+];
+function explain(lines) {
+  return KNOWN.map(k => ({ ...k, count: lines.filter(l => k.re.test(l)).length })).filter(k => k.count >= k.min);
+}
+
+function Insight({ server, i }) {
+  const [state, setState] = useState(''); // '' | 'working' | 'done' | error text
+  const [gone, setGone] = useState(false);
+  // Already switched on: say so rather than offer it again (old lines take a while to scroll out of view).
+  useEffect(() => { if (i.fix) api('GET', `/servers/${server.id}/config`).then(c => c[i.fix] && setState('done')).catch(() => {}); }, []);
+  if (gone) return null;
+  const fix = async () => {
+    setState('working');
+    try { await api('PUT', `/servers/${server.id}/config`, { [i.fix]: true }); setState('done'); } catch (e) { setState(e.message); }
+  };
+  return html`<div class="insight" role="note">
+    <${Icon} name="bolt" /><div class="grow"><b>${i.title}</b> <span class="sub">(${i.count}× recently)</span><div class="sub">${i.text}</div>
+      ${i.fix && state !== 'done' && html`<button class="btn small primary" style="margin-top:6px" disabled=${state === 'working'} onClick=${fix}>Allow fast movement</button>`}
+      ${state === 'done' && html`<div class="ok" style="margin-top:4px">Done. Boats, elytra and laggy players are no longer snapped back (Settings → Gameplay to undo).</div>`}
+      ${state && state !== 'working' && state !== 'done' && html`<div class="err">${state}</div>`}</div>
+    <button class="icon-btn" aria-label="Hide" onClick=${() => setGone(true)}><${Icon} name="x" size=${14} /></button>
+  </div>`;
+}
+
 const QUICK = [['Day', 'time set day'], ['Night', 'time set night'], ['Clear weather', 'weather clear'], ['Save world', 'save-all'],
   ['Who is online', 'list'], ['Keep inventory on', 'gamerule keep_inventory true'], ['TPS check', 'tick query']];
 const LEVELS = [['all', 'All'], ['warn', 'Warnings & errors'], ['hp', 'HostPilot & scripts']];
@@ -291,16 +328,32 @@ function Console({ server, lines }) {
   };
 
   const q = find.toLowerCase();
-  const shown = (lines || []).filter(l => (!q || l.toLowerCase().includes(q))
-    && (level === 'all' || (level === 'warn' ? /\/(WARN|ERROR|FATAL)\]/.test(l) : l.startsWith('[HostPilot]') || l.startsWith('[Script '))));
+  const shown = useMemo(() => (lines || []).filter(l => (!q || l.toLowerCase().includes(q))
+    && (level === 'all' || (level === 'warn' ? /\/(WARN|ERROR|FATAL)\]/.test(l) : l.startsWith('[HostPilot]') || l.startsWith('[Script ')))), [lines, q, level]);
+  // Runs of the same message (numbers aside) fold into one line with a count: "moved too quickly! ×48".
+  const groups = useMemo(() => {
+    const out = [];
+    for (const l of shown) {
+      const sig = l.replace(/^\[[\d:]+\] /, '').replace(/-?\d+(\.\d+)?/g, '#');
+      const g = out.at(-1);
+      if (g && g.sig === sig) g.lines.push(l); else out.push({ sig, lines: [l] });
+    }
+    return out;
+  }, [shown]);
+  const [expanded, setExpanded] = useState({});
+  const insights = useMemo(() => explain((lines || []).slice(-400)), [lines]);
 
   return html`
     <div class="console-bar row">
       <div class="seg">${LEVELS.map(([k, label]) => html`<button class=${level === k ? 'on' : ''} onClick=${() => setLevel(k)}>${label}</button>`)}</div>
       <label class="console-find"><${Icon} name="search" size=${14} /><input type="text" placeholder="Find in console…" value=${find} onInput=${e => setFind(e.target.value)} aria-label="Find in console" /></label>
     </div>
+    ${insights.map(i => html`<${Insight} key=${i.id} server=${server} i=${i} />`)}
     <div class="console" ref=${box} onScroll=${e => { const b = e.target; stick.current = b.scrollHeight - b.scrollTop - b.clientHeight < 40; }}>
-      ${shown.map(l => html`<div class=${lineClass(l)}>${l}</div>`)}
+      ${groups.map(g => g.lines.length === 1 || expanded[g.lines[0]]
+        ? g.lines.map(l => html`<div class=${lineClass(l)}>${l}</div>`)
+        : html`<div class=${lineClass(g.lines.at(-1))}>${g.lines.at(-1)} <button class="repeat" onClick=${() => setExpanded(o => ({ ...o, [g.lines[0]]: true }))}
+            title="Show every line">×${g.lines.length}</button></div>`)}
       ${lines?.length === 0 && html`<div class="sub">No output yet. Start the server to see its console here.</div>`}
       ${lines?.length > 0 && shown.length === 0 && html`<div class="sub">Nothing matches.</div>`}
     </div>
@@ -419,6 +472,9 @@ Move everyone's save files to their new IDs now? (A backup is made first. The se
       <${Check} checked=${val('online-mode') === 'false'} onChange=${v => set('online-mode', v ? 'false' : 'true')}
         label="Allow TLauncher (non-premium) players" hint="Changing this gives everyone a new player ID; HostPilot offers to move their items over when you save." />
       ${TOGGLES.filter(([k]) => known(k)).map(([k, label, hint]) => html`<${Check} checked=${val(k) === 'true'} onChange=${v => set(k, v)} label=${label} hint=${hint} />`)}
+      <${Check} checked=${cfg('allowFastMovement')} onChange=${v => setCfg('allowFastMovement', v)}
+        label="Allow fast movement (no rubber-banding)"
+        hint="Stops Minecraft snapping fast boats (ice roads), elytra and laggy friends back (&quot;moved too quickly!&quot;). The speed check is anti-cheat: fine among friends. Applies right away." />
     </div>
     <div class="card"><h3>Who can join</h3>
       <${Check} checked=${cfg('tailscaleOnly')} onChange=${v => setCfg('tailscaleOnly', v)}
@@ -504,7 +560,8 @@ const SrvIcon = ({ server, big }) => server.icon
   ? html`<img class=${`srv-icon ${big ? 'big' : ''}`} src=${`/api/servers/${server.id}/icon?v=${server.icon}`} alt="" />`
   : html`<span class=${`srv-icon letter ${big ? 'big' : ''}`}>${server.name[0]?.toUpperCase()}</span>`;
 
-function ServerView({ server, lines, system, live, hist, chat, pcmds, dispatch, onJob, tab, setTab }) {
+function ServerView({ server, lines, system, live, hist, chat, pcmds, unread, dispatch, onJob, tab, setTab }) {
+  useEffect(() => { if (tab === 'chat' && unread) dispatch({ t: 'seen', id: server.id }); }, [tab, unread]);
   const [err, setErr] = useState('');
   const act = async a => { setErr(''); try { await api('POST', `/servers/${server.id}/${a}`); } catch (e) { setErr(e.message); } };
   const s = server.state;
@@ -536,7 +593,8 @@ function ServerView({ server, lines, system, live, hist, chat, pcmds, dispatch, 
     </header>
     <nav class="tabs" role="tablist" aria-label="Server sections">
       ${TABS.map(([k, label, icon]) =>
-        html`<button class=${`tab ${tab === k ? 'active' : ''}`} role="tab" aria-selected=${tab === k} onClick=${() => setTab(k)}><${Icon} name=${icon} />${label}</button>`)}
+        html`<button class=${`tab ${tab === k ? 'active' : ''}`} role="tab" aria-selected=${tab === k} onClick=${() => setTab(k)}><${Icon} name=${icon} />${label}
+          ${k === 'chat' && unread > 0 && tab !== 'chat' && html`<span class="tab-badge" aria-label=${`${unread} unread`}>${unread > 99 ? '99+' : unread}</span>`}</button>`)}
     </nav>
     <div class=${`body ${tab === 'console' || tab === 'chat' || tab === 'scripts' ? 'fill' : ''}`} key=${tab}>
       ${tab === 'chat' && html`<${ChatTab} server=${server} chat=${chat} commands=${pcmds} dispatch=${dispatch} />`}
@@ -697,7 +755,7 @@ function App() {
       </aside>
       ${selected
         ? html`<${ServerView} key=${selected.id} server=${selected} lines=${state.logs[selected.id]} system=${system} live=${state.live[selected.id] || {}}
-            hist=${state.hist[selected.id]} chat=${state.chat[selected.id]} pcmds=${state.pcmds[selected.id]} dispatch=${dispatch} onJob=${watchJob} tab=${tab} setTab=${setTab} />`
+            hist=${state.hist[selected.id]} chat=${state.chat[selected.id]} pcmds=${state.pcmds[selected.id]} unread=${state.unread[selected.id] || 0} dispatch=${dispatch} onJob=${watchJob} tab=${tab} setTab=${setTab} />`
         : html`<main class="main"><div class="empty">
             <img src="icon.png" alt="" width="88" height="88" />
             <h2>${servers.length ? 'Pick a server' : 'Host your first server'}</h2>

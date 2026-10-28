@@ -39,6 +39,10 @@ public final class Watch {
 		Link.event("command", p, command.startsWith("/") ? command.substring(1) : command);
 	}
 
+	public static boolean allowFastMovement() {
+		return Link.settings.allowFastMovement;
+	}
+
 	/** True to keep an owner's command result from being announced to the other ops and the server log. */
 	public static boolean hideFromAdmins(CommandSourceStack source) {
 		var s = Link.settings;

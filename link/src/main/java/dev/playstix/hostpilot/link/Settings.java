@@ -27,6 +27,8 @@ final class Settings {
 	Set<String> aliases = new HashSet<>();
 	/** Don't announce owners' command results to the other ops (and the server log). */
 	boolean hideOwnerCommands;
+	/** Skip the vehicle speed check ("moved too quickly!"), so fast boats and laggy players aren't snapped back. */
+	boolean allowFastMovement;
 
 	static Settings read(Path file) {
 		var s = new Settings();
@@ -60,6 +62,7 @@ final class Settings {
 			o.getAsJsonObject("peers").entrySet().forEach(e -> peers.put(normalize(e.getKey()), e.getValue().getAsString()));
 		}
 		if (o.has("hideOwnerCommands")) hideOwnerCommands = o.get("hideOwnerCommands").getAsBoolean();
+		if (o.has("allowFastMovement")) allowFastMovement = o.get("allowFastMovement").getAsBoolean();
 		if (o.has("aliases")) {
 			var a = new HashSet<String>();
 			o.getAsJsonArray("aliases").forEach(e -> a.add(e.getAsString().toLowerCase(Locale.ROOT)));

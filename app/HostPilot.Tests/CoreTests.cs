@@ -193,6 +193,14 @@ public class ScriptTests : IDisposable
         Assert.Equal(["give @s diamond 64"], _server.Commands().Select(c => c.Text));
         Eventually(() => _server.Scripts.Store()["w"] != null, "whisper event");
         Assert.Equal("Alex>Bob, Cy:secret plan", (string?)_server.Scripts.Store()["w"]);
+
+        // History survives HostPilot restarting (and updating): a fresh instance reads it back, a torn line is skipped.
+        File.AppendAllText(Path.Combine(_dir, ".hostpilot", "chat.jsonl"), "{\"time\":\"2026-10-28T1");
+        var reopened = new ServerInstance(_dir, new Hub());
+        Assert.Equal(["whisper", "chat"], reopened.Chat().Select(c => c.Kind));
+        Assert.Equal("secret plan", reopened.Chat()[0].Text);
+        Assert.Equal(["give @s diamond 64"], reopened.Commands().Select(c => c.Text));
+        reopened.Scripts.Dispose();
     }
 
     [Fact]

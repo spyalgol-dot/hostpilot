@@ -66,6 +66,7 @@ public static class LinkSetup
             ["nameLocks"] = locks,
             ["aliases"] = new JsonArray(s.Scripts.Aliases().Select(a => (JsonNode)a).ToArray()),
             ["hideOwnerCommands"] = s.Config.HideOwnerCommands,
+            ["allowFastMovement"] = s.Config.AllowFastMovement,
         };
     }
 }

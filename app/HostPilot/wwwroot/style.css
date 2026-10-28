@@ -256,11 +256,33 @@ table.kv td:first-child { color: var(--muted); font-family: var(--mono); font-si
 .seg-count { margin-left: 6px; font-size: 11px; background: var(--surface-3); padding: 0 6px; border-radius: 99px; color: var(--text-2); }
 
 /* ---------- chat ---------- */
-.chat { display: flex; flex-direction: column; min-height: 0; flex: 1; }
+.chat-tab { display: flex; flex-direction: column; min-height: 0; flex: 1; } /* not ".chat": that is also a message kind */
 .chat-bar { margin-bottom: 10px; }
 .chat-bar .seg { margin-bottom: 0; }
 .chat-note { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; }
+.chat-wrap { flex: 1; min-height: 0; position: relative; display: flex; }
 .chat-log { flex: 1; min-height: 0; overflow: auto; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-lg); padding: 14px; display: flex; flex-direction: column; gap: 8px; }
+/* Without this a long chat squeezes every message instead of scrolling (the overlapping-bubbles bug, v0.5.0). */
+.chat-log > *, .script-list > * { flex-shrink: 0; }
+.chat-find { max-width: 280px; }
+.day-sep { display: flex; align-items: center; gap: 10px; color: var(--muted); font-size: 12px; font-weight: 600; margin: 6px 0 2px; }
+.day-sep::before, .day-sep::after { content: ""; flex: 1; height: 1px; background: var(--line); }
+.msg.follows { margin-top: -5px; }
+.msg.follows .bubble { border-radius: 4px 12px 12px 12px; }
+.msg.mine.follows .bubble { border-radius: 12px 4px 12px 12px; }
+.msg-side-time { width: 26px; flex: none; font-size: 10.5px; color: transparent; text-align: right; padding-top: 8px; font-variant-numeric: tabular-nums; }
+.msg:hover .msg-side-time { color: var(--muted); }
+.msg button.avatar { border: 0; cursor: pointer; padding: 0; font: inherit; font-weight: 700; }
+.name-btn { border: 0; background: none; padding: 0; font: inherit; font-weight: 700; color: var(--text); cursor: pointer; }
+.name-btn:hover { color: var(--info); text-decoration: underline; }
+.jump-latest { position: absolute; left: 50%; bottom: 12px; transform: translateX(-50%); display: inline-flex; align-items: center; gap: 6px;
+  border: 1px solid #58a6ff55; background: var(--surface-3); color: var(--info); font-weight: 600; padding: 5px 12px; border-radius: 99px; cursor: pointer; box-shadow: 0 6px 20px #0007; }
+.tab-badge { margin-left: 2px; min-width: 18px; padding: 0 5px; border-radius: 99px; background: var(--accent); color: var(--accent-ink); font-size: 11px; font-weight: 700; line-height: 18px; text-align: center; }
+.repeat { margin-left: 6px; border: 1px solid var(--line-2); background: var(--surface-2); color: var(--text-2); font: 600 11px var(--font); padding: 0 6px; border-radius: 99px; cursor: pointer; vertical-align: 1px; }
+.repeat:hover { border-color: var(--accent); color: var(--text); }
+.insight { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; margin-bottom: 10px; border-radius: var(--radius); border: 1px solid #58a6ff44; background: var(--info-soft); }
+.insight > .ic { color: var(--info); margin-top: 2px; }
+.insight .sub { font-size: 13px; }
 .chat-empty { margin: auto; text-align: center; color: var(--muted); display: grid; justify-items: center; gap: 4px; }
 .msg { display: flex; gap: 10px; align-items: flex-start; max-width: 78%; }
 .msg .bubble { background: var(--surface-2); border: 1px solid var(--line); border-radius: 4px 12px 12px 12px; padding: 6px 12px 8px; overflow-wrap: anywhere; }

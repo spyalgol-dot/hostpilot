@@ -48,6 +48,8 @@ public sealed class ServerConfig
     public List<string> DisabledScripts { get; set; } = [];
     /// <summary>Owners' commands aren't announced to other ops ("[Steve: Gave …]"). The host still sees them in the panel.</summary>
     public bool HideOwnerCommands { get; set; } = true;
+    /// <summary>No speed checks: fast boats (ice roads), elytra and laggy friends aren't snapped back ("moved too quickly!").</summary>
+    public bool AllowFastMovement { get; set; }
 
     public static ServerConfig Load(string dir) => Json.Read<ServerConfig>(Path.Combine(dir, FileName)) ?? new ServerConfig();
     public void Save(string dir) => Json.Write(Path.Combine(dir, FileName), this);

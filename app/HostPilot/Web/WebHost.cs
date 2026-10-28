@@ -170,6 +170,7 @@ public static class WebHost
                 if (u.SkinsFirst is "tlauncher" or "official") c.SkinsFirst = u.SkinsFirst;
                 if (u.MineskinKey != null) c.MineskinKey = u.MineskinKey.Trim();
                 if (u.HideOwnerCommands is { } ho) c.HideOwnerCommands = ho;
+                if (u.AllowFastMovement is { } fm) c.AllowFastMovement = fm;
                 if (u.DiscordWebhook != null)
                 {
                     if (u.DiscordWebhook.Length > 0 && !Upkeep.ValidWebhook(u.DiscordWebhook))
@@ -178,6 +179,7 @@ public static class WebHost
                 }
             });
             _ = mgr.Get(id).Link?.PushSettingsAsync();
+            if (u.AllowFastMovement != null) _ = mgr.Get(id).ApplyMovementRulesAsync();
             return Task.FromResult(Results.Ok());
         }));
         one.MapDelete("", (string id) => Try(() => { mgr.Delete(id); return Task.FromResult(Results.Ok()); }));
@@ -327,6 +329,7 @@ public sealed record CommandRequest(string Command);
 public sealed record ConfigUpdate(string? Name, int? RamMb, bool? AutoRestart, string? ExtraJvmArgs, string? JavaPath,
     bool? TailscaleOnly, bool? LockNames, int? SleepAfterMinutes, int? BackupEveryHours, int? BackupKeep,
     List<ScheduledTask>? Schedule, string? DiscordWebhook, bool? DiscordJoins,
-    bool? Skins = null, string? SkinsFirst = null, string? MineskinKey = null, bool? HideOwnerCommands = null);
+    bool? Skins = null, string? SkinsFirst = null, string? MineskinKey = null, bool? HideOwnerCommands = null,
+    bool? AllowFastMovement = null);
 public sealed record MigrateRequest(bool ToOffline);
 public sealed record GameRule(string Name, string Value);

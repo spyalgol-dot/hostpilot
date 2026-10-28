@@ -46,6 +46,8 @@ public sealed partial class ServerInstance
         Config = ServerConfig.Load(dir);
         _hub = hub;
         Snapshots = new Snapshots(dir);
+        ChatLog = new LineLog(Path.Combine(dir, ".hostpilot", "chat.jsonl"));
+        CommandLog = new LineLog(Path.Combine(dir, ".hostpilot", "commands.jsonl"));
         Scripts = new ScriptHost(this);
         Scripts.LoadAll();
     }
@@ -352,6 +354,8 @@ public sealed partial class ServerInstance
                     _readyAnnounced = true;
                     _ = Upkeep.DiscordAsync(this, "🟢 The server is up.");
                     Scripts.Fire("ready", _ => []);
+                    // An imported or reset world brings its own game rules; only touch them when the setting is on.
+                    if (Config.AllowFastMovement) _ = ApplyMovementRulesAsync();
                 }
                 await RefreshPlayersAsync();
             }
@@ -429,40 +433,37 @@ public sealed partial class ServerInstance
     // ---------- chat ----------
 
     public sealed record ChatLine(DateTime Time, string Kind, string? Name, string Text, string? To);
-    readonly LinkedList<ChatLine> _chat = new();
+    readonly LineLog ChatLog, CommandLog;
 
-    /// <summary>The last 300 chat lines, kept here so the Chat tab is full whenever the window opens.</summary>
-    public List<ChatLine> Chat()
-    {
-        lock (_chat) return [.. _chat];
-    }
+    /// <summary>The last 300 chat lines. Kept on disk too, so the Chat tab survives app restarts and updates.</summary>
+    public List<ChatLine> Chat() => ChatLog.All();
 
     void AddChat(ChatLine line)
     {
-        lock (_chat)
-        {
-            _chat.AddLast(line);
-            if (_chat.Count > 300) _chat.RemoveFirst();
-        }
+        ChatLog.Add(line);
         _hub.Broadcast(new { t = "chat", id = Id, line });
     }
 
-    readonly LinkedList<ChatLine> _commands = new();
-
     /// <summary>The last 300 commands players typed (owners' too: the host sees everything).</summary>
-    public List<ChatLine> Commands()
-    {
-        lock (_commands) return [.. _commands];
-    }
+    public List<ChatLine> Commands() => CommandLog.All();
 
     void AddCommand(ChatLine line)
     {
-        lock (_commands)
-        {
-            _commands.AddLast(line);
-            if (_commands.Count > 300) _commands.RemoveFirst();
-        }
+        CommandLog.Add(line);
         _hub.Broadcast(new { t = "pcommand", id = Id, line });
+    }
+
+    /// <summary>"Allow fast movement" on: no speed checks for players and elytra (game rules; boats are the Link mod's part).</summary>
+    public async Task ApplyMovementRulesAsync()
+    {
+        if (State != ServerState.Running) return; // game rules live in the world: applied when it's running
+        var check = Config.AllowFastMovement ? "false" : "true";
+        try
+        {
+            await SendAsync($"gamerule player_movement_check {check}");
+            await SendAsync($"gamerule elytra_movement_check {check}");
+        }
+        catch (InvalidOperationException) { /* not ready yet: applied again when it is */ }
     }
 
     /// <summary>Chat from the panel as "[Host]": to everyone, or privately to one player.</summary>

@@ -2,7 +2,7 @@
 	"required": true,
 	"package": "dev.playstix.hostpilot.link.mixin",
 	"compatibilityLevel": "JAVA_25",
-	"server": ["PlayerListMixin", "MsgCommandMixin", "CommandsMixin", "CommandSourceStackMixin"],
+	"server": ["PlayerListMixin", "MsgCommandMixin", "CommandsMixin", "CommandSourceStackMixin", "VehicleMoveMixin"],
 	"injectors": {
 		"defaultRequire": 1
 	}
