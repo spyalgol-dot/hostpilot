@@ -203,6 +203,119 @@ public class ScriptTests : IDisposable
         reopened.Scripts.Dispose();
     }
 
+    /// <summary>A one-shot fake Ollama: answers the next HTTP request with this status and body, and keeps what it was sent.</summary>
+    static (string url, Task<string> request) FakeOllama(int status, string body)
+    {
+        var l = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
+        l.Start();
+        var url = $"http://127.0.0.1:{((System.Net.IPEndPoint)l.LocalEndpoint).Port}";
+        var request = Task.Run(async () =>
+        {
+            using var c = await l.AcceptTcpClientAsync();
+            var s = c.GetStream();
+            var buf = new byte[65536];
+            var got = new StringBuilder();
+            while (!got.ToString().Contains("\r\n\r\n") || got.ToString().Split("\r\n\r\n", 2)[1].Length < ContentLength(got.ToString()))
+                got.Append(Encoding.UTF8.GetString(buf, 0, await s.ReadAsync(buf)));
+            var bytes = Encoding.UTF8.GetBytes(body);
+            await s.WriteAsync(Encoding.UTF8.GetBytes($"HTTP/1.1 {status} X\r\nContent-Type: application/json\r\nContent-Length: {bytes.Length}\r\nConnection: close\r\n\r\n"));
+            await s.WriteAsync(bytes);
+            l.Stop();
+            return got.ToString().Split("\r\n\r\n", 2)[1];
+        });
+        return (url, request);
+
+        static int ContentLength(string head) =>
+            System.Text.RegularExpressions.Regex.Match(head, @"Content-Length: (\d+)", System.Text.RegularExpressions.RegexOptions.IgnoreCase) is { Success: true } m ? int.Parse(m.Groups[1].Value) : 0;
+    }
+
+    [Fact]
+    public void PerformanceCheckFindsHeavySettingsAndFixesThem() // the host's real server ran view 64, sim 10, 6 GB
+    {
+        File.WriteAllText(Path.Combine(_dir, "server.properties"), "view-distance=64\nsimulation-distance=10\nmax-players=10\n");
+        _server.UpdateConfig(c => c.RamMb = 6144);
+        Directory.CreateDirectory(Path.Combine(_dir, "mods"));
+        File.WriteAllText(Path.Combine(_dir, "mods", "moonrise-fabric-1.2.0.jar"), "");
+        File.WriteAllText(Path.Combine(_dir, "mods", "C2ME-fabric-0.3.jar"), "");
+        string[] Ids() => Checkup.Run(_server).Select(f => f.Id).ToArray();
+
+        Assert.Equal(["view", "sim", "sync", "conflict"], Ids());
+        foreach (var id in new[] { "view", "sim", "sync" }) Checkup.Fix(_server, id);
+        // 4 GB is only offered once the view distance can't need more.
+        Assert.Equal(["conflict", "ram"], Ids());
+        Checkup.Fix(_server, "ram");
+        Assert.Equal(["conflict"], Ids());
+        Assert.Equal(4096, _server.Config.RamMb);
+        var p = _server.Props();
+        Assert.Equal(("10", "6", "false", "10"), (p.Get("view-distance"), p.Get("simulation-distance"), p.Get("sync-chunk-writes"), p.Get("max-players")));
+        Assert.Throws<InvalidOperationException>(() => Checkup.Fix(_server, "conflict"));
+    }
+
+    [Fact]
+    public async Task AiBotTemplateAnswersInChat()
+    {
+        var (url, request) = FakeOllama(200, """{"message":{"role":"assistant","content":"Try a beacon!"}}""");
+        var old = ScriptAi.BaseUrl;
+        ScriptAi.BaseUrl = url;
+        try
+        {
+            // No server is running here, so the answer goes to the store instead of tellraw.
+            var code = ScriptTemplates.All.Single(t => t.Id == "ai-bot").Code;
+            Assert.Contains("server.sayAs(NAME, answer)", code);
+            Write("bot.js", code.Replace("server.sayAs(NAME, answer)", "store.set('said', [NAME, answer])"));
+            _server.Scripts.FirePlayer("chat", "Steve", "hello everyone"); // not for the bot
+            _server.Scripts.FirePlayer("chat", "Steve", "@bot, what should I build?");
+            Eventually(() => _server.Scripts.Store()["said"] != null, "bot reply");
+            Assert.Equal("""["Bot","Try a beacon!"]""", _server.Scripts.Store()["said"]!.ToJsonString());
+            Assert.Empty(Errors("bot.js"));
+            Assert.Equal("what should I build?", (string?)JsonNode.Parse(await request)!["messages"]!.AsArray().Last()!["content"]);
+        }
+        finally { ScriptAi.BaseUrl = old; }
+    }
+
+    [Fact]
+    public async Task AiBridgeAsksOllamaAndHandsTheReplyBack()
+    {
+        var (url, request) = FakeOllama(200, """{"message":{"role":"assistant","content":"Hi **there**!\n\nI'm Bot."}}""");
+        var old = ScriptAi.BaseUrl;
+        ScriptAi.BaseUrl = url;
+        try
+        {
+            Write("ai.js", """
+                ai.ask('hello', (reply, error) => store.set('ai', [reply, error]),
+                  { system: 'Be brief.', history: [{ role: 'user', content: 'yo' }, { role: 'assistant', content: 'hey' }, { role: 'evil', content: 'x' }], maxWords: 20 });
+                """);
+            Eventually(() => _server.Scripts.Store()["ai"] != null, "AI reply");
+            Assert.Equal("Hi there! I'm Bot.", (string?)_server.Scripts.Store()["ai"]![0]);
+            Assert.Null(_server.Scripts.Store()["ai"]![1]);
+            var sent = JsonNode.Parse(await request)!;
+            Assert.Equal("qwen2.5:0.5b", (string?)sent["model"]);
+            Assert.Equal("1m", (string?)sent["keep_alive"]);
+            Assert.Equal(["system", "user", "assistant", "user"], sent["messages"]!.AsArray().Select(m => (string?)m!["role"]));
+            Assert.Equal("hello", (string?)sent["messages"]![3]!["content"]);
+            Assert.Equal(40, (int)sent["options"]!["num_predict"]!);
+        }
+        finally { ScriptAi.BaseUrl = old; }
+    }
+
+    [Fact]
+    public async Task AiBridgeExplainsAMissingModel()
+    {
+        var (url, _) = FakeOllama(404, """{"error":"model \"qwen2.5:0.5b\" not found, try pulling it first"}""");
+        var old = ScriptAi.BaseUrl;
+        ScriptAi.BaseUrl = url;
+        try
+        {
+            var e = await Assert.ThrowsAsync<InvalidOperationException>(() => ScriptAi.AskAsync("qwen2.5:0.5b", null, [], "hi", 50));
+            Assert.Contains("ollama pull qwen2.5:0.5b", e.Message);
+        }
+        finally { ScriptAi.BaseUrl = old; }
+        var longText = string.Join(" ", Enumerable.Repeat("This is a sentence.", 30));
+        Assert.True(ScriptAi.Tidy(longText).Length <= 240);
+        Assert.EndsWith(".", ScriptAi.Tidy(longText));
+        Assert.Equal("a b", ScriptAi.Tidy("  \"a\n\n b\"  "));
+    }
+
     [Fact]
     public void EveryTemplateLoadsCleanly()
     {

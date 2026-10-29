@@ -11,7 +11,7 @@ const dayLabel = t => {
     : d.toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long' });
 };
 const FILTERS = [['all', 'All'], ['chat', 'Chat'], ['whisper', 'Whispers'], ['commands', 'Commands']];
-const isMessage = l => l.kind === 'chat' || l.kind === 'whisper' || l.kind === 'command' || l.kind === 'host';
+const isMessage = l => l.kind === 'chat' || l.kind === 'whisper' || l.kind === 'command' || l.kind === 'host' || l.kind === 'bot';
 
 /**
  * The server's chat as a messenger: players' messages, whispers (only the host sees those), joins, deaths, and the
@@ -38,7 +38,7 @@ export function ChatTab({ server, chat, commands, dispatch }) {
 
   const q = find.trim().toLowerCase();
   const lines = useMemo(() => (filter === 'commands' ? commands || []
-    : (chat || []).filter(l => filter === 'all' || l.kind === filter || (filter === 'chat' && l.kind === 'host')))
+    : (chat || []).filter(l => filter === 'all' || l.kind === filter || (filter === 'chat' && (l.kind === 'host' || l.kind === 'bot'))))
     .filter(l => !q || `${l.name || 'host'} ${l.text} ${l.to || ''}`.toLowerCase().includes(q)), [chat, commands, filter, q]);
 
   // Stay at the bottom while reading the latest; if scrolled up, count what arrives instead of jumping.
@@ -113,6 +113,11 @@ function Line({ l, follows, onName }) {
   if (l.kind === 'host')
     return html`<div class=${`msg mine ${follows ? 'follows' : ''}`}><div class="bubble">
       ${!follows && html`<div class="msg-head"><b>Host${l.to ? ` → ${l.to}` : ''}</b><time>${time(l.time)}</time></div>`}${l.text}</div></div>`;
+  if (l.kind === 'bot') // a script talking (the AI chat bot): not a player, so no whisper button
+    return html`<div class=${`msg bot ${follows ? 'follows' : ''}`}>
+      ${follows ? html`<time class="msg-side-time">${time(l.time)}</time>` : html`<span class="avatar small bot-avatar"><${Icon} name="bolt" size=${14} /></span>`}
+      <div class="bubble">${!follows && html`<div class="msg-head"><b>${l.name}</b><span class="whisper-tag bot-tag">bot</span><time>${time(l.time)}</time></div>`}${l.text}</div>
+    </div>`;
   return html`<div class=${`msg ${l.kind} ${follows ? 'follows' : ''}`}>
     ${follows ? html`<time class="msg-side-time">${time(l.time)}</time>`
       : html`<button class="avatar small" style=${`--h:${hue(l.name)}`} title=${`Whisper ${l.name}`} onClick=${() => onName(l.name)}>${l.name?.[0]?.toUpperCase()}</button>`}

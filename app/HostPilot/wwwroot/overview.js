@@ -148,6 +148,7 @@ export function Overview({ server, live, hist, onJob, goto }) {
       </div>
 
       <div class="ov-col">
+        <${Checkup} key=${server.id} server=${server} />
         <section class="card">
           <h3><${Icon} name="bolt" /> Quick actions</h3>
           <div class="quick">
@@ -174,6 +175,40 @@ export function Overview({ server, live, hist, onJob, goto }) {
         </section>
       </div>
     </div>`;
+}
+
+/** Settings that make the server heavy, each fixed with one click. Changes apply at the next restart, which the host picks. */
+function Checkup({ server }) {
+  const [list, setList] = useState(null);
+  const [done, setDone] = useState([]);
+  const [restarting, setRestarting] = useState(false);
+  const [err, setErr] = useState('');
+  const load = () => api('GET', `/servers/${server.id}/checkup`).then(setList).catch(() => {});
+  useEffect(() => { load(); }, []);
+  const fix = async id => {
+    setErr('');
+    try { const r = await api('POST', `/servers/${server.id}/checkup/${id}`); setDone(d => [...d, r.done]); } catch (e) { setErr(e.message); }
+    load();
+  };
+  const restart = async () => {
+    setErr('');
+    try { await api('POST', `/servers/${server.id}/restart-warned`); setRestarting(true); } catch (e) { setErr(e.message); }
+  };
+  if (!list) return null;
+  return html`<section class="card">
+    <h3><${Icon} name="ticks" /> Performance check</h3>
+    ${!list.length && !done.length && html`<p class="sub" style="margin:0">Nothing heavy found. View distance, memory and mods all look right for a friends' server.</p>`}
+    ${list.map(f => html`<div class=${`check-row ${f.level}`}>
+      <div class="grow"><b>${f.title}</b><div class="sub">${f.text}</div></div>
+      ${f.fixLabel && html`<button class="btn small" onClick=${() => fix(f.id)}>${f.fixLabel}</button>`}
+    </div>`)}
+    ${err && html`<div class="err">${err}</div>`}
+    ${done.length > 0 && html`<div class="tune">
+      <ul class="tune-list">${done.map(d => html`<li>${d}</li>`)}</ul>
+      ${server.state === 'running' && html`<button class="btn" disabled=${restarting} onClick=${restart}><${Icon} name="restart" /> ${restarting ? 'Restarting in 30 s…' : 'Restart with a 30 s warning'}</button>
+        <span class="sub">Everyone online sees a countdown in chat first.</span>`}
+    </div>`}
+  </section>`;
 }
 
 /** Can friends reach this PC directly (low ping), or only through a Tailscale relay, and what helps either way. */

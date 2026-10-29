@@ -158,9 +158,9 @@ public sealed partial class ServerInstance
             AppendLog([$"[HostPilot] Starting with Java {major}, {Config.RamMb / 1024.0:0.#} GB RAM…"]);
             StartTail(replayTail: false); // the latest.log there is the last run's: skip it; log4j replaces it and the tail rewinds
             var proc = Process.Start(psi) ?? throw new InvalidOperationException("Java did not start.");
-            // The host plays on this PC too: a step above normal keeps ticks on time when the game, Discord
-            // or a browser want the CPU, without the starvation risk of High.
-            try { proc.PriorityClass = ProcessPriorityClass.AboveNormal; } catch (Exception e) when (e is InvalidOperationException or System.ComponentModel.Win32Exception) { }
+            // Normal on purpose: the host plays on this PC too, and above-normal let chunk bursts and GC on the
+            // server steal frames from their own game. The server has spare headroom; the game client doesn't.
+            try { proc.PriorityClass = ProcessPriorityClass.Normal; } catch (Exception e) when (e is InvalidOperationException or System.ComponentModel.Win32Exception) { }
             _proc = proc;
             File.WriteAllText(PidFile, $"{proc.Id} {proc.StartTime.ToUniversalTime().Ticks.ToString(CultureInfo.InvariantCulture)}");
             Watch(proc);
@@ -443,6 +443,9 @@ public sealed partial class ServerInstance
         ChatLog.Add(line);
         _hub.Broadcast(new { t = "chat", id = Id, line });
     }
+
+    /// <summary>A script speaking in chat as a named bot (server.sayAs): shown in the Chat tab like a player.</summary>
+    public void AddScriptChat(string name, string text) => AddChat(new ChatLine(DateTime.UtcNow, "bot", name, text, null));
 
     /// <summary>The last 300 commands players typed (owners' too: the host sees everything).</summary>
     public List<ChatLine> Commands() => CommandLog.All();

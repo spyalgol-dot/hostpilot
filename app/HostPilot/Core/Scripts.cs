@@ -255,6 +255,7 @@ public sealed class ScriptRuntime : IDisposable
         _engine.SetValue("after", new Action<double, JsValue>(After));
         _engine.SetValue("server", new ScriptServer(host, this));
         _engine.SetValue("store", new ScriptStore(host, _engine));
+        _engine.SetValue("ai", new ScriptAi(this));
         Guard(() => _engine.Execute(code, name));
     }
 
@@ -320,6 +321,11 @@ public sealed class ScriptRuntime : IDisposable
 
     public JsValue Wrap(object? value) => value == null ? JsValue.Null : JsValue.FromObject(_engine, value);
 
+    /// <summary>Calls a script function later (like an AI answer arriving), in turn with everything else.</summary>
+    internal void Later(JsValue fn, params object?[] args) => Call(() => _engine.Invoke(fn, args.Select(Wrap).ToArray()));
+
+    internal Engine Engine => _engine;
+
     /// <summary>Runs on the thread pool, one call at a time per script; errors land in the console and the Scripts tab.</summary>
     void Call(Action body) => _ = Task.Run(async () =>
     {
@@ -374,6 +380,19 @@ public sealed class ScriptServer(ScriptHost host, ScriptRuntime script)
     public ScriptPlayer? Player(string name) => host.Server.Players.Contains(name, StringComparer.OrdinalIgnoreCase) ? host.Player(name) : null;
     public string Run(string command) => host.Run(command);
     public void Say(string text, string? color = null) => host.Run(ScriptHost.Tellraw("@a", text, color));
+
+    /// <summary>"[name] text" to everyone, e.g. a chat bot; it also shows in the host's Chat tab.</summary>
+    public void SayAs(string name, string text, string? color = null)
+    {
+        name = string.IsNullOrWhiteSpace(name) ? "Bot" : name.Trim()[..Math.Min(name.Trim().Length, 24)];
+        var json = JsonSerializer.Serialize(new object[]
+        {
+            "", new { text = $"[{name}] ", color = color ?? "aqua", bold = true }, new { text, color = "white" },
+        });
+        host.Run($"tellraw @a {json}");
+        host.Server.AddScriptChat(name, text);
+    }
+
     public void Log(object? text) => host.Log(script.Name, text?.ToString() ?? "");
     public void Backup() => _ = Backups.CreateAsync(host.Server, "script");
 }

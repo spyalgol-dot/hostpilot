@@ -195,7 +195,12 @@ const API = [
     ["server.say('Hi!', 'gold')", 'message everyone'],
     ['server.players / server.player(name)', 'who is online'],
     ['server.log(text) · server.backup()', 'console line · backup'],
+    ["server.sayAs('Bot', 'Hi!', 'aqua')", 'talk as a named bot (shows in the Chat tab)'],
     ['server.name, version, tps, online', ''],
+  ]],
+  ['ai (a small model on this PC, via Ollama)', [
+    ["ai.ask('question', (reply, error) => …, { system, history, model, maxWords })", 'answers arrive a moment later'],
+    ['Default model: qwen2.5:0.5b', 'loads while chatting, unloads after a minute'],
   ]],
   ['player', [
     ["player.tell('hi', 'green') · player.title('Hi', 'sub')", 'message them'],

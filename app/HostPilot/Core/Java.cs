@@ -68,15 +68,18 @@ public static class Java
     }
 
     /// <summary>
-    /// JVM flags: Aikar's G1 set. Xms is half of Xmx rather than equal: on Windows the whole
-    /// Xms is committed at launch, and commit (not RAM) is what runs out on a gaming PC.
+    /// JVM flags: Aikar's G1 set, tuned for a host who plays on the same PC. Xms is a quarter of Xmx
+    /// rather than equal: the whole Xms is committed at launch and the heap never shrinks below it.
+    /// G1 hands memory back to Windows when it's mostly free (JEP 346) and, via the periodic GC, once the
+    /// server goes quiet; a busy server collects every few seconds, so the periodic GC never fires there.
     /// </summary>
     public static List<string> Flags(int ramMb, int major)
     {
         var big = ramMb >= 12 * 1024;
         var flags = new List<string>
         {
-            $"-Xms{Math.Max(512, ramMb / 2)}M", $"-Xmx{ramMb}M",
+            $"-Xms{Math.Max(512, ramMb / 4)}M", $"-Xmx{ramMb}M",
+            "-XX:G1PeriodicGCInterval=60000", "-XX:MinHeapFreeRatio=15", "-XX:MaxHeapFreeRatio=40",
             "-XX:+UseG1GC", "-XX:+ParallelRefProcEnabled", "-XX:MaxGCPauseMillis=200",
             "-XX:+UnlockExperimentalVMOptions", "-XX:+DisableExplicitGC",
             $"-XX:G1NewSizePercent={(big ? 40 : 30)}", $"-XX:G1MaxNewSizePercent={(big ? 50 : 40)}",

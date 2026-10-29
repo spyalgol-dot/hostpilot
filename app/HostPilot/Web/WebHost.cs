@@ -124,6 +124,25 @@ public static class WebHost
             if (output.Length > 0) s.AppendLog(output.Split('\n').ToList());
             return Results.Ok(new { output });
         }));
+        one.MapGet("/checkup", (string id) => Try(() => Task.FromResult(Results.Ok(Checkup.Run(mgr.Get(id))))));
+        one.MapPost("/checkup/{fix}", (string id, string fix) => Try(() => Task.FromResult(Results.Ok(new { done = Checkup.Fix(mgr.Get(id), fix) }))));
+        // Apply changed settings without surprising anyone: a countdown in chat, then a restart.
+        one.MapPost("/restart-warned", (string id) => Try(() =>
+        {
+            var s = mgr.Get(id);
+            if (s.State != ServerState.Running) throw new InvalidOperationException("The server isn't running.");
+            _ = Task.Run(async () =>
+            {
+                foreach (var (left, wait) in new[] { (30, 20), (10, 10) })
+                {
+                    try { await s.SendAsync(ScriptHost.Tellraw("@a", $"The server restarts in {left} seconds (applying new settings).", "yellow")); }
+                    catch (InvalidOperationException) { return; }
+                    await Task.Delay(TimeSpan.FromSeconds(wait));
+                }
+                if (s.State == ServerState.Running) await s.RestartAsync();
+            });
+            return Task.FromResult(Results.Ok());
+        }));
         one.MapPost("/relay-tune", (string id) => Try(async () => Results.Ok(await Optimizer.RelayTuneAsync(mgr.Get(id)))));
         one.MapGet("/history", (string id) => Try(() =>
         {

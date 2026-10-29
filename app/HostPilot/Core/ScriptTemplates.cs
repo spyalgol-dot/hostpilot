@@ -88,6 +88,43 @@ public static class ScriptTemplates
               player.tell('Here is a starter kit. Good luck!', 'green');
             });
             """),
+        new("ai-bot", "AI chat bot", "A small AI on this PC (Ollama) that chats: \"@bot hi\" in chat, or \"!ai …\" for a private answer.", """
+            // AI chat bot. It runs a small model on this PC with Ollama (free, no internet needed once downloaded).
+            // The model only loads while someone is chatting and unloads a minute later.
+            //   In chat:  @bot what should I build?   -> everyone sees the answer
+            //   Private:  !ai how do I make a beacon?  -> only you see it
+            const NAME = 'Bot';
+            const MODEL = 'qwen2.5:0.5b';
+            const PERSONALITY = `You are ${NAME}, a friendly helper in a Minecraft server for a group of friends.
+            Answer in one or two short, casual sentences (under 200 characters). You know Minecraft well.
+            If you don't know something, say so. Never pretend to be a player.`;
+
+            const memory = {};   // the last few messages with each player
+            const lastAsk = {};  // a short cooldown per player, so nobody can spam it
+
+            function ask(player, question, reply) {
+              const now = Date.now();
+              if (now - (lastAsk[player.name] || 0) < 4000) return player.tell('Give me a few seconds…', 'gray');
+              lastAsk[player.name] = now;
+              const history = memory[player.name] = memory[player.name] || [];
+              ai.ask(question, (answer, error) => {
+                if (error) return player.tell(`${NAME} can't answer right now: ${error}`, 'red');
+                history.push({ role: 'user', content: question }, { role: 'assistant', content: answer });
+                while (history.length > 6) history.shift();
+                reply(answer);
+              }, { model: MODEL, system: PERSONALITY, history: history.slice(), maxWords: 50 });
+            }
+
+            on('chat', (player, message) => {
+              const m = message.match(/^@bot\b[,:]?\s*(.*)$/i);
+              if (m && m[1]) ask(player, m[1], answer => server.sayAs(NAME, answer));
+            });
+
+            command('ai', (player, args) => {
+              if (args.length === 0) return player.tell('Ask me something: !ai how do I make a beacon?', 'gray');
+              ask(player, args.join(' '), answer => player.tell(`[${NAME}] ${answer}`, 'aqua'));
+            }, { help: 'ask the AI bot privately' });
+            """),
         new("blank", "Blank script", "An empty script with every event listed, to write your own.", """
             // HostPilot script. Events: start, ready, stop, join, leave, chat, death, advancement, output.
             // Docs: hover the "?" in the editor. Save with Ctrl+S; the script reloads right away.
