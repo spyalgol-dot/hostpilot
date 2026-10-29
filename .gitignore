@@ -8,3 +8,4 @@ link/run/
 .idea/
 *.log
 publish/
+.dev-home/

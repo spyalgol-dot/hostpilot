@@ -59,7 +59,7 @@ public static class WebHost
         api.MapGet("/system", () =>
         {
             var (total, free, commit) = SystemInfo.Memory();
-            return new { totalMb = total, freeMb = free, freeCommitMb = commit, cores = Environment.ProcessorCount, version = AppVersion };
+            return new { totalMb = total, freeMb = free, freeCommitMb = commit, cores = Environment.ProcessorCount, version = AppVersion, botInstalled = BotPlayer.Installed };
         });
         api.MapPost("/show", () => { Show?.Invoke(); return Show == null ? Results.NotFound() : Results.Ok(); });
         api.MapGet("/update", async (bool? force) => new { current = Updater.Current.ToString(3), available = await Updater.CheckAsync(force == true) });
@@ -123,6 +123,56 @@ public static class WebHost
             var output = await s.SendAsync(req.Command.TrimStart('/'));
             if (output.Length > 0) s.AppendLog(output.Split('\n').ToList());
             return Results.Ok(new { output });
+        }));
+        // The AI Bot player: one per PC, switched on for one server at a time.
+        one.MapGet("/bot", (string id) => Try(async () =>
+        {
+            var s = mgr.Get(id);
+            if (!BotPlayer.Installed) return Results.Ok(new { installed = false });
+            var models = new List<string>();
+            try
+            {
+                var tags = await Http.GetJsonAsync<System.Text.Json.Nodes.JsonObject>($"{ScriptAi.BaseUrl}/api/tags");
+                models = tags?["models"]?.AsArray().Select(m => (string?)m?["name"]).OfType<string>().ToList() ?? [];
+            }
+            catch (Exception) { /* Ollama is off: the model name is typed instead */ }
+            var here = BotPlayer.ServerId;
+            // Another "@bot" (like the AI chat bot script) would answer everything a second time.
+            var conflict = Directory.Exists(s.Scripts.Dir) && Directory.GetFiles(s.Scripts.Dir, "*.js")
+                .Any(f => !s.Config.DisabledScripts.Contains(Path.GetFileName(f)) && File.ReadAllText(f).Contains("@bot"));
+            return Results.Ok(new
+            {
+                installed = true, name = BotPlayer.Name(), on = s.Config.Bot, playing = here == s.Id,
+                elsewhere = here == null || here == s.Id ? null : mgr.All.FirstOrDefault(o => o.Id == here)?.Config.Name,
+                canJoin = BotPlayer.CanJoin(s), conflict, settings = BotPlayer.ReadSettings(), models,
+            });
+        }));
+        one.MapPost("/bot", (string id, BotSwitch req) => Try(async () =>
+        {
+            var s = mgr.Get(id);
+            if (!req.On)
+            {
+                s.UpdateConfig(c => c.Bot = false);
+                if (BotPlayer.ServerId == s.Id) BotPlayer.Stop();
+                return Results.Ok();
+            }
+            if (!BotPlayer.Installed) throw new InvalidOperationException("The Bot isn't set up on this PC.");
+            if (!BotPlayer.CanJoin(s)) throw new InvalidOperationException("This server checks Minecraft accounts and the Bot doesn't have one. Turn on \"Allow TLauncher players\" first.");
+            foreach (var other in mgr.All.Where(o => o != s && o.Config.Bot)) other.UpdateConfig(c => c.Bot = false);
+            s.UpdateConfig(c => c.Bot = true);
+            if (s.State == ServerState.Running) await BotPlayer.StartAsync(s);
+            return Results.Ok();
+        }));
+        api.MapPut("/bot/settings", (BotPlayer.Settings u) => Try(async () =>
+        {
+            BotPlayer.SaveSettings(u);
+            // The Bot reads its settings when its game starts, so a playing Bot rejoins with them.
+            if (BotPlayer.ServerId is { } playing)
+            {
+                BotPlayer.Stop();
+                await BotPlayer.StartAsync(mgr.Get(playing));
+            }
+            return Results.Ok(BotPlayer.ReadSettings());
         }));
         one.MapGet("/checkup", (string id) => Try(() => Task.FromResult(Results.Ok(Checkup.Run(mgr.Get(id))))));
         one.MapPost("/checkup/{fix}", (string id, string fix) => Try(() => Task.FromResult(Results.Ok(new { done = Checkup.Fix(mgr.Get(id), fix) }))));
@@ -351,4 +401,5 @@ public sealed record ConfigUpdate(string? Name, int? RamMb, bool? AutoRestart, s
     bool? Skins = null, string? SkinsFirst = null, string? MineskinKey = null, bool? HideOwnerCommands = null,
     bool? AllowFastMovement = null);
 public sealed record MigrateRequest(bool ToOffline);
+public sealed record BotSwitch(bool On);
 public sealed record GameRule(string Name, string Value);

@@ -29,6 +29,7 @@ public sealed class ServerManager
                 s.TryReattach();
                 if (s.Config.Asleep && !s.IsRunning) s.Sleep();
             }
+        BotPlayer.Reattach(this);
         _ = SampleLoop();
     }
 
@@ -102,6 +103,7 @@ public sealed class ServerManager
                         && ts?.ByIp.TryGetValue(addr.ToString(), out var peer) == true && !peer.Direct)
                         Tailscale.NudgeDirect(addr.ToString());
             }
+            BotPlayer.GuardMemory();
             foreach (var s in _servers.Values)
             {
                 s.Sample();

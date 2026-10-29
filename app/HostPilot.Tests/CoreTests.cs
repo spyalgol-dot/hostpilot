@@ -641,3 +641,38 @@ public class SleepListenerTests
         Assert.Equal(1, wakes);
     }
 }
+
+public class BotPlayerTests
+{
+    [Fact]
+    public void SettingsKeepTheBotsOtherKeysAndNameComesFromTheLauncher()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "hp-bot-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(Path.Combine(dir, "config"));
+        var old = BotPlayer.Dir;
+        BotPlayer.Dir = dir;
+        try
+        {
+            Assert.False(BotPlayer.Installed);
+            File.WriteAllText(Path.Combine(dir, "launch.args"), "-Xmx1G\r\n-cp\r\n\"a.jar\"\r\nnet.fabricmc.devlaunchinjector.Main\r\n--username\r\n\"Buddy\"\r\n");
+            Assert.True(BotPlayer.Installed);
+            Assert.Equal("Buddy", BotPlayer.Name());
+
+            // No file yet: the Bot's own defaults.
+            Assert.Equal(new BotPlayer.Settings("scarlett-base", true, true, true, 5), BotPlayer.ReadSettings());
+            var file = Path.Combine(dir, "config", "autopilot-bot.json");
+            File.WriteAllText(file, """{ "model": "scarlett-base", "ollama": "http://127.0.0.1:11434", "quietMinutes": 3 }""");
+            BotPlayer.SaveSettings(new(null, false, null, null, 500));
+            Assert.Equal(new BotPlayer.Settings("scarlett-base", false, true, true, 120), BotPlayer.ReadSettings());
+            var saved = JsonNode.Parse(File.ReadAllText(file))!;
+            Assert.Equal("http://127.0.0.1:11434", (string?)saved["ollama"]); // keys HostPilot doesn't show survive
+            Assert.Equal(3, (int)saved["quietMinutes"]!);
+            Assert.Throws<InvalidOperationException>(() => BotPlayer.SaveSettings(new(" ", null, null, null, null)));
+        }
+        finally
+        {
+            BotPlayer.Dir = old;
+            Directory.Delete(dir, true);
+        }
+    }
+}

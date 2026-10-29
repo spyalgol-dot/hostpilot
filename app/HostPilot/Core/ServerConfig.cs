@@ -50,6 +50,8 @@ public sealed class ServerConfig
     public bool HideOwnerCommands { get; set; } = true;
     /// <summary>No speed checks: fast boats (ice roads), elytra and laggy friends aren't snapped back ("moved too quickly!").</summary>
     public bool AllowFastMovement { get; set; }
+    /// <summary>The AI Bot player plays here whenever the server runs (one server at a time, see BotPlayer).</summary>
+    public bool Bot { get; set; }
 
     public static ServerConfig Load(string dir) => Json.Read<ServerConfig>(Path.Combine(dir, FileName)) ?? new ServerConfig();
     public void Save(string dir) => Json.Write(Path.Combine(dir, FileName), this);

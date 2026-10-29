@@ -76,6 +76,8 @@ public sealed partial class ServerInstance
             Linked = Link != null,
             Link?.Perf,
             Config.Owners,
+            Config.Bot,
+            BotPlaying = BotPlayer.ServerId == Id,
             Icon = File.Exists(Path.Combine(Dir, "server-icon.png")) ? File.GetLastWriteTimeUtc(Path.Combine(Dir, "server-icon.png")).Ticks : 0,
         };
     }
@@ -253,6 +255,7 @@ public sealed partial class ServerInstance
             }
         }
         AppendLog([$"[HostPilot] {(State == ServerState.Crashed ? Error : "Server stopped.")}"]);
+        if (BotPlayer.ServerId == Id) BotPlayer.Stop(); // it comes back when the server is ready again
         _ = Upkeep.DiscordAsync(this, State == ServerState.Crashed ? $"💥 {Error}" : "🔴 The server stopped.");
         Push();
         Scripts.Fire("stop", r => [r.Wrap(State == ServerState.Crashed)]);
@@ -356,6 +359,7 @@ public sealed partial class ServerInstance
                     Scripts.Fire("ready", _ => []);
                     // An imported or reset world brings its own game rules; only touch them when the setting is on.
                     if (Config.AllowFastMovement) _ = ApplyMovementRulesAsync();
+                    if (Config.Bot) _ = BotPlayer.TryStartAsync(this);
                 }
                 await RefreshPlayersAsync();
             }

@@ -9,6 +9,7 @@ import { Icon } from './icons.js';
 import { Palette } from './palette.js';
 import { ChatTab } from './chat.js';
 import { ScriptsTab } from './scripts.js';
+import { BotDialog } from './bot.js';
 
 const LOG_MAX = 2000;
 const CHAT_MAX = 300;
@@ -750,6 +751,8 @@ function App() {
         <div class="side-actions">
           <button class="btn primary block" onClick=${() => setDialog('new')}><${Icon} name="plus" /> New server</button>
           <button class="btn block" onClick=${() => setDialog('import')}><${Icon} name="download" /> Import from Auto-MCS</button>
+          ${system?.botInstalled && html`<button class="btn block" onClick=${() => setDialog('bot')} title="The AI player that plays with everyone">
+            <${Icon} name="user" /> Bot player<span class="sub" style="font-size:12px">${(() => { const on = servers.find(s => s.bot); return on ? ` · ${on.name}` : ' · off'; })()}</span></button>`}
           <${UpdateBox} />
         </div>
       </aside>
@@ -767,6 +770,7 @@ function App() {
     </div>
     ${dialog === 'new' && html`<${NewServer} onClose=${() => setDialog(null)} onCreated=${started} />`}
     ${dialog === 'import' && html`<${ImportAutoMcs} onClose=${() => setDialog(null)} onStarted=${started} />`}
+    ${dialog === 'bot' && html`<${BotDialog} servers=${servers} onClose=${() => setDialog(null)} />`}
     ${palette && html`<${Palette} commands=${commands()} onClose=${() => setPalette(false)} />`}
     <${Jobs} jobs=${state.jobs} dispatch=${dispatch} />`;
 }
