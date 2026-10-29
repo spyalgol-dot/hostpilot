@@ -80,6 +80,7 @@ public static class BotPlayer
                 throw new InvalidOperationException($"Not enough memory for the Bot right now: {free / 1024.0:0.#} GB free, and it needs about {StartMemoryMb / 1024.0:0.#} GB. Close something, or give Windows a bigger page file.");
             var props = s.Props();
             if (props.Get("white-list") == "true") await WhitelistAsync(s);
+            PointAiHere();
             var java = await Java.ResolveAsync(25);
             var javaw = Path.Combine(Path.GetDirectoryName(java)!, "javaw.exe");
             var psi = new ProcessStartInfo(File.Exists(javaw) ? javaw : java) { WorkingDirectory = Dir, UseShellExecute = false, CreateNoWindow = true };
@@ -120,14 +121,100 @@ public static class BotPlayer
         catch (InvalidOperationException) { /* already gone */ }
     }
 
-    /// <summary>Called every few seconds: the Bot goes before the host's game or a server runs out of memory.</summary>
-    public static void GuardMemory()
+    /// <summary>
+    /// Called every few seconds: the Bot goes before the host's game or a server runs out of memory. Its AI goes first,
+    /// since unloading the model gives gigabytes back at once and the Bot keeps playing.
+    /// </summary>
+    public static async Task GuardMemoryAsync()
     {
         ServerInstance? s;
         lock (Gate) s = _proc is { HasExited: false } ? _server : null;
         if (s == null || SystemInfo.Memory().freeCommitMb >= LowMemoryMb) return;
+        if (DateTime.UtcNow - _unloadedAt > TimeSpan.FromSeconds(30) && await UnloadAiAsync())
+        {
+            _unloadedAt = DateTime.UtcNow;
+            s.AppendLog(["[HostPilot] Unloaded the Bot's AI: this PC was almost out of memory."]);
+            return;
+        }
         Stop();
         s.AppendLog(["[HostPilot] Closed the Bot: this PC was almost out of memory, and the Bot is the one that can wait."]);
+    }
+
+    static DateTime _unloadedAt;
+
+    static async Task<bool> UnloadAiAsync()
+    {
+        var model = ReadSettings().Model!;
+        try
+        {
+            var ps = await Http.GetJsonAsync<JsonObject>($"{ScriptAi.BaseUrl}/api/ps");
+            var loaded = ps?["models"]?.AsArray().Select(m => (string?)m?["name"]).FirstOrDefault(n => IsModel(n, model));
+            if (loaded == null) return false;
+            using var res = await Http.Client.PostAsync($"{ScriptAi.BaseUrl}/api/generate",
+                new StringContent(new JsonObject { ["model"] = loaded, ["keep_alive"] = 0 }.ToJsonString(), System.Text.Encoding.UTF8, "application/json"));
+            return res.IsSuccessStatusCode;
+        }
+        catch (HttpRequestException) { return false; }
+    }
+
+    // ---------- the Bot's AI, asked through HostPilot (its settings point "ollama" at /bot-ai) ----------
+
+    /// <summary>Where the Bot's game sends its AI questions.</summary>
+    static string AiUrl => $"http://127.0.0.1:{LinkSetup.AppPort}/bot-ai";
+    static readonly HttpClient Ai = new() { Timeout = TimeSpan.FromMinutes(3) };
+
+    static bool IsModel(string? name, string model) => name != null && (name == model || name == model + ":latest");
+
+    /// <summary>
+    /// Passes the Bot's question to Ollama, but only when the model fits. A 4B model takes about 3 GB the moment someone
+    /// says "hi"; beside the host's game and two servers that once crossed LowMemoryMb and the guard closed the Bot.
+    /// Refused, the Bot says its brain is busy and keeps taking plain orders.
+    /// </summary>
+    public static async Task<(int Status, string Body)> AskAiAsync(string body)
+    {
+        var model = (string?)JsonNode.Parse(body)?["model"] ?? "";
+        if (await AiRoomAsync(model) is { } why)
+        {
+            ServerInstance? s;
+            lock (Gate) s = _server;
+            s?.AppendLog([$"[HostPilot] The Bot's AI didn't load: {why}."]);
+            return (503, new JsonObject { ["error"] = "this PC is short on memory right now" }.ToJsonString());
+        }
+        try
+        {
+            using var res = await Ai.PostAsync($"{ScriptAi.BaseUrl}/api/chat", new StringContent(body, System.Text.Encoding.UTF8, "application/json"));
+            return ((int)res.StatusCode, await res.Content.ReadAsStringAsync());
+        }
+        catch (HttpRequestException)
+        {
+            return (502, new JsonObject { ["error"] = "Ollama isn't running" }.ToJsonString());
+        }
+    }
+
+    /// <summary>Null when the model may load (or already has); otherwise why not.</summary>
+    internal static async Task<string?> AiRoomAsync(string model)
+    {
+        try
+        {
+            var ps = await Http.GetJsonAsync<JsonObject>($"{ScriptAi.BaseUrl}/api/ps");
+            if (ps?["models"]?.AsArray().Any(m => IsModel((string?)m?["name"], model)) == true) return null;
+            var tags = await Http.GetJsonAsync<JsonObject>($"{ScriptAi.BaseUrl}/api/tags");
+            var size = tags?["models"]?.AsArray().FirstOrDefault(m => IsModel((string?)m?["name"], model))?["size"];
+            if (size == null) return null; // not downloaded: Ollama says so itself
+            // Weights, plus context and working memory, and it must still leave the guard's margin.
+            var needMb = (int)(size.GetValue<long>() >> 20) + 1024 + LowMemoryMb;
+            var free = SystemInfo.Memory().freeCommitMb;
+            return free >= needMb ? null : $"{model} needs about {needMb / 1024.0:0.#} GB of free memory and {free / 1024.0:0.#} GB is free";
+        }
+        catch (HttpRequestException) { return null; } // Ollama is off: asking it says so
+    }
+
+    /// <summary>The Bot reads its settings when its game starts, so this runs just before each start.</summary>
+    static void PointAiHere()
+    {
+        var o = LoadSettingsFile();
+        o["ollama"] = AiUrl;
+        WriteSettingsFile(o);
     }
 
     static void Watch(Process p, ServerInstance s)
@@ -182,17 +269,25 @@ public static class BotPlayer
 
     public sealed record Settings(string? Model, bool? OwnThing, bool? Fast, bool? Gpu, int? LeaveAloneMinutes);
 
+    static JsonObject LoadSettingsFile() => (File.Exists(SettingsFile) ? JsonNode.Parse(File.ReadAllText(SettingsFile)) as JsonObject : null) ?? [];
+
+    static void WriteSettingsFile(JsonObject o)
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(SettingsFile)!);
+        Files.WriteAtomic(SettingsFile, o.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
+    }
+
     public static Settings ReadSettings()
     {
-        var o = File.Exists(SettingsFile) ? JsonNode.Parse(File.ReadAllText(SettingsFile)) as JsonObject : null;
-        return new((string?)o?["model"] ?? "scarlett-base", (bool?)o?["ownThing"] ?? true, (bool?)o?["fast"] ?? true,
-            (bool?)o?["gpu"] ?? true, (int?)o?["leaveAloneMinutes"] ?? 5);
+        var o = LoadSettingsFile();
+        return new((string?)o["model"] ?? "scarlett-base", (bool?)o["ownThing"] ?? true, (bool?)o["fast"] ?? true,
+            (bool?)o["gpu"] ?? true, (int?)o["leaveAloneMinutes"] ?? 5);
     }
 
     /// <summary>Changes only what's given and keeps every other key the Bot has.</summary>
     public static void SaveSettings(Settings u)
     {
-        var o = (File.Exists(SettingsFile) ? JsonNode.Parse(File.ReadAllText(SettingsFile)) as JsonObject : null) ?? [];
+        var o = LoadSettingsFile();
         if (u.Model is { } m)
         {
             if (string.IsNullOrWhiteSpace(m)) throw new InvalidOperationException("Pick an AI model.");
@@ -202,7 +297,6 @@ public static class BotPlayer
         if (u.Fast is { } fast) o["fast"] = fast;
         if (u.Gpu is { } gpu) o["gpu"] = gpu;
         if (u.LeaveAloneMinutes is { } leave) o["leaveAloneMinutes"] = Math.Clamp(leave, 0, 120);
-        Directory.CreateDirectory(Path.GetDirectoryName(SettingsFile)!);
-        Files.WriteAtomic(SettingsFile, o.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
+        WriteSettingsFile(o);
     }
 }

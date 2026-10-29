@@ -103,7 +103,7 @@ public sealed class ServerManager
                         && ts?.ByIp.TryGetValue(addr.ToString(), out var peer) == true && !peer.Direct)
                         Tailscale.NudgeDirect(addr.ToString());
             }
-            BotPlayer.GuardMemory();
+            await BotPlayer.GuardMemoryAsync();
             foreach (var s in _servers.Values)
             {
                 s.Sample();

@@ -644,6 +644,51 @@ public class SleepListenerTests
 
 public class BotPlayerTests
 {
+    /// <summary>Answers each request by its path, like Ollama's /api/ps and /api/tags.</summary>
+    static (string url, Action stop) FakeOllama(Dictionary<string, string> routes)
+    {
+        var l = new TcpListener(IPAddress.Loopback, 0);
+        l.Start();
+        var cts = new CancellationTokenSource();
+        _ = Task.Run(async () =>
+        {
+            while (!cts.IsCancellationRequested)
+            {
+                using var c = await l.AcceptTcpClientAsync(cts.Token);
+                var s = c.GetStream();
+                var buf = new byte[8192];
+                var n = await s.ReadAsync(buf, cts.Token);
+                var path = Encoding.ASCII.GetString(buf, 0, n).Split(' ')[1];
+                var body = Encoding.UTF8.GetBytes(routes.GetValueOrDefault(path, """{"error":"not found"}"""));
+                await s.WriteAsync(Encoding.ASCII.GetBytes($"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {body.Length}\r\nConnection: close\r\n\r\n"), cts.Token);
+                await s.WriteAsync(body, cts.Token);
+            }
+        });
+        return ($"http://127.0.0.1:{((IPEndPoint)l.LocalEndpoint).Port}", () => { cts.Cancel(); l.Stop(); });
+    }
+
+    [Fact]
+    public async Task AiOnlyLoadsWhenThePcHasRoom() // a 3 GB model beside the host's game got the Bot closed (2026-10-29)
+    {
+        var free = SystemInfo.Memory().freeCommitMb;
+        var tags = $$"""{"models":[{"name":"huge:latest","size":{{(free + 10_000L) << 20}}},{"name":"tiny:latest","size":1048576}]}""";
+        var (url, stop) = FakeOllama(new() { ["/api/ps"] = """{"models":[{"name":"loaded:latest"}]}""", ["/api/tags"] = tags });
+        var old = ScriptAi.BaseUrl;
+        ScriptAi.BaseUrl = url;
+        try
+        {
+            Assert.Contains("needs about", await BotPlayer.AiRoomAsync("huge"));
+            Assert.Null(await BotPlayer.AiRoomAsync("tiny"));
+            Assert.Null(await BotPlayer.AiRoomAsync("loaded")); // already in memory: nothing more to find
+            Assert.Null(await BotPlayer.AiRoomAsync("missing")); // not downloaded: Ollama explains that itself
+        }
+        finally
+        {
+            ScriptAi.BaseUrl = old;
+            stop();
+        }
+    }
+
     [Fact]
     public void SettingsKeepTheBotsOtherKeysAndNameComesFromTheLauncher()
     {

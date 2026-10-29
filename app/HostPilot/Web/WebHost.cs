@@ -35,6 +35,14 @@ public static class WebHost
             OnPrepareResponse = c => c.Context.Response.Headers.CacheControl = "no-cache",
         });
 
+        // The Bot's game asks its AI through here, so the model only loads when this PC has room (BotPlayer.AskAiAsync).
+        app.MapPost("/bot-ai/api/chat", async (HttpContext ctx) =>
+        {
+            var body = await new StreamReader(ctx.Request.Body).ReadToEndAsync();
+            var (status, text) = await BotPlayer.AskAiAsync(body);
+            return Results.Content(text, "application/json", System.Text.Encoding.UTF8, status);
+        });
+
         app.Map("/ws", async ctx =>
         {
             if (!ctx.WebSockets.IsWebSocketRequest)
@@ -384,7 +392,8 @@ public static class WebHost
             return;
         }
         var write = !HttpMethods.IsGet(ctx.Request.Method) && !HttpMethods.IsHead(ctx.Request.Method);
-        if (write && ctx.Request.Headers["X-HostPilot"] != "1")
+        // The Bot's game asking its AI (/bot-ai) is a program on this PC, not a page: it has no reason to send the header.
+        if (write && ctx.Request.Headers["X-HostPilot"] != "1" && !ctx.Request.Path.StartsWithSegments("/bot-ai"))
         {
             ctx.Response.StatusCode = 403;
             return;

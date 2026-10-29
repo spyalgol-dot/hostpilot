@@ -68,7 +68,7 @@ export function BotDialog({ servers, onClose }) {
           <label class="field" style="margin-top:8px"><span>AI model</span>
             <input type="text" list="bot-models" value=${form.model} onInput=${e => set('model', e.target.value)} />
             <datalist id="bot-models">${info.models.map(m => html`<option value=${m} />`)}</datalist>
-            <small>An Ollama model on this PC. 3–4B models pick the right action; tiny ones don't.</small></label>
+            <small>An Ollama model on this PC. qwen2.5:1.5b is light (1 GB) and answers in about 2 s; bigger models are a bit smarter but need 3+ GB free beside your game, or the Bot can't think.</small></label>
           <label class="check"><input type="checkbox" checked=${form.ownThing} onChange=${e => set('ownThing', e.target.checked)} />
             <span>Does its own thing when nobody needs it<small>Gets wood and tools, builds its house, mines iron and diamonds.</small></span></label>
           <label class="check"><input type="checkbox" checked=${form.fast} onChange=${e => set('fast', e.target.checked)} />
