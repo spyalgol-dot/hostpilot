@@ -168,7 +168,11 @@ public static class WebHost
             if (!BotPlayer.CanJoin(s)) throw new InvalidOperationException("This server checks Minecraft accounts and the Bot doesn't have one. Turn on \"Allow TLauncher players\" first.");
             foreach (var other in mgr.All.Where(o => o != s && o.Config.Bot)) other.UpdateConfig(c => c.Bot = false);
             s.UpdateConfig(c => c.Bot = true);
-            if (s.State == ServerState.Running) await BotPlayer.StartAsync(s);
+            BotPlayer.Welcome();
+            // Its game only runs while someone plays (BotPlayer.TendAsync): join now if someone already is.
+            var name = BotPlayer.Name();
+            if (s.State == ServerState.Running && BotPlayer.ServerId != s.Id && s.Players.Any(p => !string.Equals(p, name, StringComparison.OrdinalIgnoreCase)))
+                await BotPlayer.StartAsync(s);
             return Results.Ok();
         }));
         api.MapPut("/bot/settings", (BotPlayer.Settings u) => Try(async () =>

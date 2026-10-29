@@ -103,7 +103,13 @@ public sealed class ServerManager
                         && ts?.ByIp.TryGetValue(addr.ToString(), out var peer) == true && !peer.Direct)
                         Tailscale.NudgeDirect(addr.ToString());
             }
-            await BotPlayer.GuardMemoryAsync();
+            // The Bot is an extra: nothing it does may stop this loop (sampling, sleep, backups, schedules).
+            try
+            {
+                await BotPlayer.GuardMemoryAsync();
+                await BotPlayer.TendAsync(_servers.Values);
+            }
+            catch (Exception e) { _servers.Values.FirstOrDefault(s => s.Config.Bot)?.AppendLog([$"[HostPilot] Bot: {e.Message}"]); }
             foreach (var s in _servers.Values)
             {
                 s.Sample();

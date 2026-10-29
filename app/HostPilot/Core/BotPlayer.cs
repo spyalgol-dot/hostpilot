@@ -37,12 +37,76 @@ public static class BotPlayer
         get { lock (Gate) return _proc is { HasExited: false } ? _server?.Id : null; }
     }
 
-    /// <summary>Its player name: the launcher's "--username".</summary>
+    /// <summary>Its player name: the launcher's "--username". Read once per launcher folder (it's asked every 2 s).</summary>
     public static string Name()
     {
+        if (_name is { } known && known.dir == Dir) return known.name;
         var lines = File.ReadAllLines(Path.Combine(Dir, "launch.args"));
         var i = Array.IndexOf(lines, "--username");
-        return i >= 0 && i + 1 < lines.Length ? lines[i + 1].Trim('"') : "Bot";
+        _name = (Dir, i >= 0 && i + 1 < lines.Length ? lines[i + 1].Trim('"') : "Bot");
+        return _name.Value.name;
+    }
+
+    static (string dir, string name)? _name;
+
+    // ---------- only while someone plays: its game costs about 2.5 GB even sitting at the title screen ----------
+
+    internal enum Move { None, Start, Close }
+
+    /// <summary>
+    /// What to do about the Bot on its server, given how many real players are on: join when someone is (unless it left
+    /// by itself, or a failed start is still cooling down), close after leaveMinutes alone (0 = never).
+    /// </summary>
+    internal static Move Decide(int others, bool playing, bool keptOut, bool mayRetry, TimeSpan alone, int leaveMinutes) =>
+        others > 0
+            ? (!playing && !keptOut && mayRetry ? Move.Start : Move.None)
+            : (playing && leaveMinutes > 0 && alone >= TimeSpan.FromMinutes(leaveMinutes) ? Move.Close : Move.None);
+
+    static DateTime? _aloneSince;
+    static DateTime _retryAt;
+    /// <summary>It closed by itself (told to leave, or its game crashed): not relaunched until everyone has left, or "Bring it back".</summary>
+    static bool _keptOut;
+    static Process? _closing;
+
+    /// <summary>Called every couple of seconds.</summary>
+    public static async Task TendAsync(IEnumerable<ServerInstance> servers)
+    {
+        var s = servers.FirstOrDefault(x => x.Config.Bot);
+        if (s == null || !Installed || s.State != ServerState.Running) return;
+        var name = Name();
+        var others = s.Players.Count(p => !string.Equals(p, name, StringComparison.OrdinalIgnoreCase));
+        var playing = ServerId == s.Id;
+        if (others > 0) _aloneSince = null;
+        else
+        {
+            _keptOut = false; // everyone left: the next player gets the Bot back
+            if (playing) _aloneSince ??= DateTime.UtcNow;
+        }
+        var alone = _aloneSince is { } since ? DateTime.UtcNow - since : TimeSpan.Zero;
+        var leaveMinutes = others == 0 && playing ? ReadSettings().LeaveAloneMinutes ?? 5 : 0;
+        switch (Decide(others, playing, _keptOut, DateTime.UtcNow >= _retryAt, alone, leaveMinutes))
+        {
+            case Move.Close:
+                Stop();
+                _aloneSince = null;
+                s.AppendLog(["[HostPilot] Closed the Bot's game: nobody else is online. It comes back when someone joins."]);
+                break;
+            case Move.Start:
+                try { await StartAsync(s); }
+                catch (InvalidOperationException e)
+                {
+                    _retryAt = DateTime.UtcNow.AddMinutes(2);
+                    s.AppendLog([$"[HostPilot] The Bot couldn't join: {e.Message} Trying again in 2 minutes."]);
+                }
+                break;
+        }
+    }
+
+    /// <summary>"Bring it back": forget that it left by itself, and any failed start.</summary>
+    public static void Welcome()
+    {
+        _keptOut = false;
+        _retryAt = default;
     }
 
     /// <summary>Offline mode only: the Bot has no Minecraft account.</summary>
@@ -101,17 +165,10 @@ public static class BotPlayer
         finally { OneStart.Release(); }
     }
 
-    /// <summary>Starts it and writes any problem to the server's console instead of throwing (server start-up).</summary>
-    public static async Task TryStartAsync(ServerInstance s)
-    {
-        try { await StartAsync(s); }
-        catch (Exception e) { s.AppendLog([$"[HostPilot] The Bot couldn't join: {e.Message}"]); }
-    }
-
     public static void Stop()
     {
         Process? p;
-        lock (Gate) p = _proc;
+        lock (Gate) p = _closing = _proc;
         if (p is not { HasExited: false }) return;
         try
         {
@@ -231,7 +288,15 @@ public static class BotPlayer
                     _server = null;
                     File.Delete(PidFile);
                 }
-            s.AppendLog(["[HostPilot] The Bot's game closed."]);
+            bool byUs;
+            lock (Gate) byUs = _closing == p;
+            if (byUs) s.AppendLog(["[HostPilot] The Bot's game closed."]);
+            else
+            {
+                // Told to leave, or its game crashed: relaunching it at once would undo the one and loop the other.
+                _keptOut = true;
+                s.AppendLog(["[HostPilot] The Bot left by itself (told to leave, or its game closed). It's back once everyone has left and someone joins, or with Bring it back."]);
+            }
             s.Push();
         });
     }

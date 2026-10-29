@@ -40,10 +40,10 @@ export function BotDialog({ servers, onClose }) {
   const save = () => act('save', async () => setForm(await api('PUT', '/bot/settings', form)));
   const set = (k, v) => setForm(f => ({ ...f, [k]: v }));
   const name = info?.name || 'Bot';
-  const status = !current ? 'Off. Pick a server and the Bot joins it whenever it runs.'
-    : current.botPlaying ? `${name} is playing on ${current.name}. It logs out while it's the only one online and comes back when someone joins.`
-    : current.state === 'running' ? `${name} isn't in the game right now: someone told it to leave, or the PC was low on memory.`
-    : `${name} joins ${current.name} when it starts.`;
+  const status = !current ? 'Off. Pick a server and the Bot joins whenever someone plays on it.'
+    : current.botPlaying ? `${name} is playing on ${current.name}. Its game closes when nobody else is on and reopens when someone joins.`
+    : current.state === 'running' ? `${name} joins ${current.name} when someone's online. If it was told to leave, or the PC was short on memory, bring it back.`
+    : `${name} joins ${current.name} when it's running and someone's online.`;
 
   return html`<div class="backdrop" onClick=${e => e.target === e.currentTarget && onClose()}>
     <div class="modal wide" role="dialog" aria-label="Bot player"><h2>Bot player</h2>
@@ -75,9 +75,9 @@ export function BotDialog({ servers, onClose }) {
             <span>Turbo<small>Mines and builds much faster than a person.</small></span></label>
           <label class="check"><input type="checkbox" checked=${form.gpu} onChange=${e => set('gpu', e.target.checked)} />
             <span>The AI may use the graphics card<small>Only while you're not playing; with your game open it sticks to the processor.</small></span></label>
-          <label class="field"><span>Log out after this many minutes alone</span>
+          <label class="field"><span>Close its game after this many minutes alone</span>
             <input type="number" min="0" max="120" value=${form.leaveAloneMinutes} onInput=${e => set('leaveAloneMinutes', +e.target.value)} />
-            <small>So the server can still go to sleep. 0 = never.</small></label>
+            <small>Frees about 2.5 GB and lets the server sleep; it comes back when someone joins. 0 = never.</small></label>
           <button class="btn" disabled=${!!busy} onClick=${save}>${busy === 'save' ? 'Saving…' : 'Save'}</button>
           ${current?.botPlaying && html`<span class="sub" style="margin-left:8px">Saving rejoins the Bot with the new settings (about 30 s).</span>`}
         </details>`}`}

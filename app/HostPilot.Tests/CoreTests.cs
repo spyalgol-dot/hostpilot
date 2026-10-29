@@ -668,6 +668,21 @@ public class BotPlayerTests
     }
 
     [Fact]
+    public void BotRunsOnlyWhileSomeonePlays()
+    {
+        static BotPlayer.Move D(int others, bool playing, bool keptOut = false, bool mayRetry = true, int aloneMin = 0, int leave = 5) =>
+            BotPlayer.Decide(others, playing, keptOut, mayRetry, TimeSpan.FromMinutes(aloneMin), leave);
+        Assert.Equal(BotPlayer.Move.Start, D(1, false));               // someone joined: in it comes
+        Assert.Equal(BotPlayer.Move.None, D(0, false));                // nobody on: its game stays closed
+        Assert.Equal(BotPlayer.Move.None, D(1, false, keptOut: true)); // told to leave, or crashed: no relaunch loop
+        Assert.Equal(BotPlayer.Move.None, D(1, false, mayRetry: false)); // a failed start cools down first
+        Assert.Equal(BotPlayer.Move.None, D(1, true));                 // already playing
+        Assert.Equal(BotPlayer.Move.None, D(0, true, aloneMin: 4));    // alone, not long enough yet
+        Assert.Equal(BotPlayer.Move.Close, D(0, true, aloneMin: 5));   // alone long enough: free its memory
+        Assert.Equal(BotPlayer.Move.None, D(0, true, aloneMin: 60, leave: 0)); // 0 = never close
+    }
+
+    [Fact]
     public async Task AiOnlyLoadsWhenThePcHasRoom() // a 3 GB model beside the host's game got the Bot closed (2026-10-29)
     {
         var free = SystemInfo.Memory().freeCommitMb;
