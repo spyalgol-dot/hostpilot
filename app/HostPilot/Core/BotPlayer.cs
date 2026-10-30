@@ -14,8 +14,10 @@ namespace HostPilot.Core;
 /// </summary>
 public static class BotPlayer
 {
+    /// <summary>The Bot's game folder: HOSTPILOT_BOT, else the path in bot-folder.txt in HostPilot's data folder.</summary>
     public static string Dir { get; set; } = Environment.GetEnvironmentVariable("HOSTPILOT_BOT") is { Length: > 0 } d ? d
-        : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "ClaudeWorkSpace", "Excavator", "run-bot");
+        : File.Exists(Path.Combine(Paths.Root, "bot-folder.txt")) ? File.ReadAllText(Path.Combine(Paths.Root, "bot-folder.txt")).Trim()
+        : Path.Combine(Paths.Root, "bot");
     public static bool Installed => File.Exists(Path.Combine(Dir, "launch.args"));
     static string PidFile => Path.Combine(Paths.Root, "bot.pid");
     static string SettingsFile => Path.Combine(Dir, "config", "autopilot-bot.json");
