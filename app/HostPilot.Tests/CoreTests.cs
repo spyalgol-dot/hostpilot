@@ -814,3 +814,13 @@ public class UuidMigrationTests : IDisposable
         }
     }
 }
+
+public class NudgeTests
+{
+    [Fact]
+    public void RelayedFriendsAreRetriedLessAndLess() // behind CGNAT a direct path rarely works out
+    {
+        Assert.Equal(TimeSpan.Zero, Tailscale.NudgeWait(0)); // just went direct: try again whenever
+        Assert.Equal([1, 2, 4, 8, 16, 30, 30], Enumerable.Range(1, 7).Select(f => (int)Tailscale.NudgeWait(f).TotalMinutes));
+    }
+}

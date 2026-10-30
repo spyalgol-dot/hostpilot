@@ -187,21 +187,40 @@ public static partial class Tailscale
     }
 
     static readonly HashSet<string> _nudging = [];
+    /// <summary>Per friend: failed tries in a row, and when to try again.</summary>
+    static readonly Dictionary<string, (int fails, DateTime next)> _nudgeBackoff = [];
 
     /// <summary>
     /// Keeps pinging a relayed friend until Tailscale finds a direct path (it punches through both routers),
     /// which is what takes their ping from relay-level to "next door". Tiny packets; one at a time per friend.
+    /// Behind carrier-grade NAT it rarely works, so each failed try waits twice as long (1 min … 30 min) instead of
+    /// pinging every relayed friend non-stop; going direct resets it.
     /// </summary>
     public static void NudgeDirect(string ip)
     {
         if (!System.Net.IPAddress.TryParse(ip, out _)) return;
-        lock (_nudging) if (!_nudging.Add(ip)) return;
+        lock (_nudging)
+        {
+            if (_nudgeBackoff.TryGetValue(ip, out var b) && DateTime.UtcNow < b.next) return;
+            if (!_nudging.Add(ip)) return;
+        }
         _ = Task.Run(async () =>
         {
-            try { await RunAsync(TimeSpan.FromSeconds(60), "ping", "--until-direct", "--c", "20", "--timeout", "2s", ip); }
+            try
+            {
+                var output = await RunAsync(TimeSpan.FromSeconds(60), "ping", "--until-direct", "--c", "20", "--timeout", "2s", ip) ?? "";
+                var direct = PongRegex().Matches(output).LastOrDefault() is { } last && !last.Groups[1].Value.StartsWith("DERP");
+                lock (_nudging)
+                {
+                    var fails = direct ? 0 : (_nudgeBackoff.TryGetValue(ip, out var b) ? b.fails : 0) + 1;
+                    _nudgeBackoff[ip] = (fails, DateTime.UtcNow + NudgeWait(fails));
+                }
+            }
             finally { lock (_nudging) _nudging.Remove(ip); }
         });
     }
+
+    internal static TimeSpan NudgeWait(int fails) => fails == 0 ? TimeSpan.Zero : TimeSpan.FromMinutes(Math.Min(30, 1 << Math.Min(fails - 1, 5)));
 
     /// <summary>
     /// Pings a friend until Tailscale finds a direct path or gives up (about 30 s): the "Connect directly" button.
