@@ -37,17 +37,22 @@ public static class BotPlayer
         get { lock (Gate) return _proc is { HasExited: false } ? _server?.Id : null; }
     }
 
-    /// <summary>Its player name: the launcher's "--username". Read once per launcher folder (it's asked every 2 s).</summary>
+    /// <summary>
+    /// Its player name: the launcher's "--username". Asked every 2 s, so it's re-read only when launch.args changes
+    /// (the Bot was renamed Scarlett while HostPilot ran, and a stale name counted her as a real player).
+    /// </summary>
     public static string Name()
     {
-        if (_name is { } known && known.dir == Dir) return known.name;
-        var lines = File.ReadAllLines(Path.Combine(Dir, "launch.args"));
+        var file = Path.Combine(Dir, "launch.args");
+        var stamp = File.GetLastWriteTimeUtc(file);
+        if (_name is { } known && known.file == file && known.stamp == stamp) return known.name;
+        var lines = File.ReadAllLines(file);
         var i = Array.IndexOf(lines, "--username");
-        _name = (Dir, i >= 0 && i + 1 < lines.Length ? lines[i + 1].Trim('"') : "Bot");
+        _name = (file, stamp, i >= 0 && i + 1 < lines.Length ? lines[i + 1].Trim('"') : "Bot");
         return _name.Value.name;
     }
 
-    static (string dir, string name)? _name;
+    static (string file, DateTime stamp, string name)? _name;
 
     // ---------- only while someone plays: its game costs about 2.5 GB even sitting at the title screen ----------
 

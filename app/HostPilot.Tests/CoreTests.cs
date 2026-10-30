@@ -717,6 +717,11 @@ public class BotPlayerTests
             File.WriteAllText(Path.Combine(dir, "launch.args"), "-Xmx1G\r\n-cp\r\n\"a.jar\"\r\nnet.fabricmc.devlaunchinjector.Main\r\n--username\r\n\"Buddy\"\r\n");
             Assert.True(BotPlayer.Installed);
             Assert.Equal("Buddy", BotPlayer.Name());
+            // Renamed while HostPilot runs (Bot → Scarlett): picked up without a restart.
+            var args = Path.Combine(dir, "launch.args");
+            File.WriteAllText(args, File.ReadAllText(args).Replace("Buddy", "Scarlett"));
+            File.SetLastWriteTimeUtc(args, DateTime.UtcNow.AddSeconds(5));
+            Assert.Equal("Scarlett", BotPlayer.Name());
 
             // No file yet: the Bot's own defaults.
             Assert.Equal(new BotPlayer.Settings("scarlett-base", true, true, true, 5), BotPlayer.ReadSettings());
