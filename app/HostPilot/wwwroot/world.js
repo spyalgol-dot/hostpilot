@@ -86,7 +86,7 @@ export function WorldTab({ server, lines, onJob }) {
     <${ImportWorld} server=${server} stopped=${stopped} onAsk=${setDanger} />
 
     <div class="card danger-zone"><h3>Danger zone</h3>
-      <p class="sub" style="margin-top:-6px">These delete parts of the world. HostPilot backs up first, but players lose anything they built there since.</p>
+      <p class="sub" style="margin-top:-6px">These delete things for good. HostPilot backs up first, but players lose anything they built since.</p>
       <div class="danger-row">
         <div class="grow"><b>Reset the Nether</b><div class="sub">Deletes every Nether build, portal link and fortress loot. It regenerates on the next visit.</div></div>
         <button class="btn danger-solid" disabled=${!stopped} onClick=${() => setDanger({ title: 'Reset the Nether', word: 'nether',
@@ -98,6 +98,12 @@ export function WorldTab({ server, lines, onJob }) {
         <button class="btn danger-solid" disabled=${!stopped} onClick=${() => setDanger({ title: 'Reset the End', word: 'end',
           body: 'Every End island, build and elytra spot is deleted for good (a backup is taken first). The dragon fight starts over.',
           go: () => job('POST', `/servers/${server.id}/reset/end`, undefined, 'Resetting the End…') })}>Reset the End</button>
+      </div>
+      <div class="danger-row">
+        <div class="grow"><b>Delete this server</b><div class="sub">Only if you're sure you'll never play it again. The whole server folder (world, mods, settings) goes to the Recycle Bin; its backups stay in HostPilot's backups folder.</div></div>
+        <button class="btn danger-solid" disabled=${!stopped} onClick=${() => setDanger({ title: 'Delete this server', word: server.name.trim().toLowerCase(),
+          body: `${server.name} disappears from HostPilot and its folder goes to the Recycle Bin. Friends can't join it any more. Its backups are kept, and you can restore the folder from the Recycle Bin until it's emptied.`,
+          go: () => api('DELETE', `/servers/${server.id}`).catch(e => setErr(e.message)) })}>Delete server</button>
       </div>
       ${!stopped && html`<p class="sub" style="margin:8px 0 0">Stop the server to use these.</p>`}
     </div>

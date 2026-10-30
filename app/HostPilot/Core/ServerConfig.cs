@@ -39,7 +39,7 @@ public sealed class ServerConfig
     public string? DiscordWebhook { get; set; }
     public bool DiscordJoins { get; set; } = true;
     /// <summary>With TLauncher players allowed: give everyone their skin back (SkinRestorer mod, set up by HostPilot).</summary>
-    public bool Skins { get; set; }
+    public bool Skins { get; set; } = true;
     /// <summary>"tlauncher" tries TLauncher skins first, "official" tries Minecraft accounts first.</summary>
     public string SkinsFirst { get; set; } = "tlauncher";
     /// <summary>Free key from account.mineskin.org; TLauncher skins need it, official skins don't.</summary>

@@ -420,7 +420,7 @@ function GameRules({ server }) {
   </div>`;
 }
 
-function Settings({ server, system, onDeleted }) {
+function Settings({ server, system }) {
   const [props, setProps] = useState(null);
   const [config, setConfig] = useState(null);
   const [edits, setEdits] = useState({});
@@ -451,14 +451,12 @@ function Settings({ server, system, onDeleted }) {
 
 Move everyone's save files to their new IDs now? (A backup is made first. The server must be stopped.)`))
         await api('POST', `/servers/${server.id}/migrate-ids`, { toOffline: edits['online-mode'] === 'false' });
-      if (Object.keys(cfgEdits).length) await api('PUT', `/servers/${server.id}/config`, cfgEdits);
+      // Without Minecraft logins nobody's skin shows, so allowing TLauncher players brings skins along.
+      const cfgOut = modeChanged && edits['online-mode'] === 'false' && server.loader === 'fabric' && !cfg('skins') ? { ...cfgEdits, skins: true } : cfgEdits;
+      if (Object.keys(cfgOut).length) await api('PUT', `/servers/${server.id}/config`, cfgOut);
       await load();
       setMsg(server.state === 'running' ? 'Saved. Restart the server to apply.' : 'Saved.');
     } catch (e) { setErr(e.message); }
-  };
-  const del = async () => {
-    if (!confirm(`Delete "${server.name}"? The folder goes to the Recycle Bin.`)) return;
-    try { await api('DELETE', `/servers/${server.id}`); onDeleted(); } catch (e) { setErr(e.message); }
   };
 
   return html`
@@ -534,7 +532,7 @@ Move everyone's save files to their new IDs now? (A backup is made first. The se
       ${dirty && html`<button class="btn ghost" onClick=${() => { setEdits({}); setCfgEdits({}); }}>Discard</button>`}
       <span class="sub">${msg}</span>
       <span class="spacer"></span>
-      <button class="btn danger" onClick=${del} disabled=${server.state !== 'stopped' && server.state !== 'crashed'}>Delete server</button>
+      <span class="sub">Deleting a server: World & backups → Danger zone.</span>
     </div>`;
 }
 
@@ -606,7 +604,7 @@ function ServerView({ server, lines, system, live, hist, chat, pcmds, unread, di
       ${tab === 'players' && html`<${Players} server=${server} live=${live} dispatch=${dispatch} />`}
       ${tab === 'mods' && html`<${ModsTab} server=${server} onJob=${onJob} />`}
       ${tab === 'world' && html`<${WorldTab} server=${server} lines=${lines} onJob=${onJob} />`}
-      ${tab === 'settings' && html`<${Settings} server=${server} system=${system} onDeleted=${() => dispatch({ t: 'select', id: null })} />`}
+      ${tab === 'settings' && html`<${Settings} server=${server} system=${system} />`}
     </div>
   </main>`;
 }
