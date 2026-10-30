@@ -840,3 +840,42 @@ public class NudgeTests
         Assert.Equal([1, 2, 4, 8, 16, 30, 30], Enumerable.Range(1, 7).Select(f => (int)Tailscale.NudgeWait(f).TotalMinutes));
     }
 }
+
+public class MapPresetTests
+{
+    [Fact]
+    public async Task FreshMapComesBackAfterAGame()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "hp-map-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(Path.Combine(dir, "world", "region"));
+        File.WriteAllText(Path.Combine(dir, "server.properties"), "level-name=world\n");
+        File.WriteAllText(Path.Combine(dir, "world", "region", "r.0.0.mca"), "ready to play");
+        var s = new ServerInstance(dir, new Hub());
+        try
+        {
+            Assert.Null(MapPreset.SavedAt(s));
+            await Assert.ThrowsAsync<InvalidOperationException>(() => MapPreset.ResetAsync(s, new Progress<string>()));
+            await MapPreset.SaveAsync(s, new Progress<string>());
+            Assert.NotNull(MapPreset.SavedAt(s));
+
+            // A game happens: blocks change, a new file appears.
+            File.WriteAllText(Path.Combine(dir, "world", "region", "r.0.0.mca"), "blown up");
+            File.WriteAllText(Path.Combine(dir, "world", "region", "r.1.0.mca"), "new chunks");
+            await MapPreset.ResetAsync(s, new Progress<string>());
+            Assert.Equal("ready to play", File.ReadAllText(Path.Combine(dir, "world", "region", "r.0.0.mca")));
+            Assert.False(File.Exists(Path.Combine(dir, "world", "region", "r.1.0.mca")));
+        }
+        finally
+        {
+            s.Scripts.Dispose();
+            Directory.Delete(dir, true);
+        }
+    }
+
+    [Fact]
+    public void Java8GetsNoFlagsItCantRead() // a 1.8.9 Lucky Block server wouldn't start with G1PeriodicGCInterval
+    {
+        Assert.DoesNotContain(Java.Flags(3072, 8), f => f.Contains("G1PeriodicGCInterval") || f.StartsWith("--"));
+        Assert.Contains("-XX:G1PeriodicGCInterval=60000", Java.Flags(4096, 25));
+    }
+}

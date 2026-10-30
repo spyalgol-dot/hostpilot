@@ -79,7 +79,7 @@ public static class Java
         var flags = new List<string>
         {
             $"-Xms{Math.Max(512, ramMb / 4)}M", $"-Xmx{ramMb}M",
-            "-XX:G1PeriodicGCInterval=60000", "-XX:MinHeapFreeRatio=15", "-XX:MaxHeapFreeRatio=40",
+            "-XX:MinHeapFreeRatio=15", "-XX:MaxHeapFreeRatio=40",
             "-XX:+UseG1GC", "-XX:+ParallelRefProcEnabled", "-XX:MaxGCPauseMillis=200",
             "-XX:+UnlockExperimentalVMOptions", "-XX:+DisableExplicitGC",
             $"-XX:G1NewSizePercent={(big ? 40 : 30)}", $"-XX:G1MaxNewSizePercent={(big ? 50 : 40)}",
@@ -91,6 +91,8 @@ public static class Java
             "-Dusing.aikars.flags=https://mcflags.emc.gs", "-Daikars.new.flags=true",
             "-Dlog4j2.formatMsgNoLookups=true",
         };
+        // Java 12+ only (JEP 346): Java 8 refuses to start on an option it doesn't know (1.8.9 modpacks need Java 8).
+        if (major >= 12) flags.Insert(2, "-XX:G1PeriodicGCInterval=60000");
         if (major >= 24) flags.AddRange(["--enable-native-access=ALL-UNNAMED", "--sun-misc-unsafe-memory-access=allow"]);
         // Java 25 (JEP 519): 8-byte object headers. Minecraft is millions of tiny objects, so the same world
         // fits in roughly 10–20% less heap, which means fewer and shorter GC pauses (the lag spikes).

@@ -262,6 +262,7 @@ public static class WebHost
                 if (u.MineskinKey != null) c.MineskinKey = u.MineskinKey.Trim();
                 if (u.HideOwnerCommands is { } ho) c.HideOwnerCommands = ho;
                 if (u.AllowFastMovement is { } fm) c.AllowFastMovement = fm;
+                if (u.ResetMapOnStart is { } rm) c.ResetMapOnStart = rm;
                 if (u.DiscordWebhook != null)
                 {
                     if (u.DiscordWebhook.Length > 0 && !Upkeep.ValidWebhook(u.DiscordWebhook))
@@ -311,6 +312,19 @@ public static class WebHost
             var s = mgr.Get(id);
             if (s.IsRunning) throw new InvalidOperationException("Stop the server first.");
             return Task.FromResult(Results.Ok(mgr.RunJob($"Reset the {dim}", async log => { await Backups.ResetDimensionAsync(s, dim, log); return s.Id; })));
+        }));
+        // Map preset for minigame servers: save the ready-to-play world, put it back after each game.
+        one.MapGet("/map", (string id) => Try(() => Task.FromResult(Results.Ok(new { savedAt = MapPreset.SavedAt(mgr.Get(id)) }))));
+        one.MapPost("/map/{action}", (string id, string action) => Try(() =>
+        {
+            var s = mgr.Get(id);
+            if (s.IsRunning) throw new InvalidOperationException("Stop the server first.");
+            return Task.FromResult(Results.Ok(action switch
+            {
+                "save" => mgr.RunJob($"Save the map preset of {s.Config.Name}", async log => { await MapPreset.SaveAsync(s, log); return s.Id; }),
+                "reset" => mgr.RunJob($"Fresh map for {s.Config.Name}", async log => { await MapPreset.ResetAsync(s, log); return s.Id; }),
+                _ => throw new InvalidOperationException("Save or reset."),
+            }));
         }));
         api.MapGet("/saves", () => WorldImport.List());
         api.MapGet("/saves/icon", (string path) =>
@@ -422,7 +436,7 @@ public sealed record ConfigUpdate(string? Name, int? RamMb, bool? AutoRestart, s
     bool? TailscaleOnly, bool? LockNames, int? SleepAfterMinutes, int? BackupEveryHours, int? BackupKeep,
     List<ScheduledTask>? Schedule, string? DiscordWebhook, bool? DiscordJoins,
     bool? Skins = null, string? SkinsFirst = null, string? MineskinKey = null, bool? HideOwnerCommands = null,
-    bool? AllowFastMovement = null);
+    bool? AllowFastMovement = null, bool? ResetMapOnStart = null);
 public sealed record MigrateRequest(bool ToOffline);
 public sealed record BotSwitch(bool On);
 public sealed record GameRule(string Name, string Value);

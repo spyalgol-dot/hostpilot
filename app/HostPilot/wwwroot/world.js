@@ -83,6 +83,8 @@ export function WorldTab({ server, lines, onJob }) {
       <button class="btn" onClick=${() => job('POST', `/servers/${server.id}/export-world`, undefined, 'Exporting…', dir => api('POST', '/reveal', { path: dir }))}>Export world as .zip</button>
     </div>
 
+    <${MapPresetCard} server=${server} stopped=${stopped} config=${config} saveCfg=${saveCfg} job=${job} />
+
     <${ImportWorld} server=${server} stopped=${stopped} onAsk=${setDanger} />
 
     <div class="card danger-zone"><h3>Danger zone</h3>
@@ -108,6 +110,26 @@ export function WorldTab({ server, lines, onJob }) {
       ${!stopped && html`<p class="sub" style="margin:8px 0 0">Stop the server to use these.</p>`}
     </div>
     ${danger && html`<${DangerConfirm} ...${danger} onClose=${() => setDanger(null)} />`}`;
+}
+
+/** Minigame maps (Lucky Block Bedwars, Hunger Games…): keep the ready-to-play world and put it back after every game. */
+function MapPresetCard({ server, stopped, config, saveCfg, job }) {
+  const [savedAt, setSavedAt] = useState(undefined);
+  const load = () => api('GET', `/servers/${server.id}/map`).then(r => setSavedAt(r.savedAt)).catch(() => {});
+  useEffect(() => { load(); }, [server.id]);
+  const run = (action, title) => job('POST', `/servers/${server.id}/map/${action}`, undefined, title, load);
+  return html`<div class="card"><h3>Map preset</h3>
+    <p class="sub" style="margin-top:-6px">For minigame maps: save the world while it's ready to play, then get a fresh copy back after every game.</p>
+    <div class="row" style="margin-bottom:10px">
+      <span class="grow sub">${savedAt === undefined ? '' : savedAt ? `Preset saved ${new Date(savedAt).toLocaleString()}.` : 'No preset saved yet.'}</span>
+      <button class="btn" disabled=${!stopped} title=${stopped ? '' : 'Stop the server first'}
+        onClick=${() => (!savedAt || confirm('Replace the saved preset with the map as it is now?')) && run('save', 'Saving the map preset…')}>Save this map as the preset</button>
+      <button class="btn primary" disabled=${!stopped || !savedAt} title=${stopped ? '' : 'Stop the server first'}
+        onClick=${() => confirm('Put the fresh map back? Everything changed since the preset was saved is replaced.') && run('reset', 'Putting the fresh map back…')}>Reset to the preset</button>
+    </div>
+    <label class="check"><input type="checkbox" checked=${config.resetMapOnStart} disabled=${!savedAt} onChange=${e => saveCfg({ resetMapOnStart: e.target.checked })} />
+      <span>Fresh map every time the server starts<small>Each round begins on the preset. Players' items and levels reset with the map's player data.</small></span></label>
+  </div>`;
 }
 
 /** A red, typed confirmation for things that can't be undone by clicking around. */

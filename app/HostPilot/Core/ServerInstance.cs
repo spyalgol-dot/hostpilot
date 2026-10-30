@@ -138,6 +138,8 @@ public sealed partial class ServerInstance
             if (!Net.PortFree(port))
                 throw new InvalidOperationException($"Port {port} is already in use by another server. Change the port in Settings.");
             EnsureRcon(props);
+            if (Config.ResetMapOnStart && MapPreset.SavedAt(this) != null)
+                await MapPreset.ResetAsync(this, new Progress<string>(m => AppendLog([$"[HostPilot] {m}"])));
 
             var major = await Versions.JavaMajorAsync(Config.McVersion);
             var java = Config.JavaPath ?? await Java.ResolveAsync(major, new Progress<string>(s => AppendLog([$"[HostPilot] {s}"])));

@@ -81,7 +81,7 @@ public static class WorldImport
         log.Report("World imported. Start the server to play it (older worlds are upgraded on the first start).");
     }
 
-    static void Copy(string from, string to)
+    internal static void Copy(string from, string to)
     {
         foreach (var dir in Directory.EnumerateDirectories(from, "*", SearchOption.AllDirectories))
             Directory.CreateDirectory(System.IO.Path.Combine(to, System.IO.Path.GetRelativePath(from, dir)));

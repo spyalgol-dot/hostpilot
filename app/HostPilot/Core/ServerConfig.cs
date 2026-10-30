@@ -52,6 +52,8 @@ public sealed class ServerConfig
     public bool AllowFastMovement { get; set; }
     /// <summary>The AI Bot player plays here whenever the server runs (one server at a time, see BotPlayer).</summary>
     public bool Bot { get; set; }
+    /// <summary>Put the saved map preset back before every start (MapPreset): each round on a fresh map.</summary>
+    public bool ResetMapOnStart { get; set; }
 
     public static ServerConfig Load(string dir) => Json.Read<ServerConfig>(Path.Combine(dir, FileName)) ?? new ServerConfig();
     public void Save(string dir) => Json.Write(Path.Combine(dir, FileName), this);
