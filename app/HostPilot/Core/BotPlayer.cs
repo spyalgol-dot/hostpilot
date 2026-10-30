@@ -14,10 +14,32 @@ namespace HostPilot.Core;
 /// </summary>
 public static class BotPlayer
 {
-    /// <summary>The Bot's game folder: HOSTPILOT_BOT, else the path in bot-folder.txt in HostPilot's data folder.</summary>
-    public static string Dir { get; set; } = Environment.GetEnvironmentVariable("HOSTPILOT_BOT") is { Length: > 0 } d ? d
-        : File.Exists(Path.Combine(Paths.Root, "bot-folder.txt")) ? File.ReadAllText(Path.Combine(Paths.Root, "bot-folder.txt")).Trim()
-        : Path.Combine(Paths.Root, "bot");
+    /// <summary>
+    /// The Bot's game folder: HOSTPILOT_BOT, else the path in bot-folder.txt in HostPilot's data folder, else a "run-bot"
+    /// folder with a launch.args found in Documents (where `gradlew botLauncher` makes it), which is then remembered.
+    /// </summary>
+    public static string Dir { get; set; } = Environment.GetEnvironmentVariable("HOSTPILOT_BOT") is { Length: > 0 } d ? d : Remembered();
+
+    static string Remembered()
+    {
+        var note = Path.Combine(Paths.Root, "bot-folder.txt");
+        if (File.Exists(note) && File.ReadAllText(note).Trim() is { Length: > 0 } saved && File.Exists(Path.Combine(saved, "launch.args"))) return saved;
+        if (FindBotFolder(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments)) is not { } found) return Path.Combine(Paths.Root, "bot");
+        try { File.WriteAllText(note, found); } catch (IOException) { /* found again next start */ }
+        return found;
+    }
+
+    /// <summary>The newest "run-bot" folder holding a launch.args, a few levels under root (its backups don't count).</summary>
+    internal static string? FindBotFolder(string root)
+    {
+        try
+        {
+            return Directory.EnumerateFiles(root, "launch.args", new EnumerationOptions { RecurseSubdirectories = true, MaxRecursionDepth = 4, IgnoreInaccessible = true })
+                .Where(f => string.Equals(Path.GetFileName(Path.GetDirectoryName(f)), "run-bot", StringComparison.OrdinalIgnoreCase))
+                .OrderByDescending(File.GetLastWriteTimeUtc).Select(Path.GetDirectoryName).FirstOrDefault();
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; }
+    }
     public static bool Installed => File.Exists(Path.Combine(Dir, "launch.args"));
     static string PidFile => Path.Combine(Paths.Root, "bot.pid");
     static string SettingsFile => Path.Combine(Dir, "config", "autopilot-bot.json");

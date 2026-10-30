@@ -668,6 +668,22 @@ public class BotPlayerTests
     }
 
     [Fact]
+    public void FindsTheBotsFolderInDocuments() // a hand-written note isn't visible to every program, so HostPilot looks
+    {
+        var root = Path.Combine(Path.GetTempPath(), "hp-docs-" + Guid.NewGuid().ToString("N"));
+        var bot = Path.Combine(root, "Work", "Mod", "run-bot");
+        Directory.CreateDirectory(Path.Combine(bot, "backup-1"));
+        File.WriteAllText(Path.Combine(bot, "backup-1", "launch.args"), "old");
+        File.WriteAllText(Path.Combine(bot, "launch.args"), "--username\n\"Scarlett\"");
+        try
+        {
+            Assert.Equal(bot, BotPlayer.FindBotFolder(root));
+            Assert.Null(BotPlayer.FindBotFolder(Path.Combine(root, "Work", "Mod", "run-bot", "backup-1")));
+        }
+        finally { Directory.Delete(root, true); }
+    }
+
+    [Fact]
     public void ReadsWhereAPlayerIsFromTheConsole()
     {
         var at = BotPlayer.ParseWhere("Steve has the following entity data: [12.5d, 64.0d, -80.30000001192093d]",
