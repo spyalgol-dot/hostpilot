@@ -21,6 +21,9 @@ public static class UuidMigration
         return $"{hex[..8]}-{hex[8..12]}-{hex[12..16]}-{hex[16..20]}-{hex[20..]}";
     }
 
+    /// <summary>Mojang's ID for a name, or null for a name without a Minecraft account. Swappable for tests.</summary>
+    internal static Func<string, Task<string?>> OnlineLookup = OnlineUuidAsync;
+
     static async Task<string?> OnlineUuidAsync(string name)
     {
         try
@@ -44,7 +47,7 @@ public static class UuidMigration
         string[] lists = ["ops.json", "whitelist.json", "banned-players.json", "usercache.json"];
 
         log.Report("Backing up player files…");
-        var backup = Path.Combine(Paths.Backups, s.Id, $"before-id-change-{DateTime.Now:yyyyMMdd-HHmmss}.zip");
+        var backup = Path.Combine(Paths.Backups, s.Id, $"before-id-change-{DateTime.Now:yyyyMMdd-HHmmss-fff}.zip");
         Directory.CreateDirectory(Path.GetDirectoryName(backup)!);
         using (var zip = ZipFile.Open(backup, ZipArchiveMode.Create))
         {
@@ -55,20 +58,24 @@ public static class UuidMigration
                 zip.CreateEntryFromFile(l, Path.GetFileName(l));
         }
 
+        // Every ID a name may have played under, mapped to the one it gets now. Both sides are worked out from the
+        // name (offline IDs from the name itself, online ones from Mojang) as well as usercache.json, because after a
+        // half-finished switch usercache only lists one side.
         var cache = JsonNode.Parse(File.Exists(Path.Combine(s.Dir, "usercache.json")) ? File.ReadAllText(Path.Combine(s.Dir, "usercache.json")) : "[]")!.AsArray();
         var map = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        foreach (var e in cache)
+        foreach (var group in cache.Where(e => e?["name"] != null && e["uuid"] != null).GroupBy(e => (string)e!["name"]!, StringComparer.OrdinalIgnoreCase))
         {
-            var name = (string?)e?["name"];
-            var old = (string?)e?["uuid"];
-            if (name == null || old == null) continue;
-            var next = toOffline ? OfflineUuid(name) : await OnlineUuidAsync(name);
+            var name = group.Key;
+            var online = await OnlineLookup(name);
+            var next = toOffline ? OfflineUuid(name) : online;
             if (next == null)
             {
                 log.Report($"{name}: no Mojang account with that name, left as is.");
                 continue;
             }
-            if (!string.Equals(next, old, StringComparison.OrdinalIgnoreCase)) map[old] = next;
+            IEnumerable<string?> olds = [.. group.Select(e => (string?)e!["uuid"]), toOffline ? online : OfflineUuid(name)];
+            foreach (var old in olds.OfType<string>().Distinct(StringComparer.OrdinalIgnoreCase))
+                if (!string.Equals(old, next, StringComparison.OrdinalIgnoreCase)) map[old] = next;
         }
 
         var moved = 0;
@@ -79,18 +86,29 @@ public static class UuidMigration
             var from = Path.Combine(d, old + ext);
             var to = Path.Combine(d, next + ext);
             if (!File.Exists(from)) continue;
-            if (File.Exists(to))
+            // Both exist when the world ran under the other mode once before (2026-10-30: four players got their
+            // days-old TLauncher files back instead of their main progress). The newer one is the one in use;
+            // the older stays in the backup above.
+            if (File.Exists(to) && File.GetLastWriteTimeUtc(to) >= File.GetLastWriteTimeUtc(from))
             {
-                log.Report($"Kept {Path.GetFileName(to)}: a file for the new ID already exists.");
+                log.Report($"Kept {Path.GetFileName(to)}: it's newer than {Path.GetFileName(from)}.");
                 continue;
             }
-            File.Move(from, to);
+            File.Move(from, to, overwrite: true);
             moved++;
         }
         foreach (var l in lists.Select(l => Path.Combine(s.Dir, l)).Where(File.Exists))
         {
             var text = File.ReadAllText(l);
             foreach (var (old, next) in map) text = text.Replace(old, next, StringComparison.OrdinalIgnoreCase);
+            // Two old IDs can land on the same new one (an op listed under both): keep one entry per ID.
+            if (JsonNode.Parse(text) is JsonArray entries)
+            {
+                var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                foreach (var e in entries.ToList())
+                    if ((string?)e?["uuid"] is { } id && !seen.Add(id)) entries.Remove(e);
+                text = entries.ToJsonString(new System.Text.Json.JsonSerializerOptions { WriteIndented = true });
+            }
             Files.WriteAtomic(l, text);
         }
         var summary = $"Moved {moved} files for {map.Count} players. Backup: {backup}";

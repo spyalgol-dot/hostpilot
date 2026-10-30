@@ -741,3 +741,67 @@ public class BotPlayerTests
         }
     }
 }
+
+/// <summary>Tests never touch the real %LOCALAPPDATA%\HostPilot (backups, java, servers).</summary>
+static class TestHome
+{
+    [System.Runtime.CompilerServices.ModuleInitializer]
+    internal static void Init() => Environment.SetEnvironmentVariable("HOSTPILOT_HOME", Path.Combine(Path.GetTempPath(), "hostpilot-tests"));
+}
+
+public class UuidMigrationTests : IDisposable
+{
+    readonly string _dir = Path.Combine(Path.GetTempPath(), "hp-ids-" + Guid.NewGuid().ToString("N"));
+
+    public void Dispose()
+    {
+        if (Directory.Exists(_dir)) Directory.Delete(_dir, true);
+    }
+
+    [Fact]
+    public async Task MainProgressReplacesOldTlauncherFiles() // the host's world, 2026-10-30
+    {
+        Directory.CreateDirectory(_dir);
+        File.WriteAllText(Path.Combine(_dir, "server.properties"), "level-name=world\n");
+        var data = Path.Combine(_dir, "world", "players", "data");
+        Directory.CreateDirectory(data);
+        static string On(string n) => n == "Steve" ? "11111111-1111-4111-8111-111111111111" : "22222222-2222-4222-8222-222222222222";
+        void Put(string id, string text, int daysAgo)
+        {
+            var f = Path.Combine(data, id + ".dat");
+            File.WriteAllText(f, text);
+            File.SetLastWriteTimeUtc(f, DateTime.UtcNow.AddDays(-daysAgo));
+        }
+        string Read(string id) => File.ReadAllText(Path.Combine(data, id + ".dat"));
+        var steveOff = UuidMigration.OfflineUuid("Steve");
+        var alexOff = UuidMigration.OfflineUuid("Alex");
+        Put(On("Steve"), "steve main", 0);
+        Put(steveOff, "steve old", 2); // left from when the world allowed TLauncher players before
+        Put(On("Alex"), "alex main", 0);
+        // A half-finished switch already rewrote usercache and ops to the offline IDs, so only Mojang knows Steve's.
+        File.WriteAllText(Path.Combine(_dir, "usercache.json"), $$"""[{"name":"Steve","uuid":"{{steveOff}}"},{"name":"Alex","uuid":"{{On("Alex")}}"}]""");
+        File.WriteAllText(Path.Combine(_dir, "ops.json"), $$"""[{"uuid":"{{steveOff}}","name":"Steve","level":4},{"uuid":"{{On("Steve")}}","name":"Steve","level":4}]""");
+        var old = UuidMigration.OnlineLookup;
+        UuidMigration.OnlineLookup = n => Task.FromResult<string?>(On(n));
+        var s = new ServerInstance(_dir, new Hub());
+        try
+        {
+            await UuidMigration.RunAsync(s, toOffline: true, new Progress<string>());
+            Assert.Equal("steve main", Read(steveOff));
+            Assert.Equal("alex main", Read(alexOff));
+            Assert.False(File.Exists(Path.Combine(data, On("Steve") + ".dat")));
+            Assert.Equal([steveOff], JsonNode.Parse(File.ReadAllText(Path.Combine(_dir, "ops.json")))!.AsArray().Select(o => (string?)o!["uuid"]));
+
+            // Back to official IDs after playing in TLauncher mode: today's progress goes along, an older file never wins.
+            Put(steveOff, "steve played offline", 0);
+            Put(On("Steve"), "steve stale", 3);
+            await UuidMigration.RunAsync(s, toOffline: false, new Progress<string>());
+            Assert.Equal("steve played offline", Read(On("Steve")));
+        }
+        finally
+        {
+            UuidMigration.OnlineLookup = old;
+            s.Scripts.Dispose();
+        }
+    }
+}
