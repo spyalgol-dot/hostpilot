@@ -111,8 +111,11 @@ public static class WebHost
         api.MapGet("/import/automcs", () => AutoMcsImport.Scan());
         api.MapPost("/import/automcs", (ImportRequest req) => Try(() =>
         {
+            // Auto-MCS's own servers, or any server folder with an auto-mcs.ini (e.g. one built by hand for a modpack).
             var found = AutoMcsImport.Scan().FirstOrDefault(s => s.Folder == req.Folder)
-                        ?? throw new InvalidOperationException("That Auto-MCS server was not found.");
+                        ?? (File.Exists(Path.Combine(req.Folder, "auto-mcs.ini")) && Path.GetDirectoryName(req.Folder) is { } parent
+                            ? AutoMcsImport.Scan(parent).FirstOrDefault(s => string.Equals(s.Folder, req.Folder, StringComparison.OrdinalIgnoreCase)) : null)
+                        ?? throw new InvalidOperationException("That server was not found.");
             return Task.FromResult(Results.Ok(mgr.RunJob($"Import {found.Name}", async log =>
             {
                 var dir = await AutoMcsImport.ImportAsync(found, log);
