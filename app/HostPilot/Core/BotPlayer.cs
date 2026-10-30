@@ -107,6 +107,30 @@ public static class BotPlayer
         }
     }
 
+    public sealed record Where(string Dimension, double X, double Y, double Z);
+
+    /// <summary>From HostPilot Link, which reports every player's position about once a second: no commands at all.</summary>
+    public static Where? Locate(ServerInstance s, string player)
+    {
+        var info = s.Link?.Players.Values.FirstOrDefault(p => string.Equals(p.Name, player, StringComparison.OrdinalIgnoreCase))?.Info;
+        return info?["x"] is { } x && info["y"] is { } y && info["z"] is { } z
+            ? new((string?)info["dim"] ?? "minecraft:overworld", (double)x, (double)y, (double)z) : null;
+    }
+
+    /// <summary>Servers without Link: ask the console. HostPilot keeps broadcast-rcon-to-ops off, so ops don't see it.</summary>
+    public static async Task<Where?> LocateByConsoleAsync(ServerInstance s, string player) =>
+        ParseWhere(await s.SendAsync($"data get entity {player} Pos"), await s.SendAsync($"data get entity {player} Dimension"));
+
+    /// <summary>"Steve has the following entity data: [12.5d, 64.0d, -80.3d]" and "…: \"minecraft:the_nether\"".</summary>
+    internal static Where? ParseWhere(string posReply, string dimReply)
+    {
+        var pos = System.Text.RegularExpressions.Regex.Match(posReply, @"\[(-?[\d.E-]+)d, (-?[\d.E-]+)d, (-?[\d.E-]+)d\]");
+        if (!pos.Success) return null; // "No entity was found"
+        var dim = System.Text.RegularExpressions.Regex.Match(dimReply, "\"([a-z0-9_.-]+:[a-z0-9_./-]+)\"");
+        double D(int i) => double.Parse(pos.Groups[i].Value, CultureInfo.InvariantCulture);
+        return new(dim.Success ? dim.Groups[1].Value : "minecraft:overworld", D(1), D(2), D(3));
+    }
+
     /// <summary>"Bring it back": forget that it left by itself, and any failed start.</summary>
     public static void Welcome()
     {

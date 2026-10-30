@@ -668,6 +668,15 @@ public class BotPlayerTests
     }
 
     [Fact]
+    public void ReadsWhereAPlayerIsFromTheConsole()
+    {
+        var at = BotPlayer.ParseWhere("Steve has the following entity data: [12.5d, 64.0d, -80.30000001192093d]",
+            "Steve has the following entity data: \"minecraft:the_nether\"");
+        Assert.Equal(new BotPlayer.Where("minecraft:the_nether", 12.5, 64.0, -80.30000001192093), at);
+        Assert.Null(BotPlayer.ParseWhere("No entity was found", "No entity was found"));
+    }
+
+    [Fact]
     public void BotRunsOnlyWhileSomeonePlays()
     {
         static BotPlayer.Move D(int others, bool playing, bool keptOut = false, bool mayRetry = true, int aloneMin = 0, int leave = 5) =>

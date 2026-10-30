@@ -175,6 +175,16 @@ public static class WebHost
                 await BotPlayer.StartAsync(s);
             return Results.Ok();
         }));
+        // Where a player is, so the Bot can "come to me" / hunt from anywhere. Only for the server the Bot plays on,
+        // only on this PC (Guard), and never logged: the Bot is told never to share coordinates.
+        api.MapGet("/bot/where", (string player) => Try(async () =>
+        {
+            if (!System.Text.RegularExpressions.Regex.IsMatch(player, "^[A-Za-z0-9_]{1,16}$")) throw new InvalidOperationException("That isn't a player name.");
+            if (BotPlayer.ServerId is not { } id || mgr.All.FirstOrDefault(o => o.Id == id) is not { } s) return Results.NotFound();
+            if (BotPlayer.Locate(s, player) is { } at) return Results.Ok(at);
+            if (s.Link != null || !s.Players.Contains(player, StringComparer.OrdinalIgnoreCase)) return Results.NotFound();
+            return await BotPlayer.LocateByConsoleAsync(s, player) is { } found ? Results.Ok(found) : Results.NotFound();
+        }));
         api.MapPut("/bot/settings", (BotPlayer.Settings u) => Try(async () =>
         {
             BotPlayer.SaveSettings(u);
