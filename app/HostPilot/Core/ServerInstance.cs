@@ -256,12 +256,20 @@ public sealed partial class ServerInstance
         _ = Upkeep.DiscordAsync(this, "🟢 The server is up.");
     }
 
-    /// <summary>Asks the server to save and shut down: "stop" for Minecraft, telnet "shutdown" for 7 Days to Die, Ctrl+C for the rest.</summary>
+    /// <summary>Asks the server to save and shut down: "stop" for Minecraft, telnet "shutdown" for 7 Days to Die (Ctrl+C if telnet isn't up yet), Ctrl+C for the rest.</summary>
     async Task RequestStopAsync(Process p)
     {
-        if (IsMinecraft) await SendAsync("stop");
-        else if (Game.TelnetConsole) await TelnetConsole.SendAsync(Config.ConsolePort, "shutdown");
-        else if (!ConsoleCtrl.SendCtrlC(p.Id)) AppendLog(["[HostPilot] Couldn't press Ctrl+C in the server's console; it will be closed if it doesn't stop."]);
+        if (IsMinecraft)
+        {
+            await SendAsync("stop");
+            return;
+        }
+        if (Game.TelnetConsole)
+        {
+            try { await TelnetConsole.SendAsync(Config.ConsolePort, "shutdown"); return; }
+            catch (InvalidOperationException) { /* telnet not up (still loading): Ctrl+C below */ }
+        }
+        if (!ConsoleCtrl.SendCtrlC(p.Id)) AppendLog(["[HostPilot] Couldn't press Ctrl+C in the server's console; it will be closed if it doesn't stop."]);
     }
 
     public async Task StopAsync()

@@ -247,10 +247,16 @@ public static class WebHost
         }));
         one.MapGet("/log", (string id) => Try(() => Task.FromResult(Results.Ok(mgr.Get(id).Log()))));
         one.MapGet("/properties", (string id) => Try(() => Task.FromResult(Results.Ok(mgr.Get(id).Props().All()))));
-        one.MapPut("/properties", (string id, Dictionary<string, string> changes) => Try(() =>
+        one.MapPut("/properties", (string id, Dictionary<string, string> changes) => Try(async () =>
         {
             var s = mgr.Get(id);
             var props = s.Props();
+            // Same rule as picking the connection: no account checks on a public address.
+            if (changes.TryGetValue("online-mode", out var mode) && mode == "false" && props.Get("online-mode") != "false"
+                && Connections.IsPublic(s.Config.Connection))
+                throw new InvalidOperationException("Friends join this server over a public address, so without Minecraft account checks anyone could join as you. " +
+                                                    "Pick Tailscale, ZeroTier or Radmin VPN under How friends join first.");
+            var oldPorts = s.Ports.Select(p => (p.port, p.proto)).ToList();
             foreach (var (k, v) in changes)
             {
                 if (k.StartsWith("rcon.") || k == "enable-rcon")
@@ -258,8 +264,14 @@ public static class WebHost
                 props.Set(k, v);
             }
             props.Save(Path.Combine(s.Dir, "server.properties"));
+            // The router forwards the old port: close it, and the host opens the new one from How friends join.
+            if (s.Config.RouterPortsOpen && s.Ports.Select(p => (p.port, p.proto)).Except(oldPorts).Any())
+            {
+                try { await Connections.CloseRouterAsync(s, oldPorts); }
+                catch (InvalidOperationException) { s.UpdateConfig(c => c.RouterPortsOpen = false); }
+            }
             s.Push();
-            return Task.FromResult(Results.Ok());
+            return Results.Ok();
         }));
         one.MapGet("/config", (string id) => Try(() => Task.FromResult(Results.Ok(mgr.Get(id).Config))));
         // Downloads the game's latest version with SteamCMD (games other than Minecraft).

@@ -103,8 +103,11 @@ public static class Connections
         if (wan != null && IPAddress.TryParse(wan, out var ip) && HostPilot.Core.Tailscale.IsSharedOrPrivate(ip))
         {
             await Upnp.CloseAsync(s.Ports.Select(p => (p.port, p.proto)));
-            throw new InvalidOperationException("Your internet provider shares one internet address between many homes (\"carrier-grade NAT\"), " +
-                                                "so opened ports can't reach you. Use playit.gg, ZeroTier or Radmin VPN instead.");
+            var cgnat = ip.GetAddressBytes() is [100, var b, ..] && (b & 0xC0) == 64;
+            throw new InvalidOperationException((cgnat
+                ? "Your internet provider shares one internet address between many homes (\"carrier-grade NAT\"), so opened ports can't reach you. "
+                : "Your router is behind another router (often your provider's modem), so ports opened on it can't reach you. ")
+                + "Use playit.gg, ZeroTier or Radmin VPN instead.");
         }
         s.UpdateConfig(c => { c.RouterPortsOpen = true; c.PublicAddress = wan; });
         return wan ?? "";
@@ -123,7 +126,10 @@ public static class Connections
             return NetworkInterface.GetAllNetworkInterfaces()
                 .Select(n => (n.Description + " " + n.Name,
                     n.OperationalStatus == OperationalStatus.Up
-                        ? n.GetIPProperties().UnicastAddresses.FirstOrDefault(a => a.Address.AddressFamily == AddressFamily.InterNetwork)?.Address.ToString()
+                        ? n.GetIPProperties().UnicastAddresses
+                            // 169.254.x.x: the adapter is there but hasn't joined a network yet.
+                            .FirstOrDefault(a => a.Address.AddressFamily == AddressFamily.InterNetwork && !a.Address.ToString().StartsWith("169.254."))
+                            ?.Address.ToString()
                         : null))
                 .Select(t => ((string desc, string? ip))t)
                 .ToList();

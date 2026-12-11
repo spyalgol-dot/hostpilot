@@ -76,12 +76,26 @@ public static class Upnp
     {
         using var wait = new CancellationTokenSource(TimeSpan.FromSeconds(15));
         var r = await FindOrThrowAsync(wait.Token);
-        foreach (var (port, proto) in ports)
-            await CallAsync(r, "AddPortMapping",
-                $"<NewRemoteHost></NewRemoteHost><NewExternalPort>{port}</NewExternalPort><NewProtocol>{proto.ToUpperInvariant()}</NewProtocol>" +
-                $"<NewInternalPort>{port}</NewInternalPort><NewInternalClient>{r.LocalIp}</NewInternalClient><NewEnabled>1</NewEnabled>" +
-                $"<NewPortMappingDescription>{System.Security.SecurityElement.Escape(label)}</NewPortMappingDescription><NewLeaseDuration>0</NewLeaseDuration>",
-                wait.Token);
+        var opened = new List<(int port, string proto)>();
+        try
+        {
+            foreach (var (port, proto) in ports)
+            {
+                await CallAsync(r, "AddPortMapping",
+                    $"<NewRemoteHost></NewRemoteHost><NewExternalPort>{port}</NewExternalPort><NewProtocol>{proto.ToUpperInvariant()}</NewProtocol>" +
+                    $"<NewInternalPort>{port}</NewInternalPort><NewInternalClient>{r.LocalIp}</NewInternalClient><NewEnabled>1</NewEnabled>" +
+                    $"<NewPortMappingDescription>{System.Security.SecurityElement.Escape(label)}</NewPortMappingDescription><NewLeaseDuration>0</NewLeaseDuration>",
+                    wait.Token);
+                opened.Add((port, proto));
+            }
+        }
+        catch (Exception e) when (e is InvalidOperationException or HttpRequestException or OperationCanceledException)
+        {
+            // Half-open is worse than closed: nothing would record these, so nothing would ever close them.
+            if (opened.Count > 0) try { await CloseAsync(opened); } catch (InvalidOperationException) { }
+            if (e is InvalidOperationException) throw;
+            throw new InvalidOperationException("The router stopped answering while opening the ports. Try again, or use playit.gg instead.");
+        }
         var body = await CallAsync(r, "GetExternalIPAddress", "", wait.Token);
         return Regex.Match(body, @"<NewExternalIPAddress>([^<]+)<").Groups[1].Value is { Length: > 0 } ip ? ip : null;
     }
