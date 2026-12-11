@@ -19,6 +19,8 @@ public static class Paths
     public static string Backups => Dir("backups");
     public static string Java => Dir("java");
     public static string Cache => Dir("cache");
+    /// <summary>SteamCMD, which downloads and updates the non-Minecraft game servers.</summary>
+    public static string SteamCmd => Dir("steamcmd");
 
     static string Dir(string name)
     {
@@ -86,6 +88,17 @@ public static class Net
             var l = new TcpListener(IPAddress.Any, port);
             l.Start();
             l.Stop();
+            return true;
+        }
+        catch (SocketException) { return false; }
+    }
+
+    /// <summary>For games that use UDP (Valheim, Palworld…): true if nothing is bound to the UDP port.</summary>
+    public static bool UdpPortFree(int port)
+    {
+        try
+        {
+            using var u = new UdpClient(new IPEndPoint(IPAddress.Any, port));
             return true;
         }
         catch (SocketException) { return false; }

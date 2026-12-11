@@ -25,7 +25,7 @@ public static partial class Upkeep
             var minutesLeft = (int)Math.Round((due - now).TotalMinutes);
             try
             {
-                if (t.Action == "restart" && minutesLeft is 5 or 1)
+                if (t.Action == "restart" && minutesLeft is 5 or 1 && s.TakesCommands)
                     await s.SendAsync($"say Scheduled restart in {minutesLeft} minute{(minutesLeft == 1 ? "" : "s")}.");
                 if (minutesLeft != 0) continue;
                 switch (t.Action)

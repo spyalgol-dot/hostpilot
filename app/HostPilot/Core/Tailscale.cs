@@ -153,38 +153,7 @@ public static partial class Tailscale
     /// Asks the home router over UPnP what it thinks its internet address is (read-only: finds the router with an
     /// SSDP search, reads its device description, calls GetExternalIPAddress). Null when there's no UPnP router.
     /// </summary>
-    public static async Task<string?> RouterWanAsync()
-    {
-        try
-        {
-            using var udp = new System.Net.Sockets.UdpClient(0);
-            var search = System.Text.Encoding.ASCII.GetBytes(
-                "M-SEARCH * HTTP/1.1\r\nHOST: 239.255.255.250:1900\r\nMAN: \"ssdp:discover\"\r\nMX: 2\r\nST: urn:schemas-upnp-org:device:InternetGatewayDevice:1\r\n\r\n");
-            await udp.SendAsync(search, new System.Net.IPEndPoint(System.Net.IPAddress.Parse("239.255.255.250"), 1900));
-            using var wait = new CancellationTokenSource(TimeSpan.FromSeconds(3));
-            var reply = System.Text.Encoding.ASCII.GetString((await udp.ReceiveAsync(wait.Token)).Buffer);
-            var location = Regex.Match(reply, @"(?im)^location:\s*(\S+)").Groups[1].Value;
-            if (!Uri.TryCreate(location, UriKind.Absolute, out var loc) || !IsSharedOrPrivate(System.Net.IPAddress.Parse(loc.Host))) return null;
-
-            var desc = await Http.Client.GetStringAsync(loc, wait.Token);
-            var svc = Regex.Match(desc, @"<serviceType>(urn:schemas-upnp-org:service:WAN(?:IP|PPP)Connection:\d)</serviceType>.*?<controlURL>([^<]+)</controlURL>", RegexOptions.Singleline);
-            if (!svc.Success) return null;
-            var type = svc.Groups[1].Value;
-            using var req = new HttpRequestMessage(HttpMethod.Post, new Uri(loc, svc.Groups[2].Value))
-            {
-                Content = new StringContent(
-                    $"<?xml version=\"1.0\"?><s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\">" +
-                    $"<s:Body><u:GetExternalIPAddress xmlns:u=\"{type}\"/></s:Body></s:Envelope>", System.Text.Encoding.UTF8, "text/xml"),
-            };
-            req.Headers.Add("SOAPAction", $"\"{type}#GetExternalIPAddress\"");
-            using var res = await Http.Client.SendAsync(req, wait.Token);
-            return Regex.Match(await res.Content.ReadAsStringAsync(wait.Token), @"<NewExternalIPAddress>([^<]+)<").Groups[1].Value is { Length: > 0 } ip ? ip : null;
-        }
-        catch (Exception e) when (e is System.Net.Sockets.SocketException or OperationCanceledException or HttpRequestException or FormatException)
-        {
-            return null;
-        }
-    }
+    public static Task<string?> RouterWanAsync() => Upnp.ExternalIpAsync();
 
     static readonly HashSet<string> _nudging = [];
     /// <summary>Per friend: failed tries in a row, and when to try again.</summary>

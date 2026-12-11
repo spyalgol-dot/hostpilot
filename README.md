@@ -5,7 +5,8 @@ HostPilot checks for new versions itself and updates in one click; your servers 
 
 Host Minecraft servers for your friends from one desktop app: create or import (from Auto-MCS) Fabric servers,
 run them detached with a live console, and, with the HostPilot Link mod, see and edit every player's
-inventory, ender chest, position and stats.
+inventory, ender chest, position and stats. HostPilot also hosts a few other games' dedicated servers, and friends
+can join over Tailscale or one of the free alternatives below.
 
 - `app/` .NET 8 desktop app (WPF + WebView2) with the backend built in
 - `app/HostPilot/wwwroot/` the panel UI (Preact + htm, no build step)
@@ -14,12 +15,57 @@ inventory, ender chest, position and stats.
 
 Data lives in `%LOCALAPPDATA%\HostPilot`. `HOSTPILOT_HOME` overrides it (handy for test runs).
 
+## Other games
+
+**New server → Game** also offers these dedicated servers. HostPilot downloads each one with Valve's SteamCMD
+(anonymous login, no Steam account needed) into its own folder, and **Update** in Settings fetches the game's latest patch.
+
+| Game | Default ports | Notes |
+| --- | --- | --- |
+| Valheim | 2456-2457 UDP | Needs a password (5+ characters, not part of the name). Backs up `saves`. |
+| Palworld | 8211 UDP | Name, password, port and players go into `PalWorldSettings.ini`. Backs up `Pal\Saved`. |
+| Satisfactory | 7777 UDP+TCP, 8888 TCP | Claim it in the game's Server Manager. The game keeps its own autosaves in `%LOCALAPPDATA%`. |
+| Enshrouded | 15637 UDP | Name, port and slots go into `enshrouded_server.json`. Backs up `savegame`. |
+| 7 Days to Die | 26900 TCP, 26900-26902 UDP | Console commands work (over the game's localhost-only telnet). Backs up `UserData`. |
+
+These get the basics: start, stop (Ctrl+C or the game's own shutdown, so it saves), crash restarts, the game's log as
+the console, backups, a daily schedule, Discord posts and the ways to connect below. Players, chat, mods, scripts,
+the Bot and the performance checkup stay Minecraft-only, because they work through the HostPilot Link mod.
+
+## How friends join
+
+Each server picks one way in **Settings → How friends join**. All of them are free.
+
+- **Tailscale** (default): a private network. Friends install Tailscale and you share this PC with them. Name locks
+  and "only players on Tailscale" only work this way, because Tailscale tells HostPilot who each player is.
+- **playit.gg**: a free tunnel, and friends install nothing. Install playit on this PC, add a tunnel and paste its
+  address into HostPilot. The free plan has tunnel types for Minecraft Java, Valheim and Palworld (and others not
+  hosted here); custom TCP/UDP tunnels, which Satisfactory, Enshrouded and 7 Days to Die would need, are playit Premium
+  ([playit.gg](https://playit.gg)).
+- **ZeroTier**: a virtual LAN like Tailscale. The free Personal plan is one network of up to 10 devices for
+  non-commercial use ([zerotier.com/pricing](https://www.zerotier.com/pricing/)). HostPilot shows this PC's ZeroTier address.
+- **Radmin VPN**: a free virtual LAN for Windows. Friends join your Radmin network; HostPilot shows its address.
+- **Open ports on my router**: HostPilot asks the router over UPnP to forward the server's ports and shows your
+  internet address. It refuses when the internet provider shares one address between homes (carrier-grade NAT),
+  where forwarded ports can't reach you. Ports close again when you switch away, change the port or delete the server.
+
+A Minecraft server that allows TLauncher players (`online-mode=false`) can't use playit.gg or router ports:
+playit's agent delivers every player from 127.0.0.1, and router ports let in anyone, so nobody could be told apart
+from the host and anyone could join under your name. Use Tailscale, ZeroTier or Radmin VPN for those, or require
+real Minecraft accounts.
+
+Cloudflare Tunnel and ngrok aren't offered: neither carries UDP (which every game here except Minecraft needs), and
+Cloudflare Tunnel makes each friend run `cloudflared` too.
+
+HostPilot doesn't install, sign in to or configure any of these apps; it finds them on this PC and shows the address.
+
 ## Releasing
 
 From this PC (GitHub Actions doesn't run on this account): commit, then
 
 ```
-.uildelease.ps1 -Version 0.2.0
+.uild
+elease.ps1 -Version 0.2.0
 ```
 
 It runs the tests, builds the versioned installer, tags, and publishes the GitHub release that installed copies

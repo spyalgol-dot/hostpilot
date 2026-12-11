@@ -1,6 +1,7 @@
 import { html, useState, useRef, useEffect } from './vendor/preact-htm.js';
 import { api } from './api.js';
 import { Icon } from './icons.js';
+import { HowFriendsJoin } from './games.js';
 
 const fmtGb = mb => `${(mb / 1024).toFixed(mb % 1024 ? 1 : 0)} GB`;
 const ago = t => {
@@ -158,7 +159,7 @@ export function Overview({ server, live, hist, onJob, goto }) {
             <button class="btn" onClick=${() => goto('world')}><${Icon} name="world" /> Import a world</button>
           </div>
         </section>
-        <${Connection} server=${server} />
+        ${!server.connection || server.connection === 'tailscale' ? html`<${Connection} server=${server} />` : html`<${HowFriendsJoin} server=${server} />`}
         <section class="card">
           <h3><${Icon} name="user" /> Server icon</h3>
           <div class="row">
@@ -172,6 +173,42 @@ export function Overview({ server, live, hist, onJob, goto }) {
             ${server.icon > 0 && html`<button class="btn ghost" onClick=${() => run(() => api('DELETE', `/servers/${server.id}/icon`))}>Remove</button>`}
             <input ref=${pick} type="file" accept="image/*" hidden onChange=${e => e.target.files[0] && upload(e.target.files[0])} />
           </div>
+        </section>
+      </div>
+    </div>`;
+}
+
+/** Overview for games other than Minecraft: load, the quick actions that apply, and how friends join. */
+export function GameOverview({ server, hist, onJob, goto }) {
+  const [err, setErr] = useState('');
+  const up = server.state === 'running' || server.state === 'starting';
+  const h = hist || [];
+  const run = async f => { setErr(''); try { await f(); } catch (e) { setErr(e.message); } };
+  return html`
+    ${err && html`<div class="err">${err}</div>`}
+    <div class="stats">
+      <${Stat} icon="players" label="Players" value=${html`–<small> / ${server.maxPlayers}</small>`} sub=${`${server.gameName} doesn't tell HostPilot who's online`} />
+      <${Stat} icon="cpu" label="CPU" value=${up ? `${server.cpu}%` : '–'} sub="Of the whole PC">
+        <${Spark} points=${h.map(p => p.cpu)} max=${100} /><//>
+      <${Stat} icon="memory" label="Memory" value=${up ? fmtGb(server.ramMb) : '–'} sub="Used by the server">
+        <${Spark} points=${h.map(p => p.ram)} max=${0} color="var(--violet)" /><//>
+    </div>
+    <div class="ov-grid">
+      <div class="ov-col">
+        <${HowFriendsJoin} server=${server} />
+      </div>
+      <div class="ov-col">
+        <section class="card">
+          <h3><${Icon} name="bolt" /> Quick actions</h3>
+          <div class="quick">
+            ${server.canBackup && html`<button class="btn" onClick=${() => run(async () => onJob(await api('POST', `/servers/${server.id}/backups`)))}><${Icon} name="backup" /> Back up now</button>`}
+            <button class="btn" onClick=${() => goto('files')}><${Icon} name="files" /> Browse files</button>
+            <button class="btn" disabled=${up} title=${up ? 'Stop the server first' : ''} onClick=${() => run(async () => onJob(await api('POST', `/servers/${server.id}/game-update`)))}><${Icon} name="download" /> Update ${server.gameName}</button>
+          </div>
+        </section>
+        <section class="card">
+          <h3><${Icon} name="world" /> Ports</h3>
+          <ul class="tune-list">${server.ports.map(p => html`<li><code>${p.port} ${p.proto.toUpperCase()}</code> ${p.what}</li>`)}</ul>
         </section>
       </div>
     </div>`;

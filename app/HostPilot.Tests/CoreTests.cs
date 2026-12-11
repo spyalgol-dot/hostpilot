@@ -879,3 +879,153 @@ public class MapPresetTests
         Assert.Contains("-XX:G1PeriodicGCInterval=60000", Java.Flags(4096, 25));
     }
 }
+
+public class GameTests : IDisposable
+{
+    readonly string _dir = Path.Combine(Path.GetTempPath(), "hp-game-" + Guid.NewGuid().ToString("N"));
+
+    public GameTests() => Directory.CreateDirectory(_dir);
+    public void Dispose() => Directory.Delete(_dir, true);
+
+    GameSetup Setup(string name = "Vikings", int port = 2456, string? password = "hunter22", int players = 10, int console = 8081) =>
+        new(_dir, name, port, password, players, console);
+
+    [Fact]
+    public void UnknownGamesAreMinecraft() // hostpilot.json from before other games has no "game" at all
+    {
+        Assert.Equal(Games.Minecraft, Games.Get(null).Id);
+        Assert.Equal(Games.Minecraft, Games.Get("nope").Id);
+        Assert.Equal("valheim", Games.Get("Valheim").Id);
+        File.WriteAllText(Path.Combine(_dir, ServerConfig.FileName), """{"Name":"Old","RamMb":4096}""");
+        var c = ServerConfig.Load(_dir);
+        Assert.Equal(Games.Minecraft, c.Game);
+        Assert.Equal(Connections.Tailscale, c.Connection);
+    }
+
+    [Fact]
+    public void PortsFollowTheBasePort()
+    {
+        Assert.Equal([(2500, "udp", "game"), (2501, "udp", "query")], Games.Get("valheim").PortsFor(2500));
+        Assert.Contains((8888, "tcp", "reliable messaging"), Games.Get("satisfactory").PortsFor(7777));
+    }
+
+    [Fact]
+    public void KeepsQuotesOutOfGameSettings()
+    {
+        Assert.True(Games.SafeText("Friends' Vikings"));
+        Assert.False(Games.SafeText("a\" -public 1"));
+        Assert.False(Games.SafeText("line\nbreak"));
+        Assert.False(Games.SafeText(new string('a', 65)));
+    }
+
+    [Fact]
+    public void ValheimRefusesPasswordsItWontStartWith()
+    {
+        var v = Games.Get("valheim");
+        Assert.Null(v.Check(Setup()));
+        Assert.NotNull(v.Check(Setup(password: "abc")));
+        Assert.NotNull(v.Check(Setup(name: "Hunter22 world")));
+        Assert.Contains("hunter22", v.Args(Setup()));
+    }
+
+    [Fact]
+    public void WritesPalworldSettings()
+    {
+        File.WriteAllText(Path.Combine(_dir, "DefaultPalWorldSettings.ini"),
+            "[/Script/Pal.PalGameWorldSettings]\nOptionSettings=(Difficulty=None,ServerPlayerMaxNum=32,ServerName=\"Default Palworld Server\",ServerPassword=\"\",PublicPort=8211,RCONEnabled=False)\n");
+        Games.Get("palworld").Prepare!(Setup(name: "Pals $1", port: 8300, password: "pw", players: 8));
+        var ini = File.ReadAllText(Path.Combine(_dir, @"Pal\Saved\Config\WindowsServer\PalWorldSettings.ini"));
+        Assert.Contains("ServerName=\"Pals $1\"", ini);
+        Assert.Contains("ServerPassword=\"pw\"", ini);
+        Assert.Contains("PublicPort=8300,", ini);
+        Assert.Contains("ServerPlayerMaxNum=8,", ini);
+        Assert.Contains("Difficulty=None", ini);
+        Assert.Contains("RCONEnabled=False)", ini);
+    }
+
+    [Fact]
+    public void WritesSevenDaysConfigBesideTheOriginal()
+    {
+        File.WriteAllText(Path.Combine(_dir, "serverconfig.xml"),
+            "<ServerSettings><property name=\"ServerName\" value=\"My Game Host\" /><property name=\"ServerPort\" value=\"26900\" /><property name=\"GameDifficulty\" value=\"1\" /></ServerSettings>");
+        Games.Get("7dtd").Prepare!(Setup(name: "Zombies", port: 27000, password: null, console: 8090));
+        var x = System.Xml.Linq.XDocument.Load(Path.Combine(_dir, "hostpilot-serverconfig.xml"));
+        string? Get(string n) => x.Root!.Elements("property").FirstOrDefault(e => (string?)e.Attribute("name") == n)?.Attribute("value")?.Value;
+        Assert.Equal("Zombies", Get("ServerName"));
+        Assert.Equal("27000", Get("ServerPort"));
+        Assert.Equal("1", Get("GameDifficulty"));
+        Assert.Equal("8090", Get("TelnetPort"));
+        Assert.Equal("", Get("TelnetPassword"));
+        Assert.Equal(Path.Combine(_dir, "UserData"), Get("UserDataFolder"));
+        Assert.Contains("My Game Host", File.ReadAllText(Path.Combine(_dir, "serverconfig.xml"))); // the game's own copy is left alone
+    }
+
+    [Fact]
+    public void WritesEnshroudedConfig()
+    {
+        Games.Get("enshrouded").Prepare!(Setup(name: "Embervale", port: 15700, players: 40));
+        var j = JsonNode.Parse(File.ReadAllText(Path.Combine(_dir, "enshrouded_server.json")))!;
+        Assert.Equal("Embervale", (string?)j["name"]);
+        Assert.Equal(15700, (int)j["queryPort"]!);
+        Assert.Equal(16, (int)j["slotCount"]!); // the game's limit
+        Assert.Equal("./savegame", (string?)j["saveDirectory"]);
+    }
+}
+
+public class ConnectionTests : IDisposable
+{
+    readonly string _dir = Path.Combine(Path.GetTempPath(), "hp-conn-" + Guid.NewGuid().ToString("N"));
+
+    public ConnectionTests() => Directory.CreateDirectory(_dir);
+    public void Dispose() => Directory.Delete(_dir, true);
+
+    ServerInstance Server(string game, bool cracked, Action<ServerConfig>? config = null)
+    {
+        var c = new ServerConfig { Name = "Test", Game = game, GamePort = 2456 };
+        config?.Invoke(c);
+        c.Save(_dir);
+        File.WriteAllText(Path.Combine(_dir, "server.properties"), $"online-mode={(cracked ? "false" : "true")}\nserver-port=25565\n");
+        return new ServerInstance(_dir, new Hub());
+    }
+
+    [Fact]
+    public void PlayitAddressesAreJustAHostAndPort()
+    {
+        Assert.Equal("abc.joinmc.link", Connections.CleanAddress(" https://abc.joinmc.link/ "));
+        Assert.Equal("147.185.221.1:12345", Connections.CleanAddress("147.185.221.1:12345"));
+        Assert.Equal("", Connections.CleanAddress(""));
+        Assert.Null(Connections.CleanAddress("abc.joinmc.link/../x"));
+        Assert.Null(Connections.CleanAddress("a b"));
+    }
+
+    [Fact]
+    public void CrackedMinecraftStaysOffPublicTunnels() // anyone could join as the host: playit makes every player look local
+    {
+        var s = Server(Games.Minecraft, cracked: true);
+        Assert.NotNull(Connections.Blocked(s, Connections.Playit));
+        Assert.NotNull(Connections.Blocked(s, Connections.Router));
+        Assert.Null(Connections.Blocked(s, Connections.ZeroTier));
+        Assert.Null(Connections.Blocked(s, Connections.Tailscale));
+        s.Scripts.Dispose();
+        var premium = Server(Games.Minecraft, cracked: false);
+        Assert.Null(Connections.Blocked(premium, Connections.Playit));
+        premium.Scripts.Dispose();
+        var valheim = Server("valheim", cracked: true); // server.properties means nothing to other games
+        Assert.Null(Connections.Blocked(valheim, Connections.Router));
+        Assert.Equal(2457, valheim.Ports[1].port);
+        valheim.Scripts.Dispose();
+    }
+
+    [Fact]
+    public void NameLocksOnlyApplyOverTailscale()
+    {
+        void Locks(ServerConfig c) { c.LockNames = true; c.NameLocks["Steve"] = "u1"; }
+        var zt = Server(Games.Minecraft, cracked: true, c => { Locks(c); c.Connection = Connections.ZeroTier; });
+        Assert.Empty(LinkSetup.Settings(zt)["nameLocks"]!.AsObject());
+        Assert.False((bool)LinkSetup.Settings(zt)["tailscaleOnly"]!);
+        zt.Scripts.Dispose();
+        var ts = Server(Games.Minecraft, cracked: true, Locks);
+        Assert.Equal("u1", (string?)LinkSetup.Settings(ts)["nameLocks"]!["Steve"]);
+        ts.Scripts.Dispose();
+    }
+}

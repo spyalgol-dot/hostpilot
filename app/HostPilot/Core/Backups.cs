@@ -21,9 +21,13 @@ public static class Backups
 
     public static async Task<string> CreateAsync(ServerInstance s, string reason, IProgress<string>? log = null, CancellationToken ct = default)
     {
+        if (!s.IsMinecraft && s.Game.SaveDir == null)
+            throw new InvalidOperationException($"{s.Game.Name} keeps its saves outside the server folder and makes its own autosaves.");
         Directory.CreateDirectory(Dir(s));
         var file = Path.Combine(Dir(s), $"{DateTime.Now:yyyyMMdd-HHmmss}-{reason}.zip");
-        var live = s.State == ServerState.Running;
+        // Minecraft pauses saving for a clean copy. Other games write their saves in one go, so a copy taken while
+        // they run is the last save (the game's own save files are what backups keep there, not the multi-GB game).
+        var live = s.State == ServerState.Running && s.IsMinecraft;
         if (live)
         {
             await s.SendAsync("save-off");
@@ -35,7 +39,9 @@ public static class Backups
             await Task.Run(() =>
             {
                 using var zip = ZipFile.Open(file + ".part", ZipArchiveMode.Create);
-                foreach (var f in Directory.EnumerateFiles(s.Dir, "*", SearchOption.AllDirectories))
+                var from = s.IsMinecraft ? s.Dir : s.WorldDir;
+                Directory.CreateDirectory(from);
+                foreach (var f in Directory.EnumerateFiles(from, "*", SearchOption.AllDirectories))
                 {
                     ct.ThrowIfCancellationRequested();
                     var rel = Path.GetRelativePath(s.Dir, f);
@@ -78,8 +84,14 @@ public static class Backups
         using var zip = ZipFile.OpenRead(path);
         var tops = zip.Entries.Select(e => e.FullName.Split('/')[0]).Distinct().ToList();
         // Replace whole folders the backup has (world, mods, config) so nothing newer is left mixed in.
-        foreach (var top in tops.Where(t => Directory.Exists(Path.Combine(s.Dir, t)) && !Skip.Contains(t)))
-            Directory.Delete(Path.Combine(s.Dir, top), true);
+        // Other games: only their save folder, never the game itself.
+        if (!s.IsMinecraft)
+        {
+            if (Directory.Exists(s.WorldDir)) Directory.Delete(s.WorldDir, true);
+        }
+        else
+            foreach (var top in tops.Where(t => Directory.Exists(Path.Combine(s.Dir, t)) && !Skip.Contains(t)))
+                Directory.Delete(Path.Combine(s.Dir, top), true);
         log.Report("Restoring…");
         var root = Path.GetFullPath(s.Dir) + Path.DirectorySeparatorChar;
         foreach (var e in zip.Entries.Where(e => !e.FullName.EndsWith('/')))

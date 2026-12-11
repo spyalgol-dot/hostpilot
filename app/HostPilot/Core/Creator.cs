@@ -2,6 +2,8 @@ namespace HostPilot.Core;
 
 public sealed record CreateRequest(string Name, string McVersion, int RamMb, int Port, bool AllowCracked, bool AcceptEula, bool Optimize = true);
 
+public sealed record GameCreateRequest(string Game, string Name, int Port, string? Password, int MaxPlayers);
+
 /// <summary>Builds a ready-to-start Fabric server folder.</summary>
 public static class Creator
 {
@@ -62,5 +64,59 @@ public static class Creator
             try { Directory.Delete(dir, true); } catch (IOException) { }
             throw;
         }
+    }
+
+    /// <summary>Downloads another game's dedicated server with SteamCMD into a new server folder.</summary>
+    public static async Task<string> CreateGameAsync(GameCreateRequest r, IProgress<string> log, CancellationToken ct = default)
+    {
+        if (!Games.Known(r.Game) || Games.Get(r.Game).Id == Games.Minecraft) throw new InvalidOperationException("Pick a game.");
+        var game = Games.Get(r.Game);
+        var name = r.Name?.Trim() ?? "";
+        var password = string.IsNullOrEmpty(r.Password) ? null : r.Password;
+        if (name.Length == 0) throw new InvalidOperationException("Give the server a name.");
+        if (!Games.SafeText(name) || !Games.SafeText(password))
+            throw new InvalidOperationException("Use up to 64 characters without quotes (\") in the name and password.");
+        if (r.Port is < 1024 or > 65000) throw new InvalidOperationException("Pick a port between 1024 and 65000.");
+        if (game.NeedsPassword && password == null) throw new InvalidOperationException($"{game.Name} needs a password.");
+        var max = Math.Clamp(r.MaxPlayers, 1, 64);
+        if (game.Check(new GameSetup("", name, r.Port, password, max, 0)) is { } problem) throw new InvalidOperationException(problem);
+
+        var dir = Paths.NewServerDir(name);
+        try
+        {
+            log.Report($"Downloading the {game.Name} dedicated server with SteamCMD. The first download can be a few GB.");
+            await SteamCmd.InstallAsync(game.SteamAppId, dir, log, ct);
+            if (!File.Exists(Path.Combine(dir, game.Exe)))
+                throw new InvalidOperationException($"The download finished, but {game.Exe} isn't there. Try creating it again.");
+            new ServerConfig
+            {
+                Name = name,
+                Game = game.Id,
+                GamePort = r.Port,
+                GamePassword = password,
+                MaxPlayers = max,
+                ConsolePort = game.TelnetConsole ? Net.FreePort(8081) : 0,
+                Loader = "",
+                // No save folder of its own (Satisfactory): the game keeps its own autosaves.
+                BackupEveryHours = game.SaveDir == null ? 0 : 12,
+            }.Save(dir);
+            log.Report("Server created.");
+            return dir;
+        }
+        catch
+        {
+            try { Directory.Delete(dir, true); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+            throw;
+        }
+    }
+
+    /// <summary>Updates another game's server to Steam's latest build (the game updates; saves and settings stay).</summary>
+    public static async Task UpdateGameAsync(ServerInstance s, IProgress<string> log, CancellationToken ct = default)
+    {
+        if (s.IsMinecraft) throw new InvalidOperationException("Minecraft servers update from the Mods tab.");
+        if (s.IsRunning) throw new InvalidOperationException("Stop the server first.");
+        log.Report($"Updating {s.Game.Name} with SteamCMD…");
+        await SteamCmd.InstallAsync(s.Game.SteamAppId, s.Dir, log, ct);
+        log.Report("Up to date.");
     }
 }

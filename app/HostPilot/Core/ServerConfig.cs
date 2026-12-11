@@ -7,6 +7,21 @@ public sealed class ServerConfig
     public const string FileName = "hostpilot.json";
 
     public string Name { get; set; } = "";
+    /// <summary>"minecraft" (everything below applies) or another game from Games.All. Older files have no value: Minecraft.</summary>
+    public string Game { get; set; } = Games.Minecraft;
+    /// <summary>Other games: the port friends connect to (Minecraft keeps its port in server.properties).</summary>
+    public int GamePort { get; set; }
+    /// <summary>Other games: the join password, written into the game's own config.</summary>
+    public string? GamePassword { get; set; }
+    public int MaxPlayers { get; set; } = 10;
+    /// <summary>7 Days to Die: the localhost-only telnet port HostPilot sends commands to.</summary>
+    public int ConsolePort { get; set; }
+    /// <summary>How friends reach this server: tailscale, playit, zerotier, radmin or router (see Connections).</summary>
+    public string Connection { get; set; } = "tailscale";
+    /// <summary>The address playit.gg gave this server's tunnel, pasted from playit's dashboard.</summary>
+    public string? PublicAddress { get; set; }
+    /// <summary>True while HostPilot has this server's ports open on the router (UPnP), so they can be closed again.</summary>
+    public bool RouterPortsOpen { get; set; }
     public string McVersion { get; set; } = "";
     public string Loader { get; set; } = "fabric";
     public string? LoaderVersion { get; set; }
@@ -21,7 +36,7 @@ public sealed class ServerConfig
     public string? ImportedFrom { get; set; }
     /// <summary>Shared secret the Link mod presents when it connects back to the app.</summary>
     public string? LinkToken { get; set; }
-    /// <summary>With TLauncher players allowed: only Tailscale and this PC may join.</summary>
+    /// <summary>With TLauncher players allowed: only Tailscale and this PC may join (when friends connect over Tailscale).</summary>
     public bool TailscaleOnly { get; set; } = true;
     /// <summary>Lock each player name to the Tailscale account it first joined from.</summary>
     public bool LockNames { get; set; } = true;
