@@ -3,7 +3,8 @@ import { api } from './api.js';
 import { Players } from './players.js';
 import { ModsTab, ModrinthSearch } from './mods.js';
 import { WorldTab, CrashBox, DiscordCard } from './world.js';
-import { Overview, health } from './overview.js';
+import { Overview, GameOverview, health } from './overview.js';
+import { HowFriendsJoin, GameWorldTab, CopyAddress } from './games.js';
 import { FilesTab } from './files.js';
 import { Icon } from './icons.js';
 import { Palette } from './palette.js';
@@ -116,6 +117,8 @@ function useLive() {
 // ---------- small pieces ----------
 
 const fmtGb = mb => `${(mb / 1024).toFixed(mb % 1024 ? 1 : 0)} GB`;
+const isMc = s => !s.game || s.game === 'minecraft';
+const kindName = s => isMc(s) ? `${loaderName(s.loader)} ${s.mcVersion}` : s.gameName;
 const loaderName = l => ({ fabric: 'Fabric', forge: 'Forge', neoforge: 'NeoForge', quilt: 'Quilt', paper: 'Paper', vanilla: 'Vanilla' }[l] || l);
 
 function Modal({ title, onClose, children }) {
@@ -147,7 +150,57 @@ function RamSlider({ value, onChange, system }) {
 
 // ---------- dialogs ----------
 
-function NewServer({ onClose, onCreated }) {
+/** New server: Minecraft (Fabric) or one of the other games HostPilot can host. */
+function NewServer(props) {
+  const [games, setGames] = useState(null);
+  const [game, setGame] = useState('minecraft');
+  useEffect(() => { api('GET', '/games').then(setGames).catch(() => setGames([])); }, []);
+  const picker = games?.length > 1 && html`<label class="field"><span>Game</span>
+    <select value=${game} onChange=${e => setGame(e.target.value)}>
+      ${games.map(g => html`<option value=${g.id}>${g.id === 'minecraft' ? 'Minecraft (Fabric)' : g.name}</option>`)}</select></label>`;
+  const def = games?.find(g => g.id === game);
+  return game === 'minecraft' || !def
+    ? html`<${NewMinecraftServer} ...${props} picker=${picker} />`
+    : html`<${NewGameServer} key=${game} ...${props} game=${def} picker=${picker} />`;
+}
+
+function NewGameServer({ game, picker, onClose, onCreated }) {
+  const [f, setF] = useState({ name: '', port: game.defaultPort, password: '', maxPlayers: 10 });
+  const [err, setErr] = useState('');
+  const [busy, setBusy] = useState(false);
+  const set = (k, v) => setF(x => ({ ...x, [k]: v }));
+  useEffect(() => { api('GET', `/free-port?game=${game.id}`).then(p => set('port', p)).catch(() => {}); }, []);
+  const create = async () => {
+    setErr(''); setBusy(true);
+    try { onCreated(await api('POST', '/games/servers', { game: game.id, name: f.name.trim(), port: f.port, password: f.password || null, maxPlayers: f.maxPlayers })); }
+    catch (e) { setErr(e.message); setBusy(false); }
+  };
+  const ready = f.name.trim() && (!game.needsPassword || f.password) && !busy;
+  const ports = game.ports.map(p => `${f.port + p.offset} ${p.proto.toUpperCase()}`).join(', ');
+  return html`<${Modal} title="New server" onClose=${onClose}>
+    ${picker}
+    ${game.notes && html`<p class="sub" style="margin-top:-4px">${game.notes}</p>`}
+    <label class="field"><span>Name</span>
+      <input type="text" value=${f.name} placeholder="Friends' ${game.name}" maxlength="64" onInput=${e => set('name', e.target.value)} autofocus /></label>
+    <div class="grid2">
+      <label class="field"><span>Port</span>
+        <input type="number" value=${f.port} onInput=${e => set('port', +e.target.value)} /><small>Uses ${ports}.</small></label>
+      <label class="field"><span>Players</span>
+        <input type="number" min="1" max="64" value=${f.maxPlayers} onInput=${e => set('maxPlayers', +e.target.value)} /></label>
+    </div>
+    <label class="field"><span>Password${game.needsPassword ? '' : ' (optional)'}</span>
+      <input type="text" value=${f.password} maxlength="64" onInput=${e => set('password', e.target.value)} />
+      <small>Friends type it when they join.${game.needsPassword ? ` ${game.name} needs one.` : ''}</small></label>
+    <p class="sub">HostPilot downloads the dedicated server with Valve's SteamCMD (no Steam account needed). It's a few GB, so the first download takes a while.</p>
+    ${err && html`<div class="err">${err}</div>`}
+    <div class="foot">
+      <button class="btn ghost" onClick=${onClose}>Cancel</button>
+      <button class="btn primary" onClick=${create} disabled=${!ready}>Create server</button>
+    </div>
+  <//>`;
+}
+
+function NewMinecraftServer({ onClose, onCreated, picker }) {
   const [versions, setVersions] = useState(null);
   const [system, setSystem] = useState(null);
   const [f, setF] = useState({ name: '', mcVersion: '', ramMb: 4096, port: 25565, allowCracked: true, acceptEula: false, optimize: true });
@@ -177,7 +230,8 @@ function NewServer({ onClose, onCreated }) {
   };
   const ready = f.name.trim() && f.acceptEula && (mode === 'fresh' ? f.mcVersion : pack || file);
 
-  return html`<${Modal} title="New Fabric server" onClose=${onClose}>
+  return html`<${Modal} title=${picker ? 'New server' : 'New Fabric server'} onClose=${onClose}>
+    ${picker}
     <div class="seg">
       <button class=${mode === 'fresh' ? 'on' : ''} onClick=${() => setMode('fresh')}>Fresh server</button>
       <button class=${mode === 'pack' ? 'on' : ''} onClick=${() => setMode('pack')}>From a modpack</button>
@@ -197,7 +251,7 @@ function NewServer({ onClose, onCreated }) {
     </div>
     <${RamSlider} value=${f.ramMb} onChange=${v => set('ramMb', v)} system=${system} />
     <${Check} checked=${f.allowCracked} onChange=${v => set('allowCracked', v)}
-      label="Allow TLauncher (non-premium) players" hint="Turns off Mojang login checks. Keep the server reachable only over Tailscale." />
+      label="Allow TLauncher (non-premium) players" hint="Turns off Mojang login checks. Keep the server reachable only over Tailscale, ZeroTier or Radmin VPN." />
     ${mode === 'fresh' && html`<${Check} checked=${f.optimize} onChange=${v => set('optimize', v)}
       label="Add performance mods (recommended)" hint="Lithium, C2ME, FerriteCore, ScalableLux, Krypton, spark and Chunky. Server-side only: players don't need them." />`}
     <${Check} checked=${f.acceptEula} onChange=${v => set('acceptEula', v)}
@@ -342,7 +396,8 @@ function Console({ server, lines }) {
     return out;
   }, [shown]);
   const [expanded, setExpanded] = useState({});
-  const insights = useMemo(() => explain((lines || []).slice(-400)), [lines]);
+  const mc = isMc(server);
+  const insights = useMemo(() => mc ? explain((lines || []).slice(-400)) : [], [lines, mc]);
 
   return html`
     <div class="console-bar row">
@@ -359,17 +414,18 @@ function Console({ server, lines }) {
       ${lines?.length > 0 && shown.length === 0 && html`<div class="sub">Nothing matches.</div>`}
     </div>
     ${err && html`<div class="err">${err}</div>`}
-    <div class="quick-cmds">${QUICK.map(([label, c]) => html`<button class="btn small" disabled=${!up} title=${c} onClick=${() => send(c)}>${label}</button>`)}</div>
-    <div class="cmdline">
+    ${mc && html`<div class="quick-cmds">${QUICK.map(([label, c]) => html`<button class="btn small" disabled=${!up} title=${c} onClick=${() => send(c)}>${label}</button>`)}</div>`}
+    ${!server.takesCommands && html`<p class="sub" style="margin:8px 0 0">${server.gameName} doesn't take commands from HostPilot. Use the game's own admin tools in game.</p>`}
+    ${server.takesCommands && html`<div class="cmdline">
       ${open && html`<ul class="suggest" role="listbox">${sug.list.map((s, n) => html`<li role="option" aria-selected=${n === sug.i} class=${n === sug.i ? 'on' : ''}
           onMouseDown=${e => { e.preventDefault(); accept(s); }}><code>${s.text}</code></li>`)}
         <li class="suggest-hint"><kbd>Tab</kbd> complete · <kbd>↑</kbd><kbd>↓</kbd> choose</li></ul>`}
-      <span class="prompt">/</span>
+      ${mc && html`<span class="prompt">/</span>`}
       <input type="text" value=${cmd} onInput=${e => setCmd(e.target.value)} onKeyDown=${key} autocomplete="off"
-        placeholder=${up ? 'Type a command: say hi, op Steve, gamerule… (Tab completes)' : 'Start the server to send commands'}
+        placeholder=${!up ? 'Start the server to send commands' : mc ? 'Type a command: say hi, op Steve, gamerule… (Tab completes)' : 'Type a command: help, say "hi", kick…'}
         disabled=${!up} aria-label="Server command" aria-autocomplete="list" />
       <button class="btn" onClick=${() => send()} disabled=${!up}><${Icon} name="send" /> Run</button>
-    </div>`;
+    </div>`}`;
 }
 
 const PROPS = [
@@ -475,12 +531,13 @@ Move everyone's save files to their new IDs now? (A backup is made first. The se
         label="Allow fast movement (no rubber-banding)"
         hint="Stops Minecraft snapping fast boats (ice roads), elytra and laggy friends back (&quot;moved too quickly!&quot;). The speed check is anti-cheat: fine among friends. Applies right away." />
     </div>
+    <${HowFriendsJoin} server=${server} />
     <div class="card"><h3>Who can join</h3>
       <${Check} checked=${cfg('tailscaleOnly')} onChange=${v => setCfg('tailscaleOnly', v)}
         label="Only players on Tailscale (when TLauncher players are allowed)" hint="Without Mojang logins, this stops strangers from the internet joining under any name." />
       <${Check} checked=${cfg('lockNames')} onChange=${v => setCfg('lockNames', v)}
         label="Lock each name to its Tailscale account" hint="The first account a name joins from owns it, so nobody can log in as you or your friends. Unlock a name on the Players tab." />
-      <p class="sub" style="margin:0">These need the HostPilot Link mod (Fabric 26.3).</p>
+      <p class="sub" style="margin:0">These need the HostPilot Link mod (Fabric 26.3), and only apply when friends join over Tailscale.</p>
     </div>
     <div class="card"><h3><${Icon} name="lock" /> Owners' privacy</h3>
       <${Check} checked=${cfg('hideOwnerCommands')} onChange=${v => setCfg('hideOwnerCommands', v)}
@@ -537,18 +594,77 @@ Move everyone's save files to their new IDs now? (A backup is made first. The se
 }
 
 
+/** Settings for games other than Minecraft: what the game itself is told on every start. */
+function GameSettings({ server, onJob }) {
+  const [config, setConfig] = useState(null);
+  const [edits, setEdits] = useState({});
+  const [msg, setMsg] = useState('');
+  const [err, setErr] = useState('');
+  const load = () => api('GET', `/servers/${server.id}/config`).then(c => { setConfig(c); setEdits({}); }).catch(e => setErr(e.message));
+  useEffect(() => { load(); }, [server.id]);
+  if (!config) return html`<p class="sub">${err || 'Loading…'}</p>`;
+  const cfg = k => edits[k] ?? config[k];
+  const set = (k, v) => setEdits(x => ({ ...x, [k]: v }));
+  const dirty = Object.keys(edits).length > 0;
+  const up = server.state === 'running' || server.state === 'starting';
+  const save = async () => {
+    setErr(''); setMsg('');
+    try { await api('PUT', `/servers/${server.id}/config`, edits); await load(); setMsg(up ? 'Saved. Restart the server to apply.' : 'Saved.'); } catch (e) { setErr(e.message); }
+  };
+  const update = async () => { setErr(''); try { onJob(await api('POST', `/servers/${server.id}/game-update`)); } catch (e) { setErr(e.message); } };
+  return html`
+    <div class="card"><h3>${server.gameName}</h3>
+      <label class="field"><span>Name</span>
+        <input type="text" maxlength="64" value=${cfg('name')} onInput=${e => set('name', e.target.value)} /><small>Shown in the game's server list.</small></label>
+      <div class="grid2">
+        <label class="field"><span>Port</span>
+          <input type="number" value=${cfg('gamePort')} onInput=${e => set('gamePort', +e.target.value)} />
+          <small>Also uses ${server.ports.filter(p => p.port !== server.port).map(p => `${p.port} ${p.proto.toUpperCase()}`).join(', ') || 'nothing else'}.</small></label>
+        <label class="field"><span>Players</span>
+          <input type="number" min="1" max="64" value=${cfg('maxPlayers')} onInput=${e => set('maxPlayers', +e.target.value)} /></label>
+      </div>
+      <label class="field"><span>Password</span>
+        <input type="text" maxlength="64" value=${cfg('gamePassword') || ''} onInput=${e => set('gamePassword', e.target.value)} />
+        <small>Friends type it when they join.</small></label>
+      <${Check} checked=${cfg('autoRestart')} onChange=${v => set('autoRestart', v)} label="Restart automatically after a crash" hint="Up to 3 times in 10 minutes." />
+    </div>
+    <${HowFriendsJoin} server=${server} />
+    <${DiscordCard} server=${server} />
+    <div class="card"><h3>Updates</h3>
+      <p class="sub">When ${server.gameName} gets a patch, friends can't join until the server has it too.</p>
+      <button class="btn" disabled=${up} title=${up ? 'Stop the server first' : ''} onClick=${update}><${Icon} name="download" /> Update ${server.gameName}</button>
+    </div>
+    ${err && html`<div class="err">${err}</div>`}
+    <div class="row">
+      <button class="btn primary" onClick=${save} disabled=${!dirty}>Save changes</button>
+      ${dirty && html`<button class="btn ghost" onClick=${() => setEdits({})}>Discard</button>`}
+      <span class="sub">${msg}</span>
+      <span class="spacer"></span>
+      <span class="sub">Deleting a server: Backups → Danger zone.</span>
+    </div>`;
+}
+
 let tailscale = null;
-function Invite({ port }) {
+/** The address friends join, for whichever way of connecting the server uses. */
+function Invite({ server }) {
+  const viaTs = !server.connection || server.connection === 'tailscale';
   const [ts, setTs] = useState(tailscale);
-  const [copied, setCopied] = useState(false);
-  useEffect(() => { if (!ts) api('GET', '/tailscale').then(t => { tailscale = t; setTs(t); }); }, []);
-  if (!ts) return null;
-  const address = ts.running && ts.dnsName ? `${ts.dnsName}${port === 25565 ? '' : `:${port}`}` : null;
-  const copy = () => { navigator.clipboard.writeText(address); setCopied(true); setTimeout(() => setCopied(false), 1500); };
-  return address
-    ? html`<button class="address" onClick=${copy} title="Copy the address friends type into Minecraft (over Tailscale)">
-        <${Icon} name="link" size=${14} /><code>${address}</code><span class="address-copy">${copied ? html`<${Icon} name="check" size=${14} /> Copied` : html`<${Icon} name="copy" size=${14} /> Copy`}</span></button>`
-    : html`<span class="address off"><${Icon} name="link" size=${14} />${ts.installed ? "Tailscale isn't connected: friends can't reach this PC" : 'Install Tailscale so friends can join'}</span>`;
+  const [other, setOther] = useState(null);
+  useEffect(() => { if (viaTs && !ts) api('GET', '/tailscale').then(t => { tailscale = t; setTs(t); }); }, [viaTs]);
+  useEffect(() => {
+    if (!viaTs) api('GET', `/servers/${server.id}/connection`).then(setOther).catch(() => setOther(null));
+  }, [server.id, server.connection, server.publicAddress, server.routerPortsOpen, server.port]);
+  const hidePort = isMc(server) && server.port === 25565;
+  if (viaTs) {
+    if (!ts) return null;
+    return ts.running && ts.dnsName
+      ? html`<${CopyAddress} address=${`${ts.dnsName}${hidePort ? '' : `:${server.port}`}`} title="Copy the address friends join with (over Tailscale)" />`
+      : html`<span class="address off"><${Icon} name="link" size=${14} />${ts.installed ? "Tailscale isn't connected: friends can't reach this PC" : 'Install Tailscale so friends can join'}</span>`;
+  }
+  if (!other) return null;
+  return other.address
+    ? html`<${CopyAddress} address=${other.address} />`
+    : html`<span class="address off"><${Icon} name="link" size=${14} />Finish "How friends join" in Settings so friends can reach this server</span>`;
 }
 
 const TABS = [['overview', 'Overview', 'overview'], ['console', 'Console', 'console'], ['chat', 'Chat', 'chat'], ['players', 'Players', 'players'],
@@ -566,6 +682,11 @@ function ServerView({ server, lines, system, live, hist, chat, pcmds, unread, di
   const s = server.state;
   const up = s === 'running' || s === 'starting';
   const asleep = s === 'sleeping';
+  const mc = isMc(server);
+  // Other games get the basics: no chat, players, scripts or mods (those go through Minecraft's HostPilot Link mod).
+  const tabs = mc ? TABS : TABS.filter(([k]) => ['overview', 'console', 'files', 'world', 'settings'].includes(k))
+    .map(([k, label, icon]) => k === 'world' ? [k, 'Backups', 'backup'] : [k, label, icon]);
+  if (!tabs.some(([k]) => k === tab)) tab = 'overview';
 
   return html`<main class="main">
     <header class="head">
@@ -574,10 +695,10 @@ function ServerView({ server, lines, system, live, hist, chat, pcmds, unread, di
         <div class="head-title">
           <div class="row tight"><h1>${server.name}</h1><span class=${`status ${s}`}><span class="status-dot"></span>${STATE_TEXT[s] || s}</span></div>
           <div class="head-meta">
-            <span class="meta-chip">${loaderName(server.loader)} ${server.mcVersion}</span>
+            <span class="meta-chip">${kindName(server)}</span>
             <span class="meta-chip">Port ${server.port}</span>
-            ${server.cracked && html`<span class="meta-chip">TLauncher allowed</span>`}
-            <${Invite} port=${server.port} />
+            ${mc && server.cracked && html`<span class="meta-chip">TLauncher allowed</span>`}
+            <${Invite} server=${server} />
           </div>
         </div>
         <div class="head-actions">
@@ -591,20 +712,21 @@ function ServerView({ server, lines, system, live, hist, chat, pcmds, unread, di
       <${CrashBox} server=${server} />
     </header>
     <nav class="tabs" role="tablist" aria-label="Server sections">
-      ${TABS.map(([k, label, icon]) =>
+      ${tabs.map(([k, label, icon]) =>
         html`<button class=${`tab ${tab === k ? 'active' : ''}`} role="tab" aria-selected=${tab === k} onClick=${() => setTab(k)}><${Icon} name=${icon} />${label}
           ${k === 'chat' && unread > 0 && tab !== 'chat' && html`<span class="tab-badge" aria-label=${`${unread} unread`}>${unread > 99 ? '99+' : unread}</span>`}</button>`)}
     </nav>
     <div class=${`body ${tab === 'console' || tab === 'chat' || tab === 'scripts' ? 'fill' : ''}`} key=${tab}>
       ${tab === 'chat' && html`<${ChatTab} server=${server} chat=${chat} commands=${pcmds} dispatch=${dispatch} />`}
       ${tab === 'scripts' && html`<${ScriptsTab} server=${server} />`}
-      ${tab === 'overview' && html`<${Overview} server=${server} live=${live} hist=${hist} onJob=${onJob} goto=${setTab} />`}
+      ${tab === 'overview' && (mc ? html`<${Overview} server=${server} live=${live} hist=${hist} onJob=${onJob} goto=${setTab} />`
+        : html`<${GameOverview} server=${server} hist=${hist} onJob=${onJob} goto=${setTab} />`)}
       ${tab === 'console' && html`<${Console} server=${server} lines=${lines} />`}
       ${tab === 'files' && html`<${FilesTab} server=${server} />`}
       ${tab === 'players' && html`<${Players} server=${server} live=${live} dispatch=${dispatch} />`}
       ${tab === 'mods' && html`<${ModsTab} server=${server} onJob=${onJob} />`}
-      ${tab === 'world' && html`<${WorldTab} server=${server} lines=${lines} onJob=${onJob} />`}
-      ${tab === 'settings' && html`<${Settings} server=${server} system=${system} />`}
+      ${tab === 'world' && (mc ? html`<${WorldTab} server=${server} lines=${lines} onJob=${onJob} />` : html`<${GameWorldTab} server=${server} onJob=${onJob} />`)}
+      ${tab === 'settings' && (mc ? html`<${Settings} server=${server} system=${system} />` : html`<${GameSettings} server=${server} onJob=${onJob} />`)}
     </div>
   </main>`;
 }
@@ -667,7 +789,7 @@ function ServerItem({ s, active, live, onPick }) {
     <span class="side-icon"><${SrvIcon} server=${s} /><span class=${`dot ${s.state}`}></span></span>
     <span class="grow">
       <span class="server-name">${s.name}</span>
-      <span class=${`meta ${h && h.level !== 'good' ? `hp-text ${h.level}` : ''}`}>${note} · ${loaderName(s.loader)} ${s.mcVersion}</span>
+      <span class=${`meta ${h && h.level !== 'good' ? `hp-text ${h.level}` : ''}`}>${note} · ${kindName(s)}</span>
     </span>
     ${s.state === 'running' && html`<span class="count-pill" title="Players online"><${Icon} name="user" size=${12} />${s.players.length}</span>`}
   </button>`;

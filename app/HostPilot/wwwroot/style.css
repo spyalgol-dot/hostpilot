@@ -421,6 +421,13 @@ li.on .pal-icon { color: var(--accent); background: var(--accent-soft); }
 .conn-verdict.good { background: var(--accent-soft); border-color: var(--accent); }
 .conn-verdict.warn { background: var(--warn-soft); border-color: var(--warn); }
 .conn-more { margin-top: 8px; }
+.conn-options { display: grid; gap: 6px; margin-bottom: 12px; }
+.conn-option { display: flex; gap: 10px; align-items: flex-start; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; cursor: pointer; }
+.conn-option.on { border-color: var(--accent); background: var(--accent-soft); }
+.conn-option input { margin-top: 3px; }
+.conn-option small { display: block; color: var(--muted); margin-top: 2px; }
+.conn-option small.warn-text { color: var(--warn); }
+.conn-steps { margin: 0 0 10px; padding-left: 20px; color: var(--text-2); display: grid; gap: 6px; }
 .conn-more ul { margin: 6px 0 0; padding-left: 18px; color: var(--text-2); display: grid; gap: 4px; }
 .tune { display: grid; gap: 6px; margin-top: 12px; justify-items: start; }
 .tune .sub { font-size: 12.5px; }

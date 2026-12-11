@@ -101,7 +101,28 @@ public static class WebHost
             var (direct, via) = await Tailscale.ForceDirectAsync(req.Path);
             return new { direct, via };
         });
-        api.MapGet("/free-port", () => Net.FreePort(25565, mgr.All.Select(s => s.Props().GetInt("server-port", 25565)).ToHashSet()));
+        // A free port for a new server of this game, past every port the other servers use.
+        api.MapGet("/free-port", (string? game) =>
+        {
+            var g = Games.Get(game);
+            var taken = mgr.All.SelectMany(s => s.Ports.Select(p => p.port)).ToHashSet();
+            var span = g.Ports.Max(p => p.Offset);
+            for (var p = g.DefaultPort; p < g.DefaultPort + 1000; p++)
+                if (g.Ports.All(gp => !taken.Contains(p + gp.Offset)
+                                      && (gp.Proto == "udp" ? Net.UdpPortFree(p + gp.Offset) : Net.PortFree(p + gp.Offset))))
+                    return p;
+            return g.DefaultPort + span + 1;
+        });
+        api.MapGet("/games", () => Games.All.Select(g => new
+        {
+            id = g.Id, name = g.Name, defaultPort = g.DefaultPort, needsPassword = g.NeedsPassword, notes = g.Notes,
+            playitTunnel = g.PlayitTunnel, ports = g.PortsFor(g.DefaultPort).Select(p => new { offset = p.port - g.DefaultPort, proto = p.proto, what = p.what }),
+        }));
+        api.MapPost("/games/servers", (GameCreateRequest req) => Results.Ok(mgr.RunJob($"Create {req.Name}", async log =>
+        {
+            var dir = await Creator.CreateGameAsync(req, log);
+            return mgr.Add(dir).Id;
+        })));
 
         api.MapPost("/servers", (CreateRequest req) => Results.Ok(mgr.RunJob($"Create {req.Name}", async log =>
         {
@@ -241,9 +262,60 @@ public static class WebHost
             return Task.FromResult(Results.Ok());
         }));
         one.MapGet("/config", (string id) => Try(() => Task.FromResult(Results.Ok(mgr.Get(id).Config))));
-        one.MapPut("/config", (string id, ConfigUpdate u) => Try(() =>
+        // Downloads the game's latest version with SteamCMD (games other than Minecraft).
+        one.MapPost("/game-update", (string id) => Try(() =>
         {
+            var s = mgr.Get(id);
+            if (s.IsMinecraft) throw new InvalidOperationException("Minecraft servers update from the Mods tab.");
+            if (s.IsRunning) throw new InvalidOperationException("Stop the server before updating it.");
+            return Task.FromResult(Results.Ok(mgr.RunJob($"Update {s.Config.Name}", async log =>
+            {
+                await Creator.UpdateGameAsync(s, log);
+                return s.Id;
+            })));
+        }));
+        // How friends can connect: what's on this PC, and the address to give them for the way picked.
+        one.MapGet("/connection", (string id) => Try(async () =>
+        {
+            var s = mgr.Get(id);
+            return Results.Ok(new
+            {
+                connection = s.Config.Connection, address = await Connections.AddressAsync(s), port = s.Port,
+                ports = s.Ports.Select(p => new { p.port, p.proto, p.what }), playitTunnel = s.Game.PlayitTunnel,
+                options = await Connections.DetectAsync(s),
+            });
+        }));
+        one.MapPost("/router/open", (string id) => Try(async () => Results.Ok(new { address = await Connections.OpenRouterAsync(mgr.Get(id)) })));
+        one.MapPost("/router/close", (string id) => Try(async () => { await Connections.CloseRouterAsync(mgr.Get(id)); return Results.Ok(); }));
+        one.MapPut("/config", (string id, ConfigUpdate u) => Try(async () =>
+        {
+            var server = mgr.Get(id);
             if (u.RamMb is < 512) throw new InvalidOperationException("RAM must be at least 512 MB.");
+            if (u.Connection != null)
+            {
+                if (!Connections.Known(u.Connection)) throw new InvalidOperationException("Pick one of the ways to connect.");
+                if (Connections.Blocked(server, u.Connection) is { } why) throw new InvalidOperationException(why);
+            }
+            var publicAddress = u.PublicAddress == null ? null
+                : Connections.CleanAddress(u.PublicAddress) ?? throw new InvalidOperationException("Paste just the address playit.gg shows, like name.joinmc.link or 147.185.221.1:12345.");
+            if (!server.IsMinecraft)
+            {
+                if (u.GamePort is < 1024 or > 65000) throw new InvalidOperationException("Pick a port between 1024 and 65000.");
+                if (u.MaxPlayers is < 1 or > 64) throw new InvalidOperationException("Players must be between 1 and 64.");
+                if (!Games.SafeText(u.GamePassword) || !Games.SafeText(u.Name)) throw new InvalidOperationException("Names and passwords can't contain quotes and must be 64 characters or fewer.");
+                var next = new GameSetup(server.Dir, u.Name?.Trim() ?? server.Config.Name, u.GamePort ?? server.Config.GamePort,
+                    u.GamePassword ?? server.Config.GamePassword, u.MaxPlayers ?? server.Config.MaxPlayers, server.Config.ConsolePort);
+                if (server.Game.NeedsPassword && string.IsNullOrEmpty(next.Password)) throw new InvalidOperationException($"{server.Game.Name} needs a password.");
+                if (server.Game.Check(next) is { } bad) throw new InvalidOperationException(bad);
+            }
+            // Ports the router forwards follow the server: close them when they'd point at the wrong port or way.
+            var oldPorts = server.Ports.Select(p => (p.port, p.proto)).ToList();
+            var leavingRouter = (u.Connection is { } nc && nc != Connections.Router) || (u.GamePort is { } gp && gp != server.Config.GamePort);
+            if (server.Config.RouterPortsOpen && leavingRouter)
+            {
+                try { await Connections.CloseRouterAsync(server, oldPorts); }
+                catch (InvalidOperationException) { server.UpdateConfig(c => c.RouterPortsOpen = false); }
+            }
             if (u.Schedule?.Any(t => !TimeSpan.TryParse(t.Time, out _) || t.Action is not ("restart" or "backup" or "command")) == true)
                 throw new InvalidOperationException("Each scheduled job needs a time like 05:00 and an action.");
             mgr.Get(id).UpdateConfig(c =>
@@ -266,6 +338,11 @@ public static class WebHost
                 if (u.HideOwnerCommands is { } ho) c.HideOwnerCommands = ho;
                 if (u.AllowFastMovement is { } fm) c.AllowFastMovement = fm;
                 if (u.ResetMapOnStart is { } rm) c.ResetMapOnStart = rm;
+                if (u.Connection != null) c.Connection = u.Connection;
+                if (publicAddress != null) c.PublicAddress = publicAddress.Length == 0 ? null : publicAddress;
+                if (u.GamePort is { } port) c.GamePort = port;
+                if (u.GamePassword != null) c.GamePassword = u.GamePassword;
+                if (u.MaxPlayers is { } mp) c.MaxPlayers = mp;
                 if (u.DiscordWebhook != null)
                 {
                     if (u.DiscordWebhook.Length > 0 && !Upkeep.ValidWebhook(u.DiscordWebhook))
@@ -275,9 +352,17 @@ public static class WebHost
             });
             _ = mgr.Get(id).Link?.PushSettingsAsync();
             if (u.AllowFastMovement != null) _ = mgr.Get(id).ApplyMovementRulesAsync();
-            return Task.FromResult(Results.Ok());
+            server.Push();
+            return Results.Ok();
         }));
-        one.MapDelete("", (string id) => Try(() => { mgr.Delete(id); return Task.FromResult(Results.Ok()); }));
+        one.MapDelete("", (string id) => Try(async () =>
+        {
+            var s = mgr.Get(id);
+            if (s.Config.RouterPortsOpen && !s.IsRunning)
+                try { await Connections.CloseRouterAsync(s); } catch (InvalidOperationException) { /* router gone: nothing left to close */ }
+            mgr.Delete(id);
+            return Results.Ok();
+        }));
         // Game rules (keep_inventory, pvp, ...) live in the world, not server.properties: read and set them live.
         one.MapGet("/gamerules", (string id) => Try(async () =>
         {
@@ -439,7 +524,8 @@ public sealed record ConfigUpdate(string? Name, int? RamMb, bool? AutoRestart, s
     bool? TailscaleOnly, bool? LockNames, int? SleepAfterMinutes, int? BackupEveryHours, int? BackupKeep,
     List<ScheduledTask>? Schedule, string? DiscordWebhook, bool? DiscordJoins,
     bool? Skins = null, string? SkinsFirst = null, string? MineskinKey = null, bool? HideOwnerCommands = null,
-    bool? AllowFastMovement = null, bool? ResetMapOnStart = null);
+    bool? AllowFastMovement = null, bool? ResetMapOnStart = null,
+    string? Connection = null, string? PublicAddress = null, int? GamePort = null, string? GamePassword = null, int? MaxPlayers = null);
 public sealed record MigrateRequest(bool ToOffline);
 public sealed record BotSwitch(bool On);
 public sealed record GameRule(string Name, string Value);

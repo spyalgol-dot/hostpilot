@@ -27,7 +27,7 @@ Both run on the host's PC, and both were built to stay light so the host can pla
 - The **window** is just a web page (HTML + JavaScript) shown in WebView2. Close it and HostPilot keeps running in the tray as a small background process, about 13 MB.
 - The **backend** is a local web server that only listens on this PC. It starts each Minecraft server as its own process and talks to it through RCON (the server's remote console) and its log file.
 - **HostPilot Link** is our own server-side mod. It connects back to HostPilot and streams live data: who's online, where they are, their health and inventory, chat, whispers and server performance.
-- **Friends connect over Tailscale**, a private network between our PCs, so there's no port forwarding and the server isn't open to the internet.
+- **Friends connect over Tailscale** by default, a private network between our PCs, so there's no port forwarding and the server isn't open to the internet. Each server can instead use playit.gg, ZeroTier, Radmin VPN or UPnP router ports (see the README).
 
 ## HostPilot
 
@@ -47,6 +47,7 @@ Both run on the host's PC, and both were built to stay light so the host can pla
 - Backups on a schedule, a daily restart schedule, world import/export, and a red "danger zone" for resetting the Nether/End or deleting a server.
 - **Performance check:** spots settings that cause lag (huge view distance, disk-waiting chunk saves, conflicting mods, too much memory) and fixes each with one click, plus "restart with a 30 s warning".
 - **TLauncher players:** offline mode limited to Tailscale, with each name locked to the friend's own Tailscale account so nobody can log in as someone else. Skins still show (SkinRestorer), and switching modes moves everyone's progress to their new player ID.
+- **Other games:** Valheim, Palworld, Satisfactory, Enshrouded and 7 Days to Die dedicated servers, downloaded with SteamCMD, with start/stop, crash restarts, the log as console, backups and schedules. The mod-based features stay Minecraft-only.
 - **Connection insights:** shows who's connected directly and who goes through a relay, and why.
 
 ## Scarlett

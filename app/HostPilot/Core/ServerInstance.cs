@@ -6,8 +6,9 @@ namespace HostPilot.Core;
 public enum ServerState { Stopped, Starting, Running, Stopping, Crashed }
 
 /// <summary>
-/// One server folder and its (detached) java process. Commands go over RCON and the console is
-/// read from latest.log, so the app can quit and re-attach without touching the server.
+/// One server folder and its (detached) process. For Minecraft, commands go over RCON and the console is
+/// read from latest.log, so the app can quit and re-attach without touching the server. Other games (Games.cs)
+/// run the same way: their own log file is the console, and they stop with Ctrl+C or their telnet console.
 /// </summary>
 public sealed partial class ServerInstance
 {
@@ -57,8 +58,20 @@ public sealed partial class ServerInstance
     string PidFile => Path.Combine(Dir, ".hostpilot.pid");
     string PropsPath => Path.Combine(Dir, "server.properties");
     public PropertiesFile Props() => PropertiesFile.Load(PropsPath);
-    public string WorldDir => Path.Combine(Dir, Props().Get("level-name") ?? "world");
+    public string WorldDir => IsMinecraft
+        ? Path.Combine(Dir, Props().Get("level-name") ?? "world")
+        : Path.Combine(Dir, Game.SaveDir ?? "");
     public bool IsRunning => _proc is { HasExited: false };
+
+    public GameDef Game => Games.Get(Config.Game);
+    public bool IsMinecraft => Game.Id == Games.Minecraft;
+    /// <summary>The port friends connect to.</summary>
+    public int Port => IsMinecraft ? Props().GetInt("server-port", 25565) : Config.GamePort;
+    /// <summary>Every port the server listens on, with its protocol: what the router and tunnels need.</summary>
+    public List<(int port, string proto, string what)> Ports => Game.PortsFor(Port).ToList();
+    /// <summary>Minecraft (RCON) and 7 Days to Die (telnet) take console commands; the other games only start and stop.</summary>
+    public bool TakesCommands => IsMinecraft || Game.TelnetConsole;
+    GameSetup Setup() => new(Dir, Config.Name, Config.GamePort, Config.GamePassword, Config.MaxPlayers, Config.ConsolePort);
 
     public object Summary()
     {
@@ -66,10 +79,14 @@ public sealed partial class ServerInstance
         return new
         {
             Id, Config.Name, Config.McVersion, Config.Loader, Config.LoaderVersion, RamLimitMb = Config.RamMb,
+            Game = Game.Id, GameName = Game.Name, TakesCommands,
+            Ports = Ports.Select(x => new { x.port, x.proto, x.what }),
+            CanBackup = IsMinecraft || Game.SaveDir != null,
+            Config.Connection, Config.PublicAddress, Config.RouterPortsOpen,
             State = _sleeper != null ? "sleeping" : State.ToString().ToLowerInvariant(), Error,
             Config.SleepAfterMinutes,
-            Port = p.GetInt("server-port", 25565),
-            MaxPlayers = p.GetInt("max-players", 20),
+            Port,
+            MaxPlayers = IsMinecraft ? p.GetInt("max-players", 20) : Config.MaxPlayers,
             Cracked = p.Get("online-mode") == "false",
             Players, Cpu = Math.Round(Cpu, 1), RamMb,
             LinkSupported = LinkSetup.Supported(Config),
@@ -109,7 +126,7 @@ public sealed partial class ServerInstance
             _readyAnnounced = true; // it was up before HostPilot restarted: no second "server is up"
             StartTail(replayTail: true); // it was already running: show recent history
             Watch(p);
-            _ = ConnectRconAsync(p);
+            if (IsMinecraft) _ = ConnectRconAsync(p);
         }
         catch (Exception)
         {
@@ -131,6 +148,11 @@ public sealed partial class ServerInstance
         Push();
         try
         {
+            if (!IsMinecraft)
+            {
+                StartGame();
+                return;
+            }
             if (Files.IsLocked(Path.Combine(WorldDir, "session.lock")))
                 throw new InvalidOperationException("The world is already open in another program (Auto-MCS?). Stop it there first.");
             var props = Props();
@@ -183,6 +205,65 @@ public sealed partial class ServerInstance
         }
     }
 
+    /// <summary>Another game's server: its exe straight from the folder, in a hidden console (for Ctrl+C on stop).</summary>
+    void StartGame()
+    {
+        var game = Game;
+        var exe = Path.Combine(Dir, game.Exe);
+        if (!File.Exists(exe)) throw new InvalidOperationException($"{game.Exe} is missing. Update the game from its Settings tab.");
+        foreach (var (port, proto, _) in Ports)
+            if (proto == "tcp" ? !Net.PortFree(port) : !Net.UdpPortFree(port))
+                throw new InvalidOperationException($"Port {port} ({proto.ToUpperInvariant()}) is already in use. Change the port in Settings, or stop whatever is using it.");
+        if (game.TelnetConsole && (Config.ConsolePort == 0 || !Net.PortFree(Config.ConsolePort)))
+            UpdateConfig(c => c.ConsolePort = Net.FreePort(8081));
+        var setup = Setup();
+        if (game.Check(setup) is { } problem) throw new InvalidOperationException(problem);
+        game.Prepare?.Invoke(setup);
+
+        var psi = new ProcessStartInfo(exe) { WorkingDirectory = Dir, UseShellExecute = false, CreateNoWindow = true };
+        foreach (var a in game.Args(setup)) psi.ArgumentList.Add(a);
+        foreach (var (k, v) in game.Env) psi.Environment[k] = v;
+        AppendLog([$"[HostPilot] Starting {game.Name} on port {Port}…"]);
+        StartTail(replayTail: false);
+        Process proc;
+        lock (ConsoleCtrl.Gate) // never while HostPilot is ignoring Ctrl+C: the server would inherit that
+            proc = Process.Start(psi) ?? throw new InvalidOperationException($"{game.Name} did not start.");
+        try { proc.PriorityClass = ProcessPriorityClass.Normal; } catch (Exception e) when (e is InvalidOperationException or System.ComponentModel.Win32Exception) { }
+        _proc = proc;
+        File.WriteAllText(PidFile, $"{proc.Id} {proc.StartTime.ToUniversalTime().Ticks.ToString(CultureInfo.InvariantCulture)}");
+        Watch(proc);
+        _ = MarkUpLaterAsync(proc);
+    }
+
+    /// <summary>Games without a "ready" line, or whose line changed in an update: up once it has kept running a while.</summary>
+    async Task MarkUpLaterAsync(Process p)
+    {
+        await Task.Delay(TimeSpan.FromSeconds(Game.ReadyText == null ? 60 : 180));
+        if (!p.HasExited) MarkUp();
+    }
+
+    /// <summary>Another game is ready for friends: Online, and the "server is up" message once per start.</summary>
+    void MarkUp()
+    {
+        lock (_gate)
+        {
+            if (State != ServerState.Starting) return;
+            State = ServerState.Running;
+        }
+        Push();
+        if (_readyAnnounced) return;
+        _readyAnnounced = true;
+        _ = Upkeep.DiscordAsync(this, "🟢 The server is up.");
+    }
+
+    /// <summary>Asks the server to save and shut down: "stop" for Minecraft, telnet "shutdown" for 7 Days to Die, Ctrl+C for the rest.</summary>
+    async Task RequestStopAsync(Process p)
+    {
+        if (IsMinecraft) await SendAsync("stop");
+        else if (Game.TelnetConsole) await TelnetConsole.SendAsync(Config.ConsolePort, "shutdown");
+        else if (!ConsoleCtrl.SendCtrlC(p.Id)) AppendLog(["[HostPilot] Couldn't press Ctrl+C in the server's console; it will be closed if it doesn't stop."]);
+    }
+
     public async Task StopAsync()
     {
         if (StopSleeping())
@@ -200,7 +281,7 @@ public sealed partial class ServerInstance
         _stopRequested = true;
         State = ServerState.Stopping;
         Push();
-        try { await SendAsync("stop"); }
+        try { await RequestStopAsync(p); }
         catch (Exception) { /* not reachable yet: fall through to the kill timer */ }
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(90));
         try { await p.WaitForExitAsync(timeout.Token); }
@@ -373,6 +454,13 @@ public sealed partial class ServerInstance
 
     public async Task<string> SendAsync(string command)
     {
+        if (!IsMinecraft)
+        {
+            if (!Game.TelnetConsole) throw new InvalidOperationException($"HostPilot can't send commands to {Game.Name}. Use the game's own admin tools.");
+            if (State is not (ServerState.Running or ServerState.Starting or ServerState.Stopping))
+                throw new InvalidOperationException("The server isn't ready for commands yet.");
+            return await TelnetConsole.SendAsync(Config.ConsolePort, command);
+        }
         var rcon = _rcon ?? throw new InvalidOperationException("The server isn't ready for commands yet.");
         try
         {
@@ -496,7 +584,8 @@ public sealed partial class ServerInstance
     /// <summary>First join from a Tailscale account claims the name; later joins from other accounts are refused by the mod.</summary>
     public void LockNames(IEnumerable<LinkSession.Player> players)
     {
-        if (!Config.LockNames) return;
+        // Over playit.gg every player arrives from 127.0.0.1 (playit's program on this PC), which looks like the host.
+        if (!Config.LockNames || Config.Connection != Connections.Tailscale) return;
         var added = false;
         foreach (var p in players)
         {
@@ -535,7 +624,8 @@ public sealed partial class ServerInstance
     void StartTail(bool replayTail)
     {
         _tail?.Dispose();
-        _tail = new LogTail(Path.Combine(Dir, "logs", "latest.log"), (lines, old) => AppendLog(lines, old), replayTail);
+        var path = IsMinecraft ? Path.Combine(Dir, "logs", "latest.log") : Path.Combine(Dir, Game.LogFile ?? "hostpilot-server.log");
+        _tail = new LogTail(path, (lines, old) => AppendLog(lines, old), replayTail);
     }
 
     public void AppendLog(List<string> lines) => AppendLog(lines, false);
@@ -558,11 +648,18 @@ public sealed partial class ServerInstance
         }
         foreach (var l in lines)
         {
-            if (l.Contains("Stopping the server")) _stopRequested = true; // /stop typed in-game or in the console
-            if (l.Contains("]: Done (") && State == ServerState.Starting)
+            if (!IsMinecraft)
             {
-                State = ServerState.Running;
-                Push();
+                if (Game.ReadyText is { } ready && State == ServerState.Starting && l.Contains(ready)) MarkUp();
+            }
+            else
+            {
+                if (l.Contains("Stopping the server")) _stopRequested = true; // /stop typed in-game or in the console
+                if (l.Contains("]: Done (") && State == ServerState.Starting)
+                {
+                    State = ServerState.Running;
+                    Push();
+                }
             }
             if (!l.StartsWith("[HostPilot]") && !l.StartsWith("[Script ")) // scripts' own lines would loop back into them
             {
