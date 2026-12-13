@@ -609,9 +609,9 @@ kbd { background: var(--key); border-color: #333e4e; border-bottom-color: #0b0f1
 .dot.sleeping { box-shadow: 0 0 8px #58a6ffb3; }
 
 /* ---------- server icons: extruded blocks ---------- */
-.srv-icon { border-radius: 10px; box-shadow: 0 0 0 1px #00000099, 1px 1px 0 #10151d, 2px 2px 0 #0d1117, 3px 3px 0 #0a0d12, 4px 6px 8px #000000b3; }
+.srv-icon { border-radius: 10px; box-shadow: 0 0 0 1px #00000099, 1px 1px 0 #10151d, 2px 2px 0 #0d1117, 3px 3px 0 #0a0d12, 4px 4px 0 #00000099; }
 .srv-icon.letter { background: linear-gradient(145deg, #34404f 0%, #222b37 55%, #19202a 100%); color: #dfe6f0; text-shadow: 0 1px 0 #000, 0 0 12px #ffffff1a;
-  box-shadow: inset 0 1px 0 #ffffff26, inset 0 -2px 0 #00000059, 0 0 0 1px #00000099, 1px 1px 0 #10151d, 2px 2px 0 #0d1117, 3px 3px 0 #0a0d12, 4px 6px 8px #000000b3; }
+  box-shadow: inset 0 1px 0 #ffffff26, inset 0 -2px 0 #00000059, 0 0 0 1px #00000099, 1px 1px 0 #10151d, 2px 2px 0 #0d1117, 3px 3px 0 #0a0d12, 4px 4px 0 #00000099; }
 .srv-icon.big { border-radius: 15px; transition: transform .25s ease;
   box-shadow: 0 0 0 1px #000000b3, 1px 1px 0 #131922, 2px 2px 0 #10151d, 3px 3px 0 #0d1117, 4px 4px 0 #0b0e13, 5px 5px 0 #090b10, 6px 6px 0 #07090d, 8px 20px 22px -6px #000; }
 .srv-icon.big.letter { box-shadow: inset 0 2px 0 #ffffff26, inset 0 -3px 0 #00000059, 0 0 0 1px #000000b3, 1px 1px 0 #131922, 2px 2px 0 #10151d, 3px 3px 0 #0d1117,
@@ -705,7 +705,7 @@ input[type=range]:focus-visible::-webkit-slider-thumb { box-shadow: var(--focus)
 .spark { filter: drop-shadow(0 3px 4px #000000b3); }
 .empty-spark { border-color: #222b37; background: #070a0e; box-shadow: var(--well); border-style: solid; }
 .chip, .lag-tip, .gallery-card, .conn-option, .list-item, .hit, .save, .pick, .selbar {
-  background: var(--slab); border-color: #222b37; border-top-color: #2d3848; box-shadow: inset 0 1px 0 var(--hi), 0 2px 0 var(--edge), 0 8px 16px -10px #000; }
+  background: var(--slab); border-color: #222b37; border-top-color: #2d3848; box-shadow: inset 0 1px 0 var(--hi), 0 2px 0 var(--edge); }
 .list-item, .gallery-card, .lag-tip, .hit, .save { border-radius: 12px; }
 .conn-option.on { background: linear-gradient(180deg, #3fb95024, #3fb9500d); border-color: var(--accent); box-shadow: inset 0 1px 0 #ffffff14, 0 2px 0 var(--edge), var(--glow); }
 .gallery-card:hover, .pick:hover, .lag-tip:hover, .hit:hover, .save:hover { border-color: #3fb95099; }
@@ -770,3 +770,24 @@ html[data-fx=full] :is(.stat, .gallery-card, .lag-tip, .conn-option, .hit, .pick
 /* Lite: the same look, standing still. */
 html[data-fx=lite] .modal, html[data-fx=lite] .palette, html[data-fx=lite] .toast, html[data-fx=lite] .body { animation-name: fade; }
 html[data-fx=lite] .server-item:hover { transform: none; }
+
+/* ---------- drawing cost ----------
+   The window draws in software (no GPU), so every blurred shadow is redrawn on the CPU each time its area
+   changes, and a scrolled list redraws everything it shows. So: rows in lists and the small sidebar icons
+   use hard-edged shadows (cheap), the console only lays out and draws the 100-line chunks you can see,
+   and the console and chat keep their layout changes to themselves. Lite drops every blurred shadow. */
+.chunk { content-visibility: auto; contain-intrinsic-size: auto 1940px; }
+.console, .chat-log { contain: content; }
+html[data-fx=lite] { --depth-1: inset 0 1px 0 var(--hi), inset 0 -1px 0 #0000004d, 0 2px 0 var(--edge);
+  --depth-2: inset 0 1px 0 var(--hi), inset 0 -1px 0 #00000059, 0 4px 0 var(--edge); }
+html[data-fx=lite] .btn:not(.ghost), html[data-fx=lite] .jump-latest { box-shadow: inset 0 1px 0 var(--hi), 0 2px 0 var(--edge); }
+html[data-fx=lite] .btn.primary { box-shadow: inset 0 1px 0 #ffffff66, 0 2px 0 #134d20; }
+html[data-fx=lite] .btn.danger-solid { box-shadow: inset 0 1px 0 #ffffff4d, 0 2px 0 #4a0c0a; }
+html[data-fx=lite] .seg button.on { box-shadow: inset 0 1px 0 #ffffff17, 0 2px 0 var(--edge); }
+html[data-fx=lite] .srv-icon.big { box-shadow: 0 0 0 1px #000000b3, 2px 2px 0 #10151d, 4px 4px 0 #0b0e13, 6px 6px 0 #07090d; }
+html[data-fx=lite] .srv-icon.big.letter { box-shadow: inset 0 2px 0 #ffffff26, inset 0 -3px 0 #00000059, 0 0 0 1px #000000b3, 2px 2px 0 #10151d, 4px 4px 0 #0b0e13, 6px 6px 0 #07090d; }
+html[data-fx=lite] .side { box-shadow: inset -1px 0 0 #ffffff08; }
+html[data-fx=lite] :is(.modal, .palette) { box-shadow: inset 0 1px 0 #ffffff17, 0 0 0 1px #000, 0 6px 0 #06080c; }
+html[data-fx=lite] .toast { box-shadow: inset 0 1px 0 var(--hi), 0 4px 0 var(--edge); }
+html[data-fx=lite] :is(.danger-zone, .update-card, .conn-option.on) { box-shadow: inset 0 1px 0 var(--hi), 0 2px 0 var(--edge); }
+html[data-fx=lite] .tab.active { box-shadow: inset 0 1px 0 var(--hi); }
