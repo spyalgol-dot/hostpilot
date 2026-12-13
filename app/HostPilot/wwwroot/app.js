@@ -1,4 +1,4 @@
-import { html, render, useState, useEffect, useRef, useReducer, useMemo } from './vendor/preact-htm.js';
+import { html, render, useState, useEffect, useRef, useReducer, useMemo, Component } from './vendor/preact-htm.js';
 import { api } from './api.js';
 import { Players } from './players.js';
 import { ModsTab, ModrinthSearch } from './mods.js';
@@ -11,6 +11,7 @@ import { Palette } from './palette.js';
 import { ChatTab } from './chat.js';
 import { ScriptsTab } from './scripts.js';
 import { BotDialog } from './bot.js';
+import { useFx, setFx } from './fx.js';
 
 const LOG_MAX = 2000;
 const CHAT_MAX = 300;
@@ -26,6 +27,8 @@ function applyDiff(base, diff) {
 
 function reducer(s, a) {
   switch (a.t) {
+    case 'batch': // everything that arrived during one frame, applied in order, then drawn once
+      return a.list.reduce(reducer, s);
     case 'hello':
       return { ...s, online: true, servers: Object.fromEntries(a.servers.map(x => [x.id, x])), jobs: Object.fromEntries(a.jobs.map(j => [j.id, j])) };
     case 'server':
@@ -50,7 +53,9 @@ function reducer(s, a) {
     case 'log': {
       if (!s.logs[a.id]) return s; // not loaded yet; the backlog fetch will include these
       const lines = s.logs[a.id].concat(a.lines);
-      return { ...s, logs: { ...s.logs, [a.id]: lines.length > LOG_MAX ? lines.slice(-LOG_MAX) : lines } };
+      if (lines.length <= LOG_MAX) return { ...s, logs: { ...s.logs, [a.id]: lines } };
+      // logBase counts lines dropped off the front, so the console knows which old lines are unchanged.
+      return { ...s, logs: { ...s.logs, [a.id]: lines.slice(-LOG_MAX) }, logBase: { ...s.logBase, [a.id]: (s.logBase[a.id] || 0) + lines.length - LOG_MAX } };
     }
     case 'hist':
       return { ...s, hist: { ...s.hist, [a.id]: a.points } };
@@ -67,7 +72,7 @@ function reducer(s, a) {
     case 'pcommand':
       return s.pcmds[a.id] ? { ...s, pcmds: { ...s.pcmds, [a.id]: keep(s.pcmds[a.id], a.line) } } : s;
     case 'backlog':
-      return { ...s, logs: { ...s.logs, [a.id]: a.lines } };
+      return { ...s, logs: { ...s.logs, [a.id]: a.lines }, logBase: { ...s.logBase, [a.id]: 0 } };
     case 'job':
       return { ...s, jobs: { ...s.jobs, [a.job.id]: a.job } };
     case 'dismiss': {
@@ -100,13 +105,26 @@ function reducer(s, a) {
 }
 
 function useLive() {
-  const [state, dispatch] = useReducer(reducer, { online: false, servers: {}, jobs: {}, logs: {}, live: {}, hist: {}, chat: {}, pcmds: {}, unread: {}, selected: null });
+  const [state, dispatch] = useReducer(reducer, { online: false, servers: {}, jobs: {}, logs: {}, logBase: {}, live: {}, hist: {}, chat: {}, pcmds: {}, unread: {}, selected: null });
   useEffect(() => {
     let ws, stop = false, retry;
+    // Messages are queued and applied once per frame: a busy server sends logs, stats and perf in bursts,
+    // and drawing once for the whole burst costs far less than once per message. The timer covers a hidden window.
+    let queue = [], pending = false;
+    const flush = () => {
+      pending = false;
+      const list = queue;
+      queue = [];
+      if (list.length) dispatch(list.length === 1 ? list[0] : { t: 'batch', list });
+    };
+    const push = m => {
+      queue.push(m);
+      if (!pending) { pending = true; requestAnimationFrame(flush); setTimeout(flush, 100); }
+    };
     const connect = () => {
       ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`);
-      ws.onmessage = e => dispatch(JSON.parse(e.data));
-      ws.onclose = () => { if (!stop) { dispatch({ t: 'offline' }); retry = setTimeout(connect, 1500); } };
+      ws.onmessage = e => push(JSON.parse(e.data));
+      ws.onclose = () => { if (!stop) { push({ t: 'offline' }); flush(); retry = setTimeout(connect, 1500); } };
     };
     connect();
     return () => { stop = true; clearTimeout(retry); ws?.close(); };
@@ -331,11 +349,37 @@ function Insight({ server, i }) {
   </div>`;
 }
 
+/**
+ * A slice of the console. Log lines never change once written (old ones only drop off the front), so a slice
+ * whose first and last line are the same as last time draws the same: it skips the redraw. With 2,000 lines
+ * on screen, a new batch then redraws one or two slices instead of every line.
+ */
+const CHUNK = 100;
+// A line's fold signature (time and numbers blanked), remembered so each line is worked out once, not on every batch.
+const sigs = new Map();
+function foldSig(l) {
+  let sig = sigs.get(l);
+  if (sig === undefined) {
+    if (sigs.size > 8000) sigs.clear();
+    sigs.set(l, sig = l.replace(/^\[[\d:]+\] /, '').replace(/-?\d+(\.\d+)?/g, '#'));
+  }
+  return sig;
+}
+class ConsoleChunk extends Component {
+  shouldComponentUpdate(next) { return next.sig !== this.props.sig || next.expanded !== this.props.expanded; }
+  render({ groups, lines, expanded, onExpand }) {
+    return groups.map(g => g.idx.length === 1 || expanded[lines[g.idx[0]]]
+      ? g.idx.map(i => html`<div class=${lineClass(lines[i])}>${lines[i]}</div>`)
+      : html`<div class=${lineClass(lines[g.idx.at(-1)])}>${lines[g.idx.at(-1)]} <button class="repeat" onClick=${() => onExpand(lines[g.idx[0]])}
+          title="Show every line">×${g.idx.length}</button></div>`);
+  }
+}
+
 const QUICK = [['Day', 'time set day'], ['Night', 'time set night'], ['Clear weather', 'weather clear'], ['Save world', 'save-all'],
   ['Who is online', 'list'], ['Keep inventory on', 'gamerule keep_inventory true'], ['TPS check', 'tick query']];
 const LEVELS = [['all', 'All'], ['warn', 'Warnings & errors'], ['hp', 'HostPilot & scripts']];
 
-function Console({ server, lines }) {
+function Console({ server, lines, base = 0 }) {
   const box = useRef();
   const stick = useRef(true);
   const [cmd, setCmd] = useState('');
@@ -383,19 +427,41 @@ function Console({ server, lines }) {
   };
 
   const q = find.toLowerCase();
-  const shown = useMemo(() => (lines || []).filter(l => (!q || l.toLowerCase().includes(q))
-    && (level === 'all' || (level === 'warn' ? /\/(WARN|ERROR|FATAL)\]/.test(l) : l.startsWith('[HostPilot]') || l.startsWith('[Script ')))), [lines, q, level]);
+  const all = lines || [];
+  // Positions (not copies) of the lines that pass the filter.
+  const shown = useMemo(() => {
+    const out = [];
+    for (let i = 0; i < all.length; i++) {
+      const l = all[i];
+      if ((!q || l.toLowerCase().includes(q))
+        && (level === 'all' || (level === 'warn' ? /\/(WARN|ERROR|FATAL)\]/.test(l) : l.startsWith('[HostPilot]') || l.startsWith('[Script '))))
+        out.push(i);
+    }
+    return out;
+  }, [lines, q, level]);
   // Runs of the same message (numbers aside) fold into one line with a count: "moved too quickly! ×48".
   const groups = useMemo(() => {
     const out = [];
-    for (const l of shown) {
-      const sig = l.replace(/^\[[\d:]+\] /, '').replace(/-?\d+(\.\d+)?/g, '#');
+    for (const i of shown) {
+      const sig = foldSig(all[i]);
       const g = out.at(-1);
-      if (g && g.sig === sig) g.lines.push(l); else out.push({ sig, lines: [l] });
+      if (g && g.sig === sig) g.idx.push(i); else out.push({ sig, idx: [i] });
     }
     return out;
   }, [shown]);
+  // Slices keyed by each line's position since the server's log began, so they stay put as old lines drop off.
+  const chunks = useMemo(() => {
+    const out = [];
+    let cur = null;
+    for (const g of groups) {
+      const c = Math.floor((base + g.idx[0]) / CHUNK);
+      if (!cur || cur.c !== c) out.push(cur = { c, groups: [] });
+      cur.groups.push(g);
+    }
+    return out;
+  }, [groups, base]);
   const [expanded, setExpanded] = useState({});
+  const expand = first => setExpanded(o => ({ ...o, [first]: true }));
   const mc = isMc(server);
   const insights = useMemo(() => mc ? explain((lines || []).slice(-400)) : [], [lines, mc]);
 
@@ -406,10 +472,8 @@ function Console({ server, lines }) {
     </div>
     ${insights.map(i => html`<${Insight} key=${i.id} server=${server} i=${i} />`)}
     <div class="console" ref=${box} onScroll=${e => { const b = e.target; stick.current = b.scrollHeight - b.scrollTop - b.clientHeight < 40; }}>
-      ${groups.map(g => g.lines.length === 1 || expanded[g.lines[0]]
-        ? g.lines.map(l => html`<div class=${lineClass(l)}>${l}</div>`)
-        : html`<div class=${lineClass(g.lines.at(-1))}>${g.lines.at(-1)} <button class="repeat" onClick=${() => setExpanded(o => ({ ...o, [g.lines[0]]: true }))}
-            title="Show every line">×${g.lines.length}</button></div>`)}
+      ${chunks.map(ch => html`<${ConsoleChunk} key=${ch.c} groups=${ch.groups} lines=${all} expanded=${expanded} onExpand=${expand}
+          sig=${`${q}|${level}|${base + ch.groups[0].idx[0]}|${base + ch.groups.at(-1).idx.at(-1)}`} />`)}
       ${lines?.length === 0 && html`<div class="sub">No output yet. Start the server to see its console here.</div>`}
       ${lines?.length > 0 && shown.length === 0 && html`<div class="sub">Nothing matches.</div>`}
     </div>
@@ -675,7 +739,7 @@ const SrvIcon = ({ server, big }) => server.icon
   ? html`<img class=${`srv-icon ${big ? 'big' : ''}`} src=${`/api/servers/${server.id}/icon?v=${server.icon}`} alt="" />`
   : html`<span class=${`srv-icon letter ${big ? 'big' : ''}`}>${server.name[0]?.toUpperCase()}</span>`;
 
-function ServerView({ server, lines, system, live, hist, chat, pcmds, unread, dispatch, onJob, tab, setTab }) {
+function ServerView({ server, lines, logBase, system, live, hist, chat, pcmds, unread, dispatch, onJob, tab, setTab }) {
   useEffect(() => { if (tab === 'chat' && unread) dispatch({ t: 'seen', id: server.id }); }, [tab, unread]);
   const [err, setErr] = useState('');
   const act = async a => { setErr(''); try { await api('POST', `/servers/${server.id}/${a}`); } catch (e) { setErr(e.message); } };
@@ -721,7 +785,7 @@ function ServerView({ server, lines, system, live, hist, chat, pcmds, unread, di
       ${tab === 'scripts' && html`<${ScriptsTab} server=${server} />`}
       ${tab === 'overview' && (mc ? html`<${Overview} server=${server} live=${live} hist=${hist} onJob=${onJob} goto=${setTab} />`
         : html`<${GameOverview} server=${server} hist=${hist} onJob=${onJob} goto=${setTab} />`)}
-      ${tab === 'console' && html`<${Console} server=${server} lines=${lines} />`}
+      ${tab === 'console' && html`<${Console} server=${server} lines=${lines} base=${logBase} />`}
       ${tab === 'files' && html`<${FilesTab} server=${server} />`}
       ${tab === 'players' && html`<${Players} server=${server} live=${live} dispatch=${dispatch} />`}
       ${tab === 'mods' && html`<${ModsTab} server=${server} onJob=${onJob} />`}
@@ -771,6 +835,18 @@ function UpdateBox() {
   </div>`;
 }
 
+/** Full 3D (tilt and depth animations) or Lite (the same look, standing still). */
+function FxSwitch() {
+  const [fx, set] = useFx();
+  return html`<div class="fx-switch" role="group" aria-label="Visual effects">
+    <span class="fx-label"><${Icon} name="bolt" size=${13} />Effects</span>
+    <div class="seg mini">
+      <button class=${fx === 'full' ? 'on' : ''} aria-pressed=${fx === 'full'} onClick=${() => set('full')} title="Cards tilt toward the pointer; windows rise in with depth">3D</button>
+      <button class=${fx === 'lite' ? 'on' : ''} aria-pressed=${fx === 'lite'} onClick=${() => set('lite')} title="Same look, no motion: lightest on older PCs">Lite</button>
+    </div>
+  </div>`;
+}
+
 function Jobs({ jobs, dispatch }) {
   const list = Object.values(jobs);
   if (!list.length) return null;
@@ -795,6 +871,8 @@ function ServerItem({ s, active, live, onPick }) {
   </button>`;
 }
 
+const byName = new Intl.Collator(); // same order as localeCompare, without building a collator per comparison
+
 function App() {
   const [state, dispatch] = useLive();
   const [dialog, setDialog] = useState(null);
@@ -804,7 +882,7 @@ function App() {
   // The tab lives in the URL hash, so a reload (or the tray's "Open in browser") lands on the same page.
   const [tab, setTabState] = useState(() => TABS.some(([k]) => k === location.hash.slice(1)) ? location.hash.slice(1) : 'overview');
   const setTab = k => { setTabState(k); history.replaceState(null, '', `#${k}`); };
-  const servers = Object.values(state.servers).sort((a, b) => a.name.localeCompare(b.name));
+  const servers = Object.values(state.servers).sort((a, b) => byName.compare(a.name, b.name));
   const selected = state.servers[state.selected] || null;
 
   useEffect(() => { api('GET', '/system').then(setSystem); }, []);
@@ -854,6 +932,9 @@ function App() {
       { label: 'New server', icon: 'plus', run: () => setDialog('new'), keywords: 'create make modpack' },
       { label: 'Import from Auto-MCS', icon: 'download', run: () => setDialog('import') },
       { label: 'Check for updates', icon: 'download', run: () => dispatchEvent(new Event('hp-check-update')), keywords: 'version upgrade' },
+      document.documentElement.dataset.fx === 'lite'
+        ? { label: 'Turn on 3D effects', icon: 'bolt', run: () => setFx('full'), keywords: 'motion tilt animation visual' }
+        : { label: 'Switch to Lite effects', icon: 'bolt', run: () => setFx('lite'), keywords: 'motion reduce slow pc performance visual' },
     ];
   };
 
@@ -873,11 +954,12 @@ function App() {
           <button class="btn block" onClick=${() => setDialog('import')}><${Icon} name="download" /> Import from Auto-MCS</button>
           ${system?.botInstalled && html`<button class="btn block" onClick=${() => setDialog('bot')} title="The AI player that plays with everyone">
             <${Icon} name="user" /> Bot player<span class="sub" style="font-size:12px">${(() => { const on = servers.find(s => s.bot); return on ? ` · ${on.name}` : ' · off'; })()}</span></button>`}
+          <${FxSwitch} />
           <${UpdateBox} />
         </div>
       </aside>
       ${selected
-        ? html`<${ServerView} key=${selected.id} server=${selected} lines=${state.logs[selected.id]} system=${system} live=${state.live[selected.id] || {}}
+        ? html`<${ServerView} key=${selected.id} server=${selected} lines=${state.logs[selected.id]} logBase=${state.logBase[selected.id] || 0} system=${system} live=${state.live[selected.id] || {}}
             hist=${state.hist[selected.id]} chat=${state.chat[selected.id]} pcmds=${state.pcmds[selected.id]} unread=${state.unread[selected.id] || 0} dispatch=${dispatch} onJob=${watchJob} tab=${tab} setTab=${setTab} />`
         : html`<main class="main"><div class="empty">
             <img src="icon.png" alt="" width="88" height="88" />

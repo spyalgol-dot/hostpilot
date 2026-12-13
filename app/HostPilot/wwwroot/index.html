@@ -1,14 +1,36 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-fx="full">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
   <title>HostPilot</title>
   <link rel="stylesheet" href="style.css">
   <link rel="icon" href="icon.png">
+  <!-- Every screen's module, fetched at once: without these the browser finds them one import level at a time (five round trips deep). -->
+  <link rel="modulepreload" href="vendor/preact-htm.js">
+  <link rel="modulepreload" href="app.js">
+  <link rel="modulepreload" href="api.js">
+  <link rel="modulepreload" href="icons.js">
+  <link rel="modulepreload" href="fx.js">
+  <link rel="modulepreload" href="overview.js">
+  <link rel="modulepreload" href="games.js">
+  <link rel="modulepreload" href="world.js">
+  <link rel="modulepreload" href="players.js">
+  <link rel="modulepreload" href="mods.js">
+  <link rel="modulepreload" href="files.js">
+  <link rel="modulepreload" href="palette.js">
+  <link rel="modulepreload" href="chat.js">
+  <link rel="modulepreload" href="scripts.js">
+  <link rel="modulepreload" href="bot.js">
 </head>
 <body>
   <div id="app"></div>
+  <!-- Shown until the panel draws (style.css hides it once #app has content). -->
+  <div id="splash" aria-hidden="true">
+    <div class="splash-block"><img src="icon.png" alt="" width="64" height="64"></div>
+    <div class="splash-name">HostPilot</div>
+  </div>
   <script type="module" src="app.js"></script>
 </body>
 </html>
