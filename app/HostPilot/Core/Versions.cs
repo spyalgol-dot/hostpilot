@@ -39,13 +39,16 @@ public static class Versions
     public static async Task<JsonNode> VersionJsonAsync(string id, CancellationToken ct = default)
     {
         var cache = Path.Combine(Paths.Cache, "versions", id + ".json");
-        if (File.Exists(cache)) return JsonNode.Parse(await File.ReadAllTextAsync(cache, ct))!;
+        // A cache left empty or cut short (HostPilot closed mid-write) is fetched again rather than trusted.
+        if (File.Exists(cache))
+            try { if (JsonNode.Parse(await File.ReadAllTextAsync(cache, ct)) is { } cached) return cached; }
+            catch (System.Text.Json.JsonException) { }
         var entry = (await ManifestAsync(ct))["versions"]!.AsArray()
                         .FirstOrDefault(v => v!["id"]!.GetValue<string>() == id)
                     ?? throw new InvalidOperationException($"Unknown Minecraft version {id}.");
         var json = await Http.Client.GetStringAsync(entry["url"]!.GetValue<string>(), ct);
         Directory.CreateDirectory(Path.GetDirectoryName(cache)!);
-        await File.WriteAllTextAsync(cache, json, ct);
+        Files.WriteAtomic(cache, json);
         return JsonNode.Parse(json)!;
     }
 
