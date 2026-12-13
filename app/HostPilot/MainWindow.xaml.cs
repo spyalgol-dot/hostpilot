@@ -29,10 +29,14 @@ public partial class MainWindow : Window
             Web.CoreWebView2.Navigate(url);
         };
         // Minimised: let WebView2 drop caches; it rebuilds them in a blink when the window comes back.
+        // Hiding the view also tells the page it isn't on screen, so it stops drawing frames and gathers
+        // live updates until it's shown again (see useLive in app.js).
         StateChanged += (_, _) =>
         {
+            var minimised = WindowState == WindowState.Minimized;
+            Web.Visibility = minimised ? Visibility.Hidden : Visibility.Visible;
             if (Web.CoreWebView2 == null) return;
-            Web.CoreWebView2.MemoryUsageTargetLevel = WindowState == WindowState.Minimized
+            Web.CoreWebView2.MemoryUsageTargetLevel = minimised
                 ? CoreWebView2MemoryUsageTargetLevel.Low
                 : CoreWebView2MemoryUsageTargetLevel.Normal;
         };

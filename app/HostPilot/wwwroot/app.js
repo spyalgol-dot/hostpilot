@@ -109,7 +109,9 @@ function useLive() {
   useEffect(() => {
     let ws, stop = false, retry;
     // Messages are queued and applied once per frame: a busy server sends logs, stats and perf in bursts,
-    // and drawing once for the whole burst costs far less than once per message. The timer covers a hidden window.
+    // and drawing once for the whole burst costs far less than once per message. While the window is hidden
+    // (minimised) nothing is on screen, so bursts are gathered for a few seconds and drawn once; showing the
+    // window again draws straight away.
     let queue = [], pending = false;
     const flush = () => {
       pending = false;
@@ -119,15 +121,20 @@ function useLive() {
     };
     const push = m => {
       queue.push(m);
-      if (!pending) { pending = true; requestAnimationFrame(flush); setTimeout(flush, 100); }
+      if (pending) return;
+      pending = true;
+      if (document.hidden) setTimeout(flush, 5000);
+      else { requestAnimationFrame(flush); setTimeout(flush, 100); }
     };
+    const shown = () => { if (!document.hidden) flush(); };
+    document.addEventListener('visibilitychange', shown);
     const connect = () => {
       ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`);
       ws.onmessage = e => push(JSON.parse(e.data));
       ws.onclose = () => { if (!stop) { push({ t: 'offline' }); flush(); retry = setTimeout(connect, 1500); } };
     };
     connect();
-    return () => { stop = true; clearTimeout(retry); ws?.close(); };
+    return () => { stop = true; clearTimeout(retry); ws?.close(); document.removeEventListener('visibilitychange', shown); };
   }, []);
   return [state, dispatch];
 }
@@ -367,11 +374,12 @@ function foldSig(l) {
 }
 class ConsoleChunk extends Component {
   shouldComponentUpdate(next) { return next.sig !== this.props.sig || next.expanded !== this.props.expanded; }
+  // Each chunk is its own box so the browser can skip laying out and drawing the ones scrolled out of view.
   render({ groups, lines, expanded, onExpand }) {
-    return groups.map(g => g.idx.length === 1 || expanded[lines[g.idx[0]]]
+    return html`<div class="chunk">${groups.map(g => g.idx.length === 1 || expanded[lines[g.idx[0]]]
       ? g.idx.map(i => html`<div class=${lineClass(lines[i])}>${lines[i]}</div>`)
       : html`<div class=${lineClass(lines[g.idx.at(-1)])}>${lines[g.idx.at(-1)]} <button class="repeat" onClick=${() => onExpand(lines[g.idx[0]])}
-          title="Show every line">×${g.idx.length}</button></div>`);
+          title="Show every line">×${g.idx.length}</button></div>`)}</div>`;
   }
 }
 
