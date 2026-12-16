@@ -51,6 +51,32 @@ public static class Json
             ? JsonSerializer.Deserialize<T>(text, Opts)
             : default;
 
+    /// <summary>
+    /// Like Read, but a file that isn't valid JSON (edited by hand, or damaged) is set aside as name.broken and default
+    /// comes back, so one bad file can't stop HostPilot from opening. For files HostPilot can rebuild with defaults.
+    /// </summary>
+    public static T? ReadOrSetAside<T>(string path)
+    {
+        try { return Read<T>(path); }
+        catch (JsonException)
+        {
+            File.Move(path, path + ".broken", true);
+            return default;
+        }
+    }
+
+    /// <summary>The text as JSON, or null when it's empty or not valid JSON (an error page, a cut-off file).</summary>
+    public static System.Text.Json.Nodes.JsonNode? ParseOrNull(string? text)
+    {
+        if (string.IsNullOrWhiteSpace(text)) return null;
+        try { return System.Text.Json.Nodes.JsonNode.Parse(text); }
+        catch (JsonException) { return null; }
+    }
+
+    /// <summary>The file as JSON, or null when it's missing, empty or not valid JSON.</summary>
+    public static System.Text.Json.Nodes.JsonNode? ReadNode(string path) =>
+        File.Exists(path) ? ParseOrNull(File.ReadAllText(path)) : null;
+
     /// <summary>Write via a temp file so a crash never leaves half a file behind.</summary>
     public static void Write(string path, object value) => Files.WriteAtomic(path, JsonSerializer.Serialize(value, Opts));
 }
@@ -131,8 +157,16 @@ public static class Http
         return c;
     }
 
-    public static Task<T?> GetJsonAsync<T>(string url, CancellationToken ct = default) =>
-        Client.GetFromJsonAsync<T>(url, Json.Opts, ct);
+    /// <summary>A reply that's empty or not JSON (an outage page, a proxy) says which site sent it,
+    /// instead of "The input does not contain any JSON tokens".</summary>
+    public static async Task<T?> GetJsonAsync<T>(string url, CancellationToken ct = default)
+    {
+        var text = await Client.GetStringAsync(url, ct);
+        var site = Uri.TryCreate(url, UriKind.Absolute, out var u) ? u.Host : url;
+        if (string.IsNullOrWhiteSpace(text)) throw new InvalidOperationException($"{site} sent back an empty reply. Try again in a minute.");
+        try { return JsonSerializer.Deserialize<T>(text, Json.Opts); }
+        catch (JsonException) { throw new InvalidOperationException($"{site} sent back something that isn't the data HostPilot expected. Try again in a minute."); }
+    }
 
     /// <summary>Download to dest (via a temp file), checking sha1 when given.</summary>
     public static async Task DownloadAsync(string url, string dest, string? sha1 = null,

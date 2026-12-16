@@ -53,7 +53,7 @@ public partial class App : Application
         }
 
         var settingsPath = Path.Combine(Paths.Root, "settings.json");
-        var settings = Json.Read<Settings>(settingsPath) ?? new Settings();
+        var settings = Json.ReadOrSetAside<Settings>(settingsPath) ?? new Settings(); // a damaged file: defaults, kept as settings.json.broken
         if (!File.Exists(settingsPath)) Json.Write(settingsPath, settings);
 
         // An older HostPilot (before the fix above) may still be running: show it instead of failing on its port.

@@ -17,11 +17,12 @@ public static class Icons
     public static async Task<JsonObject> MapAsync(string mc, CancellationToken ct = default)
     {
         var map = Path.Combine(Dir(mc), "icons.json");
-        if (File.Exists(map)) return JsonNode.Parse(await File.ReadAllTextAsync(map, ct))!.AsObject();
+        // A damaged or empty icons.json is built again rather than failing every time.
+        if (Json.ReadNode(map) is JsonObject ready) return ready;
         await Gate.WaitAsync(ct);
         try
         {
-            if (File.Exists(map)) return JsonNode.Parse(await File.ReadAllTextAsync(map, ct))!.AsObject();
+            if (Json.ReadNode(map) is JsonObject built) return built;
             await ExtractAsync(mc, ct);
             var icons = Build(Path.Combine(Dir(mc), "assets", "minecraft"));
             Files.WriteAtomic(map, icons.ToJsonString());
@@ -66,7 +67,7 @@ public static class Icons
         foreach (var file in Directory.GetFiles(items, "*.json"))
         {
             var id = Path.GetFileNameWithoutExtension(file);
-            var model = FirstModel(JsonNode.Parse(File.ReadAllText(file))?["model"]);
+            var model = FirstModel(Json.ReadNode(file)?["model"]);
             if (model == null) continue;
             var tex = Textures(assets, model);
             string? T(params string[] keys) => keys.Select(k => Resolve(tex, k)).FirstOrDefault(v => v != null);
@@ -109,7 +110,7 @@ public static class Icons
         {
             var path = Path.Combine(assets, "models", Strip(model).Replace('/', Path.DirectorySeparatorChar) + ".json");
             if (!File.Exists(path)) break;
-            var json = JsonNode.Parse(File.ReadAllText(path));
+            var json = Json.ReadNode(path);
             if (json?["textures"] is JsonObject t)
                 foreach (var (k, v) in t)
                     if (v is JsonValue && !tex.ContainsKey(k)) tex[k] = (string)v!;
