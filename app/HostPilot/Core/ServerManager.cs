@@ -25,12 +25,24 @@ public sealed class ServerManager
         foreach (var dir in Directory.GetDirectories(Paths.Servers))
             if (File.Exists(Path.Combine(dir, ServerConfig.FileName)))
             {
-                var s = Add(dir);
-                s.TryReattach();
-                if (s.Config.Asleep && !s.IsRunning) s.Sleep();
+                // One server whose files can't be read is left out, not the reason HostPilot won't open.
+                try
+                {
+                    var s = Add(dir);
+                    s.TryReattach();
+                    if (s.Config.Asleep && !s.IsRunning) s.Sleep();
+                }
+                catch (Exception e) { NoteProblem($"Left out {Path.GetFileName(dir)}: {e.Message}"); }
             }
         BotPlayer.Reattach(this);
         _ = SampleLoop();
+    }
+
+    /// <summary>problems.log in HostPilot's folder: what was skipped so the rest could keep going.</summary>
+    public static void NoteProblem(string line)
+    {
+        try { File.AppendAllText(Path.Combine(Paths.Root, "problems.log"), $"{DateTime.Now:yyyy-MM-dd HH:mm:ss} {line}{Environment.NewLine}"); }
+        catch (IOException) { }
     }
 
     public IEnumerable<ServerInstance> All => _servers.Values.OrderBy(s => s.Config.Name, StringComparer.OrdinalIgnoreCase);
@@ -95,13 +107,17 @@ public sealed class ServerManager
             // Only while a server runs: no point starting tailscale.exe every 30 s for an idle tray icon.
             if (tick % 15 == 1 && Tailscale.Installed && _servers.Values.Any(s => s.IsRunning))
             {
-                var ts = await Tailscale.StatusAsync(fresh: true);
-                foreach (var s in _servers.Values) _ = s.Link?.PushSettingsAsync(force: false); // new friends' devices
-                // Anyone playing through a relay: keep punching until it's direct (relays are where the lag comes from).
-                foreach (var p in _servers.Values.SelectMany(s => s.Link?.Players.Values ?? Enumerable.Empty<LinkSession.Player>()))
-                    if (System.Net.IPAddress.TryParse((string?)p.Info?["ip"], out var addr) // Java writes IPv6 in full; Tailscale shortens it
-                        && ts?.ByIp.TryGetValue(addr.ToString(), out var peer) == true && !peer.Direct)
-                        Tailscale.NudgeDirect(addr.ToString());
+                try
+                {
+                    var ts = await Tailscale.StatusAsync(fresh: true);
+                    foreach (var s in _servers.Values) _ = s.Link?.PushSettingsAsync(force: false); // new friends' devices
+                    // Anyone playing through a relay: keep punching until it's direct (relays are where the lag comes from).
+                    foreach (var p in _servers.Values.SelectMany(s => s.Link?.Players.Values ?? Enumerable.Empty<LinkSession.Player>()))
+                        if (System.Net.IPAddress.TryParse((string?)p.Info?["ip"], out var addr) // Java writes IPv6 in full; Tailscale shortens it
+                            && ts?.ByIp.TryGetValue(addr.ToString(), out var peer) == true && !peer.Direct)
+                            Tailscale.NudgeDirect(addr.ToString());
+                }
+                catch (Exception e) { NoteProblem($"Tailscale check: {e.Message}"); }
             }
             // The Bot is an extra: nothing it does may stop this loop (sampling, sleep, backups, schedules).
             try
@@ -110,14 +126,17 @@ public sealed class ServerManager
                 await BotPlayer.TendAsync(_servers.Values);
             }
             catch (Exception e) { _servers.Values.FirstOrDefault(s => s.Config.Bot)?.AppendLog([$"[HostPilot] Bot: {e.Message}"]); }
+            // An error on one server must not end this loop: it also runs sleep, backups and schedules for every server.
             foreach (var s in _servers.Values)
-            {
-                s.Sample();
-                _ = s.CheckIdleAsync();
-                if (tick % 15 == 0) _ = s.RefreshPlayersAsync(); // catch joins the log missed
-                if (tick % 300 == 0 && s.Link is { } link) // every 10 minutes
-                    foreach (var p in link.Players.Values) s.Snapshots.Take(p.Uuid, p.Name, "auto", p.Inv, p.Ender, null);
-            }
+                try
+                {
+                    s.Sample();
+                    _ = s.CheckIdleAsync();
+                    if (tick % 15 == 0) _ = s.RefreshPlayersAsync(); // catch joins the log missed
+                    if (tick % 300 == 0 && s.Link is { } link) // every 10 minutes
+                        foreach (var p in link.Players.Values) s.Snapshots.Take(p.Uuid, p.Name, "auto", p.Inv, p.Ender, null);
+                }
+                catch (Exception e) { s.AppendLog([$"[HostPilot] {e.Message}"]); }
             Hub.Broadcast(new
             {
                 t = "stats",

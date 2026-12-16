@@ -1055,3 +1055,55 @@ public class ConnectionTests : IDisposable
         ts.Scripts.Dispose();
     }
 }
+
+/// <summary>Files that are empty, cut short or hand-edited into bad JSON must not stop HostPilot or a server.</summary>
+public class BadInputTests
+{
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("   ")]
+    [InlineData("{\"cut\": ")]
+    [InlineData("<html>502 Bad Gateway</html>")]
+    public void UnreadableJsonIsNull(string? text) => Assert.Null(Json.ParseOrNull(text));
+
+    [Fact]
+    public void ReadableJsonStillReads() => Assert.Equal(1, (int)Json.ParseOrNull("""{"a":1}""")!["a"]!);
+
+    [Fact]
+    public void DamagedSettingsAreSetAsideNotFatal()
+    {
+        var file = Path.Combine(Path.GetTempPath(), $"hp-settings-{Guid.NewGuid():n}.json");
+        File.WriteAllText(file, "{\"port\": 87"); // cut off mid-write by hand
+        try
+        {
+            Assert.Null(Json.ReadOrSetAside<ServerConfig>(file));
+            Assert.False(File.Exists(file));
+            Assert.Equal("{\"port\": 87", File.ReadAllText(file + ".broken")); // kept, not lost
+        }
+        finally { File.Delete(file); File.Delete(file + ".broken"); }
+    }
+
+    [Fact]
+    public void SnapshotsSkipADamagedFile()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), $"hp-snap-{Guid.NewGuid():n}");
+        var uuid = Guid.NewGuid().ToString();
+        try
+        {
+            var snaps = new Snapshots(dir);
+            var inv = new JsonObject { ["0"] = "minecraft:dirt" };
+            snaps.Take(uuid, "Alex", "death", inv, new JsonObject(), null);
+            var folder = Path.Combine(dir, ".hostpilot", "snapshots", uuid);
+            File.WriteAllText(Path.Combine(folder, "99999999-999999-999-auto.json"), ""); // newest, and empty
+            snaps.Take(uuid, "Alex", "auto", inv, new JsonObject(), null); // compares against the empty one: no throw
+            var list = snaps.List(uuid);
+            Assert.Equal(2, list.Count); // the two good ones; the empty file is left off
+        }
+        finally { if (Directory.Exists(dir)) Directory.Delete(dir, true); }
+    }
+
+    [Fact]
+    public void DamagedSkinConfigStartsOver() =>
+        Assert.Equal(3, (int)Skins.Configure("{not json", new ServerConfig { Skins = true }, 8765)["version"]!);
+}

@@ -61,7 +61,11 @@ public static class UuidMigration
         // Every ID a name may have played under, mapped to the one it gets now. Both sides are worked out from the
         // name (offline IDs from the name itself, online ones from Mojang) as well as usercache.json, because after a
         // half-finished switch usercache only lists one side.
-        var cache = JsonNode.Parse(File.Exists(Path.Combine(s.Dir, "usercache.json")) ? File.ReadAllText(Path.Combine(s.Dir, "usercache.json")) : "[]")!.AsArray();
+        var cacheFile = Path.Combine(s.Dir, "usercache.json");
+        var cacheText = File.Exists(cacheFile) ? File.ReadAllText(cacheFile) : "";
+        var cache = string.IsNullOrWhiteSpace(cacheText) ? new JsonArray()
+            : Json.ParseOrNull(cacheText) as JsonArray
+              ?? throw new InvalidOperationException("usercache.json isn't valid JSON, so player IDs can't be matched. Start and stop the server once to rebuild it, then try again.");
         var map = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         foreach (var group in cache.Where(e => e?["name"] != null && e["uuid"] != null).GroupBy(e => (string)e!["name"]!, StringComparer.OrdinalIgnoreCase))
         {
@@ -102,7 +106,7 @@ public static class UuidMigration
             var text = File.ReadAllText(l);
             foreach (var (old, next) in map) text = text.Replace(old, next, StringComparison.OrdinalIgnoreCase);
             // Two old IDs can land on the same new one (an op listed under both): keep one entry per ID.
-            if (JsonNode.Parse(text) is JsonArray entries)
+            if (Json.ParseOrNull(text) is JsonArray entries)
             {
                 var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
                 foreach (var e in entries.ToList())

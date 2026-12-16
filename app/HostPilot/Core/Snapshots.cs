@@ -22,7 +22,7 @@ public sealed class Snapshots
         var body = new JsonObject { ["inv"] = inv.DeepClone(), ["ender"] = ender.DeepClone() };
         // The every-10-minutes ones only count when something changed.
         if (reason == "auto" && files.Count > 0 &&
-            JsonNode.Parse(File.ReadAllText(files[^1])) is JsonObject last &&
+            Json.ReadNode(files[^1]) is JsonObject last &&
             JsonNode.DeepEquals(last["inv"], body["inv"]) && JsonNode.DeepEquals(last["ender"], body["ender"]))
             return;
         var at = DateTime.Now;
@@ -38,18 +38,19 @@ public sealed class Snapshots
     {
         var dir = Path.Combine(_root, uuid);
         if (!Guid.TryParse(uuid, out _) || !Directory.Exists(dir)) return [];
-        return Directory.GetFiles(dir, "*.json").OrderDescending().Select(f =>
-        {
-            var n = JsonNode.Parse(File.ReadAllText(f))!;
-            return (object)new
-            {
-                file = Path.GetFileName(f),
-                time = (DateTime)n["time"]!,
-                reason = (string?)n["reason"],
-                note = (string?)n["note"],
-                items = n["inv"]!.AsObject().Count + n["ender"]!.AsObject().Count,
-            };
-        }).ToList();
+        // A snapshot that can't be read (damaged file) is left off the list instead of breaking it.
+        var list = new List<object>();
+        foreach (var f in Directory.GetFiles(dir, "*.json").OrderDescending())
+            if (Json.ReadNode(f) is JsonObject n && n["time"] is JsonValue time && time.TryGetValue(out DateTime at))
+                list.Add(new
+                {
+                    file = Path.GetFileName(f),
+                    time = at,
+                    reason = (string?)n["reason"],
+                    note = (string?)n["note"],
+                    items = ((n["inv"] as JsonObject)?.Count ?? 0) + ((n["ender"] as JsonObject)?.Count ?? 0),
+                });
+        return list;
     }
 
     public JsonObject Load(string uuid, string file)
@@ -57,6 +58,6 @@ public sealed class Snapshots
         var path = Path.Combine(_root, uuid, file);
         if (!Guid.TryParse(uuid, out _) || Path.GetFileName(file) != file || !File.Exists(path))
             throw new InvalidOperationException("That snapshot doesn't exist.");
-        return JsonNode.Parse(File.ReadAllText(path))!.AsObject();
+        return Json.ReadNode(path) as JsonObject ?? throw new InvalidOperationException("That snapshot file is damaged and can't be read.");
     }
 }

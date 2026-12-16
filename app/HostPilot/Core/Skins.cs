@@ -40,7 +40,7 @@ public static class Skins
     /// </summary>
     public static JsonObject Configure(string? existing, ServerConfig c, int appPort)
     {
-        var root = (existing != null ? JsonNode.Parse(existing) as JsonObject : null) ?? new JsonObject { ["version"] = 3 };
+        var root = Json.ParseOrNull(existing) as JsonObject ?? new JsonObject { ["version"] = 3 }; // damaged: start over
         var join = Obj(root, "join");
         join.TryAdd("refreshSkin", true);
         var auto = Obj(join, "autoFetch");
@@ -88,7 +88,7 @@ public static class Skins
     {
         if (!ValidName.IsMatch(name)) return null;
         var info = await Http.Client.GetStringAsync($"https://auth.tlauncher.org/skin/profile/texture/login/{name}", ct);
-        var url = (string?)JsonNode.Parse(info)?["SKIN"]?["url"];
+        var url = (string?)Json.ParseOrNull(info)?["SKIN"]?["url"];
         if (url == null || !Uri.TryCreate(url, UriKind.Absolute, out var u) || !u.Host.EndsWith("tlauncher.org", StringComparison.OrdinalIgnoreCase))
             return null;
         using var res = await Http.Client.GetAsync(u, ct);

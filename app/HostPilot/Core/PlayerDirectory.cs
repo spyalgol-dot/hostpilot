@@ -39,7 +39,7 @@ public static class PlayerDirectory
         var file = new[] { Path.Combine(s.WorldDir, "players", "stats", uuid + ".json"), Path.Combine(s.WorldDir, "stats", uuid + ".json") }
             .FirstOrDefault(File.Exists);
         if (file == null) return null;
-        var stats = JsonNode.Parse(File.ReadAllText(file))?["stats"];
+        var stats = Json.ReadNode(file)?["stats"];
         var custom = stats?["minecraft:custom"];
         long C(string key) => (long?)custom?[key] ?? 0;
         long mined = 0;
