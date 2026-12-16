@@ -577,6 +577,32 @@ public class TailscaleTests
     """;
 
     [Fact]
+    public void TailscaleWithItsServiceStoppedIsJustOff()
+    {
+        // "tailscale status --json" prints nothing when the Tailscale service isn't running. That used to throw
+        // "The input does not contain any JSON tokens" and stop servers from starting.
+        Assert.Null(Tailscale.TryParse(null));
+        Assert.Null(Tailscale.TryParse(""));
+        Assert.Null(Tailscale.TryParse("  \r\n"));
+        Assert.Null(Tailscale.TryParse("failed to connect to local tailscaled"));
+        Assert.True(Tailscale.TryParse(Status)!.Running);
+    }
+
+    [Fact]
+    public void EmptySettingsFileReadsAsMissing() // settings.json and each server's config are read this way at startup
+    {
+        var file = Path.Combine(Path.GetTempPath(), "hp-empty-" + Guid.NewGuid().ToString("N") + ".json");
+        try
+        {
+            File.WriteAllText(file, "");
+            Assert.Null(Json.Read<ServerConfig>(file));
+            File.WriteAllText(file, "{\"name\": \"Survival\"}");
+            Assert.Equal("Survival", Json.Read<ServerConfig>(file)!.Name);
+        }
+        finally { File.Delete(file); }
+    }
+
+    [Fact]
     public void ParsesPeersAndRelays()
     {
         var s = Tailscale.Parse(Status);

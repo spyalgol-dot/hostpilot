@@ -30,8 +30,7 @@ public static partial class Tailscale
     public static async Task<State?> StatusAsync(bool fresh = false)
     {
         if (!fresh && _state != null && DateTime.UtcNow - _at < TimeSpan.FromSeconds(30)) return _state;
-        var json = await RunAsync("status", "--json");
-        _state = json == null ? null : Parse(json);
+        _state = TryParse(await RunAsync("status", "--json"));
         _at = DateTime.UtcNow;
         return _state;
     }
@@ -39,6 +38,19 @@ public static partial class Tailscale
     public static State? Cached => _state;
 
     internal static void Use(State s) => (_state, _at) = (s, DateTime.UtcNow); // tests
+
+    /// <summary>
+    /// The status, or null when Tailscale gave nothing usable. With its background service stopped,
+    /// "tailscale status --json" prints nothing and exits with an error; reading that as JSON used to throw
+    /// "The input does not contain any JSON tokens", which stopped servers from starting.
+    /// </summary>
+    public static State? TryParse(string? json)
+    {
+        if (string.IsNullOrWhiteSpace(json)) return null;
+        try { return Parse(json); }
+        catch (System.Text.Json.JsonException) { return null; }
+        catch (InvalidOperationException) { return null; } // JSON of the wrong shape
+    }
 
     public static State Parse(string json)
     {

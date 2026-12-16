@@ -45,8 +45,11 @@ public static class Json
 {
     public static readonly JsonSerializerOptions Opts = new(JsonSerializerDefaults.Web) { WriteIndented = true };
 
+    /// <summary>default when the file is missing or empty (an empty file holds nothing to lose; reading it as JSON throws).</summary>
     public static T? Read<T>(string path) =>
-        File.Exists(path) ? JsonSerializer.Deserialize<T>(File.ReadAllText(path), Opts) : default;
+        File.Exists(path) && File.ReadAllText(path) is { } text && !string.IsNullOrWhiteSpace(text)
+            ? JsonSerializer.Deserialize<T>(text, Opts)
+            : default;
 
     /// <summary>Write via a temp file so a crash never leaves half a file behind.</summary>
     public static void Write(string path, object value) => Files.WriteAtomic(path, JsonSerializer.Serialize(value, Opts));
