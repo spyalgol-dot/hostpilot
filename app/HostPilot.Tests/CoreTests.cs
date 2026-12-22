@@ -66,6 +66,7 @@ public class NetworkAndSkinTests
     }
 }
 
+[Collection("Ollama")]
 public class ScriptTests : IDisposable
 {
     readonly string _dir = Path.Combine(Path.GetTempPath(), "hp-scripts-" + Guid.NewGuid().ToString("N"));
@@ -668,6 +669,7 @@ public class SleepListenerTests
     }
 }
 
+[Collection("Ollama")]
 public class BotPlayerTests
 {
     /// <summary>Answers each request by its path, like Ollama's /api/ps and /api/tags.</summary>
@@ -1106,4 +1108,259 @@ public class BadInputTests
     [Fact]
     public void DamagedSkinConfigStartsOver() =>
         Assert.Equal(3, (int)Skins.Configure("{not json", new ServerConfig { Skins = true }, 8765)["version"]!);
+}
+
+public class CustomServerTests : IDisposable
+{
+    readonly string _dir = Path.Combine(Path.GetTempPath(), "hp-custom-" + Guid.NewGuid().ToString("N"));
+
+    public CustomServerTests() => Directory.CreateDirectory(_dir);
+    public void Dispose() => Directory.Delete(_dir, true);
+
+    string Touch(string relative)
+    {
+        var path = Path.Combine(_dir, relative);
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        File.WriteAllText(path, "");
+        return path;
+    }
+
+    static CustomServer Terraria() => new()
+    {
+        Title = "Terraria", Exe = "TerrariaServer.exe", Args = "-port {port} -players {players} -pass {password} -world \"{dir}\\w.wld\"",
+        Ports = [new() { Offset = 0, Proto = "tcp", What = "game" }, new() { Offset = 1, Proto = "udp", What = "query" }],
+    };
+
+    [Fact]
+    public void CustomServersRunWithTheHostsCommandLineAndPorts()
+    {
+        var def = Games.For(new ServerConfig { Game = Games.Custom, Custom = Terraria() });
+        Assert.Equal(Games.Custom, def.Id);
+        Assert.Equal("Terraria", def.Name);
+        Assert.Equal([(7777, "tcp", "game"), (7778, "udp", "query")], def.PortsFor(7777));
+        Assert.True(def.CaptureOutput);
+        Assert.Equal(CustomServers.OutputLog, def.LogFile);
+        var setup = new GameSetup(_dir, "Friends", 7777, "pw", 8, 0);
+        Assert.Equal($"-port 7777 -players 8 -pass pw -world \"{_dir}\\w.wld\"", CustomServers.FillArgs(def.ArgLine, setup));
+        Assert.Null(def.Check(setup));
+        Assert.Equal("valheim", Games.For(new ServerConfig { Game = "valheim" }).Id);
+    }
+
+    [Fact]
+    public void CustomServersExplainWhatStopsThemStarting()
+    {
+        var setup = new GameSetup(_dir, "Friends", 7777, null, 8, 0);
+        Assert.Contains("Pick the program", Games.For(new ServerConfig { Game = Games.Custom, Custom = new() { Title = "X" } }).Check(setup));
+        var def = Games.For(new ServerConfig { Game = Games.Custom, Custom = Terraria() });
+        Assert.Contains("& |", def.Check(setup with { Name = "Tom & Jerry" }));
+        Assert.Contains("& |", def.Check(setup with { Password = "100%" }));
+        Assert.Contains("outside 1024", def.Check(setup with { Port = 65535 })); // its query port would be 65536
+    }
+
+    [Fact]
+    public void CustomSettingsStayInsideTheServerFolder()
+    {
+        Touch("TerrariaServer.exe");
+        Touch("notes.txt");
+        var ok = CustomServers.Validate(new CustomServer
+        {
+            Title = " Terraria ", Exe = Path.Combine(_dir, "TerrariaServer.exe"), SaveDir = "Worlds/", LogFile = "logs\\server.log", ReadyText = "",
+            Ports = [],
+        }, _dir, needExe: true);
+        Assert.Equal("Terraria", ok.Title);
+        Assert.Equal("TerrariaServer.exe", ok.Exe);
+        Assert.Equal("Worlds\\", ok.SaveDir);
+        Assert.Equal("logs\\server.log", ok.LogFile);
+        Assert.Null(ok.ReadyText);
+        Assert.Single(ok.Ports); // no ports given: the main one
+
+        void Bad(CustomServer c, string why, bool needExe = false) =>
+            Assert.Contains(why, Assert.Throws<InvalidOperationException>(() => CustomServers.Validate(c, _dir, needExe)).Message);
+        Bad(new() { Title = "T", Exe = "..\\evil.exe" }, "inside the server folder");
+        Bad(new() { Title = "T", SaveDir = "C:\\Windows" }, "inside the server folder");
+        Bad(new() { Title = "T", LogFile = "..\\..\\x.log" }, "inside the server folder");
+        Bad(new() { Title = "T", Exe = "notes.txt" }, ".exe, .bat or .cmd");
+        Bad(new() { Title = "T", Exe = "missing.exe" }, "isn't in the server folder");
+        Bad(new() { Title = "T" }, "Pick the program", needExe: true);
+        Bad(new() { Title = "Say \"hi\"" }, "64 characters");
+        Bad(new() { Title = "T", Args = "a\nb" }, "one line");
+        Bad(new() { Title = "T", Ports = [new() { Offset = 0 }, new() { Offset = 0 }] }, "listed twice");
+        Bad(new() { Title = "T", Ports = [new() { Offset = 0, Proto = "sctp" }] }, "UDP or TCP");
+        Bad(new() { Title = "T", Ports = Enumerable.Range(0, 9).Select(i => new CustomPort { Offset = i }).ToList() }, "up to 8");
+    }
+
+    [Fact]
+    public void ProgramsListTheServerFirstAndSkipInstallers()
+    {
+        Touch("unins000.exe");
+        Touch("Game.exe");
+        Touch("bin\\DedicatedServer.exe");
+        Touch("start.bat");
+        Touch("readme.txt");
+        Touch("redist\\vc_redist.x64.exe");
+        Assert.Equal(["start.bat", "bin\\DedicatedServer.exe", "Game.exe"], CustomServers.Programs(_dir));
+        Assert.Empty(CustomServers.Programs(Path.Combine(_dir, "nope")));
+    }
+
+    [Fact]
+    public async Task CreatesAnEmptyCustomServer()
+    {
+        var dir = await Creator.CreateCustomAsync(new("Zomboid", 16261, null, 8, "empty", 0, null,
+            new CustomServer { Title = "Project Zomboid", SaveDir = "Saves", Ports = [new(), new() { Offset = 1 }] }), new Progress<string>());
+        try
+        {
+            var c = ServerConfig.Load(dir);
+            Assert.Equal(Games.Custom, c.Game);
+            Assert.Equal("Project Zomboid", c.Custom!.Title);
+            Assert.Equal("", c.Custom.Exe);
+            Assert.Equal(12, c.BackupEveryHours); // it has a save folder
+            Assert.Equal([(16261, "udp", "game"), (16262, "udp", "game")], Games.For(c).PortsFor(c.GamePort));
+        }
+        finally { Directory.Delete(dir, true); }
+    }
+
+    [Fact]
+    public async Task CopiesAFolderAndPicksItsServerProgram()
+    {
+        Touch("srv\\ServerStart.exe");
+        Touch("srv\\Data\\world.dat");
+        var dir = await Creator.CreateCustomAsync(new("Mine", 30000, null, 4, "folder", 0, _dir, new CustomServer { Title = "My game" }), new Progress<string>());
+        try
+        {
+            var c = ServerConfig.Load(dir);
+            Assert.Equal("srv\\ServerStart.exe", c.Custom!.Exe);
+            Assert.True(File.Exists(Path.Combine(dir, "srv", "Data", "world.dat")));
+            Assert.Equal(0, c.BackupEveryHours); // no save folder yet: nothing to back up
+        }
+        finally { Directory.Delete(dir, true); }
+    }
+
+    [Theory]
+    [InlineData("steam", 0, null, "Steam app ID")]
+    [InlineData("folder", 0, "Z:\\nowhere-hostpilot", "doesn't exist")]
+    [InlineData("disk", 0, null, "where the server's files come from")]
+    public async Task RefusesCustomServersItCantMake(string source, int appId, string? folder, string why)
+    {
+        var e = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            Creator.CreateCustomAsync(new("X", 30000, null, 4, source, appId, folder, new CustomServer { Title = "X" }), new Progress<string>()));
+        Assert.Contains(why, e.Message);
+    }
+
+    [Fact]
+    public void BotFolderHasToBeTheBotsOwn()
+    {
+        Assert.Contains("full path", Assert.Throws<InvalidOperationException>(() => Setup.UseBotFolder("run-bot")).Message);
+        Assert.Contains("launch.args", Assert.Throws<InvalidOperationException>(() => Setup.UseBotFolder(_dir)).Message);
+    }
+}
+
+[Collection("Ollama")]
+public class LocalAiTests
+{
+    [Fact]
+    public void ReadsOllamasDownloadProgress()
+    {
+        var (status, pct, error) = LocalAi.ReadPullLine("""{"status":"pulling abc","total":200,"completed":100}""");
+        Assert.Equal("pulling abc", status);
+        Assert.Equal((long?)50, pct);
+        Assert.Null(error);
+        (status, pct, error) = LocalAi.ReadPullLine("""{"status":"success"}""");
+        Assert.Equal("success", status);
+        Assert.Null(pct);
+        (_, _, error) = LocalAi.ReadPullLine("""{"error":"pull model manifest: file does not exist"}""");
+        Assert.Equal("pull model manifest: file does not exist", error);
+        Assert.Null(LocalAi.ReadPullLine("garbage").Status);
+    }
+
+    [Theory]
+    [InlineData("qwen2.5:1.5b", true)]
+    [InlineData("llama3.2", true)]
+    [InlineData("library/mistral:7b-instruct", true)]
+    [InlineData("", false)]
+    [InlineData("a b", false)]
+    [InlineData("x; rm -rf", false)]
+    [InlineData("-flag", false)]
+    public void KnowsAModelNameWhenItSeesOne(string name, bool valid) => Assert.Equal(valid, LocalAi.ValidModel(name));
+
+    /// <summary>A fake Ollama that answers by path and keeps the body of each POST.</summary>
+    static (string url, List<string> posts, Action stop) Fake(Dictionary<string, string> routes)
+    {
+        var l = new TcpListener(IPAddress.Loopback, 0);
+        l.Start();
+        var posts = new List<string>();
+        var cts = new CancellationTokenSource();
+        _ = Task.Run(async () =>
+        {
+            while (!cts.IsCancellationRequested)
+            {
+                using var c = await l.AcceptTcpClientAsync(cts.Token);
+                var s = c.GetStream();
+                var buf = new byte[65536];
+                var got = new StringBuilder();
+                while (true)
+                {
+                    var n = await s.ReadAsync(buf, cts.Token);
+                    if (n == 0) break;
+                    got.Append(Encoding.UTF8.GetString(buf, 0, n));
+                    var text = got.ToString();
+                    var split = text.IndexOf("\r\n\r\n", StringComparison.Ordinal);
+                    if (split < 0) continue;
+                    var len = System.Text.RegularExpressions.Regex.Match(text[..split], @"Content-Length: (\d+)", System.Text.RegularExpressions.RegexOptions.IgnoreCase) is { Success: true } m ? int.Parse(m.Groups[1].Value) : 0;
+                    if (Encoding.UTF8.GetByteCount(text[(split + 4)..]) >= len) break;
+                }
+                var all = got.ToString();
+                var path = all.Split(' ')[1];
+                if (all.StartsWith("POST")) lock (posts) posts.Add(all.Split("\r\n\r\n", 2)[1]);
+                var body = Encoding.UTF8.GetBytes(routes.GetValueOrDefault(path, """{"error":"not found"}"""));
+                await s.WriteAsync(Encoding.ASCII.GetBytes($"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {body.Length}\r\nConnection: close\r\n\r\n"), cts.Token);
+                await s.WriteAsync(body, cts.Token);
+            }
+        });
+        return ($"http://127.0.0.1:{((IPEndPoint)l.LocalEndpoint).Port}", posts, () => { cts.Cancel(); l.Stop(); });
+    }
+
+    [Fact]
+    public async Task AssistantAnswersWithTheFreeAiOnThisPc()
+    {
+        var (url, posts, stop) = Fake(new()
+        {
+            ["/api/version"] = """{"version":"0.5.1"}""",
+            ["/api/tags"] = """{"models":[{"name":"qwen2.5:1.5b","size":1048576},{"name":"llama3.2:latest","size":1048576}]}""",
+            ["/api/ps"] = """{"models":[]}""",
+            ["/api/chat"] = """{"message":{"role":"assistant","content":" Open UDP 16261 and 16262. "}}""",
+        });
+        var old = ScriptAi.BaseUrl;
+        ScriptAi.BaseUrl = url;
+        try
+        {
+            var status = await LocalAi.StatusAsync();
+            Assert.True(status.Running && status.Installed);
+            Assert.Equal("0.5.1", status.Version);
+            Assert.True(LocalAi.Has(status, "llama3.2")); // ":latest" is the same model
+            Assert.False(LocalAi.Has(status, "qwen2.5:3b"));
+
+            Assistant.Model = LocalAi.AssistantDefault;
+            var reply = await Assistant.AskAsync([new("user", "Which ports does Project Zomboid need?")], null, false);
+            Assert.Equal("Open UDP 16261 and 16262.", reply);
+            var sent = JsonNode.Parse(posts.Single())!;
+            Assert.Equal("qwen2.5:1.5b", (string?)sent["model"]);
+            Assert.False((bool?)sent["stream"] ?? true);
+            Assert.Equal("system", (string?)sent["messages"]![0]!["role"]);
+            Assert.Contains("HostPilot", (string?)sent["messages"]![0]!["content"]);
+            Assert.Equal("Which ports does Project Zomboid need?", (string?)sent["messages"]![1]!["content"]);
+
+            Assistant.Model = "qwen2.5:3b";
+            Assert.Contains("isn't downloaded yet", (await Assert.ThrowsAsync<InvalidOperationException>(() =>
+                Assistant.AskAsync([new("user", "hi")], null, false))).Message);
+            Assert.Contains("Ask something", (await Assert.ThrowsAsync<InvalidOperationException>(() =>
+                Assistant.AskAsync([], null, false))).Message);
+            Assert.Throws<InvalidOperationException>(() => Assistant.Model = "not a model!");
+        }
+        finally
+        {
+            Assistant.Model = LocalAi.AssistantDefault;
+            ScriptAi.BaseUrl = old;
+            stop();
+        }
+    }
 }

@@ -13,6 +13,8 @@ public sealed class ServerConfig
     public int GamePort { get; set; }
     /// <summary>Other games: the join password, written into the game's own config.</summary>
     public string? GamePassword { get; set; }
+    /// <summary>Custom servers (Game = "custom"): the program, command line, ports and folders the host chose.</summary>
+    public CustomServer? Custom { get; set; }
     public int MaxPlayers { get; set; } = 10;
     /// <summary>7 Days to Die: the localhost-only telnet port HostPilot sends commands to.</summary>
     public int ConsolePort { get; set; }

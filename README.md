@@ -32,6 +32,21 @@ These get the basics: start, stop (Ctrl+C or the game's own shutdown, so it save
 the console, backups, a daily schedule, Discord posts and the ways to connect below. Players, chat, mods, scripts,
 the Bot and the performance checkup stay Minecraft-only, because they work through the HostPilot Link mod.
 
+### Custom servers
+
+**New server → Another game (custom server)** runs any game's dedicated server: download it from Steam by its app ID,
+copy in a folder you already have, or start empty and add files in the Files tab. In **Settings → Custom server** you
+pick the program (`.exe`, `.bat` or `.cmd`), its command line (`{port}`, `{name}`, `{password}`, `{players}` and `{dir}`
+are filled in), the ports friends need, an optional log file and "ready" line, and the save folder backups keep.
+Everything stays inside the server's folder.
+
+## Setup & extras and the assistant
+
+**Setup & extras** in the sidebar shows what this PC has and sets up what it's missing, all free: the AI (Ollama,
+installed per user from ollama.com, plus a model), Java and SteamCMD (downloaded when needed), Tailscale, and the Bot's
+folder. The **assistant** (sidebar, or Ctrl+K → Ask the assistant) answers hosting questions with that local AI and can
+see the selected server's settings, recent console and crash report. Nothing it's asked leaves the PC.
+
 ## How friends join
 
 Each server picks one way in **Settings → How friends join**. All of them are free.
