@@ -95,6 +95,8 @@ public sealed class ServerManager
         return job;
     }
 
+    bool _statsBusy = true; // the first round always reports
+
     async Task SampleLoop()
     {
         var tick = 0;
@@ -137,11 +139,15 @@ public sealed class ServerManager
                         foreach (var p in link.Players.Values) s.Snapshots.Take(p.Uuid, p.Name, "auto", p.Inv, p.Ender, null);
                 }
                 catch (Exception e) { s.AppendLog([$"[HostPilot] {e.Message}"]); }
-            Hub.Broadcast(new
-            {
-                t = "stats",
-                stats = _servers.Values.Select(s => new { s.Id, Cpu = Math.Round(s.Cpu, 1), s.RamMb }),
-            });
+            // With every server stopped the numbers stay at zero: say so once, not every 2 s while the window is open.
+            var busy = _servers.Values.Any(s => s.Cpu > 0 || s.RamMb > 0);
+            if (busy || _statsBusy)
+                Hub.Broadcast(new
+                {
+                    t = "stats",
+                    stats = _servers.Values.Select(s => new { s.Id, Cpu = Math.Round(s.Cpu, 1), s.RamMb }),
+                });
+            _statsBusy = busy;
         }
     }
 }

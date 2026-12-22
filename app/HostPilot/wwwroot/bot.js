@@ -1,6 +1,7 @@
 import { html, useState, useEffect } from './vendor/preact-htm.js';
 import { api } from './api.js';
 import { Icon } from './icons.js';
+import { Backdrop } from './ui.js';
 
 const ORDERS = [
   ['come here / follow me', 'comes to you, or follows you around'],
@@ -27,11 +28,6 @@ export function BotDialog({ servers, onClose }) {
   const load = () => probe && api('GET', `/servers/${probe.id}/bot`)
     .then(b => { setInfo(b); if (b.installed) setForm(f => f || b.settings); }).catch(e => setErr(e.message));
   useEffect(() => { load(); }, [current?.id, current?.botPlaying, current?.state]);
-  useEffect(() => {
-    const k = e => e.key === 'Escape' && onClose();
-    addEventListener('keydown', k);
-    return () => removeEventListener('keydown', k);
-  }, []);
 
   const act = async (what, f) => { setBusy(what); setErr(''); try { await f(); await load(); } catch (e) { setErr(e.message); } finally { setBusy(''); } };
   const pick = id => act('pick', () => id
@@ -45,7 +41,7 @@ export function BotDialog({ servers, onClose }) {
     : current.state === 'running' ? `${name} joins ${current.name} when someone's online. If it was told to leave, or the PC was short on memory, bring it back.`
     : `${name} joins ${current.name} when it's running and someone's online.`;
 
-  return html`<div class="backdrop" onClick=${e => e.target === e.currentTarget && onClose()}>
+  return html`<${Backdrop} onClose=${onClose}>
     <div class="modal wide" role="dialog" aria-label="Bot player"><h2>Bot player</h2>
       <p class="sub" style="margin-top:-8px">An AI player that does what you ask in chat and builds its own base in between. It runs as a tiny, minimized game on this PC, on the built-in graphics so your own game keeps the graphics card.</p>
       ${info && !info.installed ? html`<div class="conn-verdict warn">The Bot isn't set up on this PC. It comes from the Autopilot project (gradlew botLauncher).</div>` : html`
@@ -82,5 +78,5 @@ export function BotDialog({ servers, onClose }) {
           ${current?.botPlaying && html`<span class="sub" style="margin-left:8px">Saving rejoins the Bot with the new settings (about 30 s).</span>`}
         </details>`}`}
       <div class="foot"><button class="btn ghost" onClick=${onClose}>Close</button></div>
-    </div></div>`;
+    </div><//>`;
 }

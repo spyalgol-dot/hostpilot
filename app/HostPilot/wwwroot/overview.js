@@ -10,7 +10,7 @@ const ago = t => {
 };
 
 /** A filled line graph of the last few minutes; values are scaled to [0, max]. */
-function Spark({ points, max, color = 'var(--accent)' }) {
+function Spark({ points, max, color = 'var(--good)' }) {
   if (points.length < 2) return html`<div class="spark empty-spark">Collecting…</div>`;
   const top = Math.max(max || 0, ...points, 1);
   const xy = points.map((v, i) => `${(i / (points.length - 1)) * 100},${30 - (v / top) * 28}`);
@@ -27,7 +27,7 @@ function Stat({ icon, label, value, sub, children }) {
 }
 
 const EVENT_TEXT = { join: 'joined', leave: 'left', death: 'died' };
-const LEVEL_COLOR = { good: 'var(--accent)', warn: 'var(--warn)', bad: 'var(--danger)', info: 'var(--info)', idle: 'var(--muted)' };
+const LEVEL_COLOR = { good: 'var(--good)', warn: 'var(--warn)', bad: 'var(--danger)', info: 'var(--info)', idle: 'var(--muted)' };
 
 /**
  * How the server is really doing. Lag is judged against the tick rate it is SET to, so /tick rate,
@@ -115,7 +115,7 @@ export function Overview({ server, live, hist, onJob, goto }) {
       <${Stat} icon="ticks" label=${html`Ticks ${hp && html`<span class=${`hp-pill ${hp.level}`}>${hp.label}</span>`}`}
         value=${!perf ? '–' : perf.sprinting ? html`${new Intl.NumberFormat(undefined, { notation: 'compact' }).format(perf.tps)}<small> /s</small>` : html`${perf.tps}<small> / ${perf.target || 20}</small>`}
         sub=${hp ? hp.note : !up ? 'Shown while the server runs' : !server.linkSupported ? 'Needs a Fabric server' : 'Waiting for HostPilot Link…'}>
-        <${Spark} points=${h.filter(p => p.tps != null).map(p => p.tps)} max=${perf?.sprinting ? 0 : perf?.target || 20} color=${LEVEL_COLOR[hp?.level] || 'var(--accent)'} /><//>
+        <${Spark} points=${h.filter(p => p.tps != null).map(p => p.tps)} max=${perf?.sprinting ? 0 : perf?.target || 20} color=${LEVEL_COLOR[hp?.level] || 'var(--good)'} /><//>
     </div>
 
     <div class="ov-grid">

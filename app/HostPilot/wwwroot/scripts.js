@@ -1,6 +1,7 @@
 import { html, useState, useEffect, useRef } from './vendor/preact-htm.js';
 import { api } from './api.js';
 import { Icon } from './icons.js';
+import { Backdrop } from './ui.js';
 
 const SIM_EVENTS = [['join', 'Player joins'], ['leave', 'Player leaves'], ['chat', 'Player chats'], ['command', 'Player types a !command'],
   ['death', 'Player dies'], ['advancement', 'Player gets an advancement'], ['ready', 'Server is ready'], ['stop', 'Server stops']];
@@ -157,19 +158,17 @@ function Simulate({ server }) {
 
 function Gallery({ onPick, onClose }) {
   const [list, setList] = useState(null);
-  useEffect(() => { api('GET', '/script-templates').then(setList); }, []);
-  useEffect(() => {
-    const k = e => e.key === 'Escape' && onClose();
-    addEventListener('keydown', k);
-    return () => removeEventListener('keydown', k);
-  }, []);
-  return html`<div class="backdrop" onClick=${e => e.target === e.currentTarget && onClose()}>
+  const [err, setErr] = useState('');
+  useEffect(() => { api('GET', '/script-templates').then(setList).catch(e => setErr(e.message)); }, []);
+  return html`<${Backdrop} onClose=${onClose}>
     <div class="modal wide" role="dialog" aria-label="New script"><h2>New script</h2>
       <p class="sub" style="margin-top:-8px">Start from one of these; you can change everything after.</p>
+      ${err && html`<div class="err">${err}</div>`}
+      ${!list && !err && html`<div class="skeleton"></div>`}
       <div class="gallery">${(list || []).map(t => html`<button class="gallery-card" onClick=${() => onPick(t)}>
         <b>${t.title}</b><span class="sub">${t.description}</span></button>`)}</div>
       <div class="foot"><button class="btn ghost" onClick=${onClose}>Cancel</button></div>
-    </div></div>`;
+    </div><//>`;
 }
 
 const API = [

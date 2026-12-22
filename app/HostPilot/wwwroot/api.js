@@ -7,7 +7,17 @@ export async function api(method, path, body) {
     body: body !== undefined ? JSON.stringify(body) : undefined,
   });
   const text = await r.text();
-  const data = text ? JSON.parse(text) : null;
-  if (!r.ok) throw new Error(data?.error || data?.title || `${r.status} ${r.statusText}`);
+  const data = parse(text);
+  if (!r.ok) throw new Error(data?.error || data?.title || errorText(text) || `${r.status} ${r.statusText}`);
+  if (data === undefined) throw new Error("HostPilot sent a reply the panel couldn't read. Try again, or restart HostPilot.");
   return data;
 }
+
+/** The reply as JSON: null for an empty reply, undefined for one that isn't JSON (an error page, say). */
+export function parse(text) {
+  if (!text) return null;
+  try { return JSON.parse(text); } catch { return undefined; }
+}
+
+// A short plain-text error is worth showing; an HTML page is not.
+const errorText = t => t && t.length < 300 && !/^\s*</.test(t) ? t.trim() : '';

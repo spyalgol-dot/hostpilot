@@ -699,6 +699,7 @@ public sealed partial class ServerInstance
         {
             Cpu = 0;
             RamMb = 0;
+            _lastSample = default; // the next run's process starts its CPU time from zero
             return;
         }
         try
@@ -707,7 +708,7 @@ public sealed partial class ServerInstance
             var now = DateTime.UtcNow;
             var cpu = p.TotalProcessorTime;
             if (_lastSample != default)
-                Cpu = (cpu - _lastCpu).TotalMilliseconds / (now - _lastSample).TotalMilliseconds / Environment.ProcessorCount * 100;
+                Cpu = Math.Max(0, (cpu - _lastCpu).TotalMilliseconds / (now - _lastSample).TotalMilliseconds / Environment.ProcessorCount * 100);
             _lastCpu = cpu;
             _lastSample = now;
             RamMb = p.WorkingSet64 >> 20;
