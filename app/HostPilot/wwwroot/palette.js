@@ -1,5 +1,6 @@
 import { html, useState, useEffect, useRef } from './vendor/preact-htm.js';
 import { Icon } from './icons.js';
+import { useEscape } from './ui.js';
 
 /**
  * Ctrl+K: type to jump to a server or tab, or run an action. Commands are { label, hint, icon, run, keywords }.
@@ -11,6 +12,7 @@ export function Palette({ commands, onClose }) {
   const box = useRef();
   const list = useRef();
   useEffect(() => box.current?.focus(), []);
+  useEscape(onClose); // only the palette closes when it sits over a dialog
 
   const words = q.toLowerCase().split(/\s+/).filter(Boolean);
   const shown = commands.filter(c => words.every(w => `${c.label} ${c.hint || ''} ${c.keywords || ''}`.toLowerCase().includes(w))).slice(0, 12);
@@ -21,8 +23,7 @@ export function Palette({ commands, onClose }) {
   const key = e => {
     if (e.key === 'ArrowDown') { e.preventDefault(); setI(Math.min(pick + 1, shown.length - 1)); }
     else if (e.key === 'ArrowUp') { e.preventDefault(); setI(Math.max(pick - 1, 0)); }
-    else if (e.key === 'Enter' && shown[pick]) run(shown[pick]);
-    else if (e.key === 'Escape') onClose();
+    else if (e.key === 'Enter' && shown[pick]) { e.preventDefault(); run(shown[pick]); }
   };
 
   return html`<div class="backdrop palette-back" onClick=${e => e.target === e.currentTarget && onClose()}>

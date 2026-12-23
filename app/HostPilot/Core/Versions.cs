@@ -21,13 +21,23 @@ public static class Versions
         return _manifest;
     }
 
-    /// <summary>Release versions that Fabric supports, newest first.</summary>
+    static HashSet<string>? _fabric;
+    static DateTime _fabricAt;
+
+    /// <summary>Release versions that Fabric supports, newest first. Kept for an hour like the manifest, so the
+    /// create dialog doesn't wait on two downloads every time it opens.</summary>
     public static async Task<List<string>> FabricReleasesAsync(CancellationToken ct = default)
     {
-        var fabric = (await Http.GetJsonAsync<JsonArray>($"{FabricMeta}/versions/game", ct))!
-            .Where(v => v!["stable"]!.GetValue<bool>())
-            .Select(v => v!["version"]!.GetValue<string>())
-            .ToHashSet();
+        if (_fabric == null || DateTime.UtcNow - _fabricAt > TimeSpan.FromHours(1))
+        {
+            _fabric = (await Http.GetJsonAsync<JsonArray>($"{FabricMeta}/versions/game", ct)
+                       ?? throw new InvalidOperationException("Fabric's version list came back empty. Try again."))
+                .Where(v => (bool?)v?["stable"] == true && v!["version"] is not null)
+                .Select(v => (string)v!["version"]!)
+                .ToHashSet();
+            _fabricAt = DateTime.UtcNow;
+        }
+        var fabric = _fabric;
         return (await ManifestAsync(ct))["versions"]!.AsArray()
             .Where(v => v!["type"]!.GetValue<string>() == "release")
             .Select(v => v!["id"]!.GetValue<string>())
@@ -47,9 +57,11 @@ public static class Versions
                         .FirstOrDefault(v => v!["id"]!.GetValue<string>() == id)
                     ?? throw new InvalidOperationException($"Unknown Minecraft version {id}.");
         var json = await Http.Client.GetStringAsync(entry["url"]!.GetValue<string>(), ct);
+        // Checked before it's cached, so a bad download is never kept as the answer for this version.
+        var node = Json.ParseOrNull(json) ?? throw new InvalidOperationException($"Mojang's details for {id} came back empty or damaged. Try again.");
         Directory.CreateDirectory(Path.GetDirectoryName(cache)!);
         Files.WriteAtomic(cache, json);
-        return JsonNode.Parse(json)!;
+        return node;
     }
 
     public static async Task<int> JavaMajorAsync(string id, CancellationToken ct = default)

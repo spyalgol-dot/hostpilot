@@ -99,7 +99,7 @@ public static class Mods
         using var res = await Http.Client.PostAsync(Api + path,
             new StringContent(body.ToJsonString(), System.Text.Encoding.UTF8, "application/json"), ct);
         res.EnsureSuccessStatusCode();
-        return JsonNode.Parse(await res.Content.ReadAsStringAsync(ct))?.AsObject() ?? [];
+        return Json.ParseOrNull(await res.Content.ReadAsStringAsync(ct)) as JsonObject ?? [];
     }
 
     public static async Task<JsonNode?> SearchAsync(string query, string mc, string type, CancellationToken ct = default)

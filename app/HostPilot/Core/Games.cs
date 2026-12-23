@@ -158,14 +158,17 @@ public static class Games
     static void PrepareEnshrouded(GameSetup s)
     {
         var path = Path.Combine(s.Dir, "enshrouded_server.json");
-        var cfg = File.Exists(path)
-            ? System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(path))!.AsObject()
-            : new System.Text.Json.Nodes.JsonObject
+        var text = File.Exists(path) ? File.ReadAllText(path) : "";
+        // A hand-edited file that isn't valid JSON is kept (it may hold the passwords) and named in the error.
+        var cfg = string.IsNullOrWhiteSpace(text)
+            ? new System.Text.Json.Nodes.JsonObject
             {
                 ["saveDirectory"] = "./savegame",
                 ["logDirectory"] = "./logs",
                 ["ip"] = "0.0.0.0",
-            };
+            }
+            : Json.ParseOrNull(text) as System.Text.Json.Nodes.JsonObject
+              ?? throw new InvalidOperationException("enshrouded_server.json in the server folder isn't valid JSON. Fix it, or delete it and HostPilot writes a new one.");
         cfg["name"] = s.Name;
         cfg["queryPort"] = s.Port;
         cfg["slotCount"] = Math.Clamp(s.MaxPlayers, 1, 16);

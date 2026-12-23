@@ -1,5 +1,6 @@
 import { html, useState, useEffect, useRef } from './vendor/preact-htm.js';
 import { api } from './api.js';
+import { Backdrop } from './ui.js';
 
 // ---------- item pictures ----------
 // The backend maps each item to a flat texture {f} or a block's top/side {t, s}; blocks are drawn as a little cube.
@@ -145,8 +146,8 @@ function GivePicker({ server, mc, onGive, onClose }) {
   const [err, setErr] = useState('');
   useEffect(() => { api('GET', `/servers/${server.id}/items`).then(setIds).catch(e => setErr(e.message)); }, []);
   const shown = (ids || []).filter(id => id.includes(q.trim().toLowerCase().replace(/ /g, '_'))).slice(0, 120);
-  return html`<div class="backdrop" onClick=${e => e.target === e.currentTarget && onClose()}>
-    <div class="modal wide"><h2>Give an item</h2>
+  return html`<${Backdrop} onClose=${onClose}>
+    <div class="modal wide" role="dialog" aria-label="Give an item"><h2>Give an item</h2>
       <div class="row" style="margin-bottom:10px">
         <input type="text" placeholder="Search, e.g. diamond sword" value=${q} onInput=${e => setQ(e.target.value)} autofocus style="flex:1" />
         <input type="number" min="1" max="99" value=${count} onInput=${e => setCount(Math.max(1, Math.min(99, +e.target.value || 1)))} style="width:80px" aria-label="Count" />
@@ -156,7 +157,7 @@ function GivePicker({ server, mc, onGive, onClose }) {
         <${ItemIcon} mc=${mc} id=${id} /><span>${id.replace('minecraft:', '').replace(/_/g, ' ')}</span></button>`)}</div>
       ${ids && shown.length === 0 && html`<p class="sub">Nothing matches.</p>`}
       <div class="foot"><button class="btn ghost" onClick=${onClose}>Close</button></div>
-    </div></div>`;
+    </div><//>`;
 }
 
 // ---------- player detail ----------
@@ -294,18 +295,18 @@ function PlayerDetail({ server, player, live, dispatch, refreshList }) {
       ${detail?.snapshots?.slice(0, 15).map(s => html`<div class="list-item">
         <div class="grow"><b>${{ death: '💀 Died', leave: 'Left', auto: 'Auto', 'before-restore': 'Before a restore' }[s.reason] || s.reason}</b>
           <div class="sub">${new Date(s.time).toLocaleString()} · ${s.items} stacks${s.note ? ` · ${s.note}` : ''}</div></div>
-        <button class="btn" onClick=${async () => setPreview({ s, data: await api('GET', `/servers/${server.id}/players/${uuid}/snapshots/${s.file}`) })}>View</button>
+        <button class="btn" onClick=${() => api('GET', `/servers/${server.id}/players/${uuid}/snapshots/${s.file}`).then(data => setPreview({ s, data })).catch(e => setErr(e.message))}>View</button>
         ${canEdit && html`<button class="btn" onClick=${() => restore(s)}>Restore</button>`}
       </div>`)}
     </div>
 
     ${give && html`<${GivePicker} server=${server} mc=${mc} onGive=${giveItem} onClose=${() => setGive(false)} />`}
-    ${preview && html`<div class="backdrop" onClick=${e => e.target === e.currentTarget && setPreview(null)}>
-      <div class="modal wide"><h2>${new Date(preview.s.time).toLocaleString()}</h2>
+    ${preview && html`<${Backdrop} onClose=${() => setPreview(null)}>
+      <div class="modal wide" role="dialog"><h2>${new Date(preview.s.time).toLocaleString()}</h2>
         <${Inventory} mc=${mc} inv=${preview.data.inv} ender=${preview.data.ender} readOnly=${true} />
         <div class="foot"><button class="btn ghost" onClick=${() => setPreview(null)}>Close</button>
           ${canEdit && html`<button class="btn primary" onClick=${() => { restore(preview.s); setPreview(null); }}>Restore this</button>`}</div>
-      </div></div>`}
+      </div><//>`}
   </div>`;
 }
 

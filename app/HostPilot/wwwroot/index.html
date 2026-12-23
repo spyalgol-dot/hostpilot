@@ -1,10 +1,12 @@
 <!doctype html>
-<html lang="en" data-fx="full">
+<html lang="en" data-theme="ember">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="color-scheme" content="dark">
+  <meta name="color-scheme" content="dark light">
   <title>HostPilot</title>
+  <!-- The saved theme, set before anything draws so the window never flashes the wrong colours (ui.js owns the list). -->
+  <script>try { var t = localStorage.getItem('hp-theme'); if (/^(ember|moss|midnight|dusk|latte|linen)$/.test(t)) document.documentElement.dataset.theme = t; localStorage.removeItem('hp-fx'); } catch (e) { }</script>
   <link rel="stylesheet" href="style.css">
   <link rel="icon" href="icon.png">
   <!-- Every screen's module, fetched at once: without these the browser finds them one import level at a time (five round trips deep). -->
@@ -12,7 +14,7 @@
   <link rel="modulepreload" href="app.js">
   <link rel="modulepreload" href="api.js">
   <link rel="modulepreload" href="icons.js">
-  <link rel="modulepreload" href="fx.js">
+  <link rel="modulepreload" href="ui.js">
   <link rel="modulepreload" href="overview.js">
   <link rel="modulepreload" href="games.js">
   <link rel="modulepreload" href="world.js">
@@ -28,8 +30,9 @@
   <div id="app"></div>
   <!-- Shown until the panel draws (style.css hides it once #app has content). -->
   <div id="splash" aria-hidden="true">
-    <div class="splash-block"><img src="icon.png" alt="" width="64" height="64"></div>
+    <div class="splash-block"><img src="icon.png" alt="" width="56" height="56"></div>
     <div class="splash-name">HostPilot</div>
+    <div class="splash-bar"><i></i></div>
   </div>
   <script type="module" src="app.js"></script>
 </body>

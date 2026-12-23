@@ -264,7 +264,7 @@ public static class BotPlayer
                 new StringContent(new JsonObject { ["model"] = loaded, ["keep_alive"] = 0 }.ToJsonString(), System.Text.Encoding.UTF8, "application/json"));
             return res.IsSuccessStatusCode;
         }
-        catch (HttpRequestException) { return false; }
+        catch (Exception e) when (e is HttpRequestException or InvalidOperationException) { return false; }
     }
 
     // ---------- the Bot's AI, asked through HostPilot (its settings point "ollama" at /bot-ai) ----------
@@ -282,7 +282,7 @@ public static class BotPlayer
     /// </summary>
     public static async Task<(int Status, string Body)> AskAiAsync(string body)
     {
-        var model = (string?)JsonNode.Parse(body)?["model"] ?? "";
+        var model = (string?)Json.ParseOrNull(body)?["model"] ?? "";
         if (await AiRoomAsync(model) is { } why)
         {
             ServerInstance? s;
@@ -316,7 +316,7 @@ public static class BotPlayer
             var free = SystemInfo.Memory().freeCommitMb;
             return free >= needMb ? null : $"{model} needs about {needMb / 1024.0:0.#} GB of free memory and {free / 1024.0:0.#} GB is free";
         }
-        catch (HttpRequestException) { return null; } // Ollama is off: asking it says so
+        catch (Exception e) when (e is HttpRequestException or InvalidOperationException) { return null; } // Ollama is off (or answered oddly): asking it says so
     }
 
     /// <summary>The Bot reads its settings when its game starts, so this runs just before each start.</summary>
@@ -358,7 +358,9 @@ public static class BotPlayer
     static async Task WhitelistAsync(ServerInstance s)
     {
         var file = Path.Combine(s.Dir, "whitelist.json");
-        var list = (File.Exists(file) ? JsonNode.Parse(File.ReadAllText(file)) as JsonArray : null) ?? [];
+        var text = File.Exists(file) ? File.ReadAllText(file) : "";
+        if (!string.IsNullOrWhiteSpace(text) && Json.ParseOrNull(text) == null) return; // damaged: never overwrite the friends list
+        var list = Json.ParseOrNull(text) as JsonArray ?? [];
         var name = Name();
         if (list.Any(e => string.Equals((string?)e?["name"], name, StringComparison.OrdinalIgnoreCase))) return;
         list.Add(new JsonObject { ["uuid"] = UuidMigration.OfflineUuid(name), ["name"] = name });
@@ -387,7 +389,7 @@ public static class BotPlayer
 
     public sealed record Settings(string? Model, bool? OwnThing, bool? Fast, bool? Gpu, int? LeaveAloneMinutes);
 
-    static JsonObject LoadSettingsFile() => (File.Exists(SettingsFile) ? JsonNode.Parse(File.ReadAllText(SettingsFile)) as JsonObject : null) ?? [];
+    static JsonObject LoadSettingsFile() => Json.ReadNode(SettingsFile) as JsonObject ?? [];
 
     static void WriteSettingsFile(JsonObject o)
     {

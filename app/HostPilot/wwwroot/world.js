@@ -1,5 +1,6 @@
 import { html, useState, useEffect, useRef } from './vendor/preact-htm.js';
 import { api } from './api.js';
+import { Backdrop } from './ui.js';
 
 const fmtSize = b => b > 1 << 30 ? `${(b / (1 << 30)).toFixed(1)} GB` : `${Math.max(1, Math.round(b / (1 << 20)))} MB`;
 const REASONS = { manual: 'Manual', auto: 'Automatic', scheduled: 'Scheduled', 'before-restore': 'Before a restore', 'before-reset-nether': 'Before Nether reset', 'before-reset-end': 'Before End reset', 'before-import': 'Before a world import' };
@@ -138,7 +139,7 @@ export function DangerConfirm({ title, body, word, go, onClose }) {
   const box = useRef();
   useEffect(() => box.current?.focus(), []); // autofocus doesn't fire for a dialog added after page load
   const ok = typed.trim().toLowerCase() === word;
-  return html`<div class="backdrop" onClick=${e => e.target === e.currentTarget && onClose()}>
+  return html`<${Backdrop} onClose=${onClose}>
     <div class="modal danger-modal" role="alertdialog" aria-label=${title}>
       <h2>${title}?</h2>
       <p>${body}</p>
@@ -149,7 +150,7 @@ export function DangerConfirm({ title, body, word, go, onClose }) {
         <button class="btn ghost" onClick=${onClose}>Cancel</button>
         <button class="btn danger-solid" disabled=${!ok} onClick=${() => { go(); onClose(); }}>${title}</button>
       </div>
-    </div></div>`;
+    </div><//>`;
 }
 
 const ago = t => {
@@ -202,10 +203,10 @@ export function CrashBox({ server }) {
     Crash report from ${new Date(crash.time).toLocaleString()}${crash.cause ? `: ${crash.cause}` : ''}.
     ${crash.suspects && html`<div>Likely cause: <b>${crash.suspects}</b>. Try disabling it on the Mods tab.</div>`}
     <button class="btn ghost small" onClick=${() => setOpen(true)}>View crash report</button>
-    ${open && html`<div class="backdrop" onClick=${e => e.target === e.currentTarget && setOpen(false)}>
-      <div class="modal wide"><h2>${crash.file}</h2><pre class="console" style="max-height:60vh">${crash.text}</pre>
+    ${open && html`<${Backdrop} onClose=${() => setOpen(false)}>
+      <div class="modal wide" role="dialog"><h2>${crash.file}</h2><pre class="console" style="max-height:60vh">${crash.text}</pre>
         <div class="foot"><button class="btn" onClick=${() => navigator.clipboard.writeText(crash.text)}>Copy</button>
-          <button class="btn ghost" onClick=${() => setOpen(false)}>Close</button></div></div></div>`}
+          <button class="btn ghost" onClick=${() => setOpen(false)}>Close</button></div></div><//>`}
   </div>`;
 }
 
@@ -215,7 +216,7 @@ export function DiscordCard({ server }) {
   const [url, setUrl] = useState('');
   const [msg, setMsg] = useState('');
   const [err, setErr] = useState('');
-  useEffect(() => { api('GET', `/servers/${server.id}/config`).then(c => { setCfg(c); setUrl(c.discordWebhook || ''); }); }, [server.id]);
+  useEffect(() => { api('GET', `/servers/${server.id}/config`).then(c => { setCfg(c); setUrl(c.discordWebhook || ''); }).catch(() => {}); }, [server.id]);
   if (!cfg) return null;
   const save = async patch => {
     setErr(''); setMsg('');

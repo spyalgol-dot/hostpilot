@@ -78,11 +78,11 @@ public sealed partial class ScriptAi(ScriptRuntime script)
             var text = await res.Content.ReadAsStringAsync();
             if (!res.IsSuccessStatusCode)
             {
-                var err = (string?)JsonNode.Parse(text)?["error"] ?? res.ReasonPhrase;
+                var err = (string?)Json.ParseOrNull(text)?["error"] ?? res.ReasonPhrase;
                 throw new InvalidOperationException(err != null && err.Contains("not found")
                     ? $"the model {model} isn't downloaded (run: ollama pull {model})" : $"Ollama said: {err}");
             }
-            return Tidy((string?)JsonNode.Parse(text)?["message"]?["content"] ?? "");
+            return Tidy((string?)Json.ParseOrNull(text)?["message"]?["content"] ?? "");
         }
         finally { OneAtATime.Release(); }
     }

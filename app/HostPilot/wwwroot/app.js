@@ -1,5 +1,5 @@
 import { html, render, useState, useEffect, useRef, useReducer, useMemo, Component } from './vendor/preact-htm.js';
-import { api } from './api.js';
+import { api, parse } from './api.js';
 import { Players } from './players.js';
 import { ModsTab, ModrinthSearch } from './mods.js';
 import { WorldTab, CrashBox, DiscordCard } from './world.js';
@@ -11,7 +11,7 @@ import { Palette } from './palette.js';
 import { ChatTab } from './chat.js';
 import { ScriptsTab } from './scripts.js';
 import { BotDialog } from './bot.js';
-import { useFx, setFx } from './fx.js';
+import { Backdrop, THEMES, useTheme, setTheme } from './ui.js';
 
 const LOG_MAX = 2000;
 const CHAT_MAX = 300;
@@ -38,17 +38,21 @@ function reducer(s, a) {
       delete servers[a.id];
       return { ...s, servers, selected: s.selected === a.id ? null : s.selected };
     }
-    case 'stats': {
-      const servers = { ...s.servers }, hist = { ...s.hist };
+    case 'stats': { // copies only what changed, and returns the same state (no redraw) when nothing did
+      let servers = s.servers, hist = s.hist;
       for (const st of a.stats) {
         const sv = servers[st.id];
         if (!sv) continue;
-        servers[st.id] = { ...sv, cpu: st.cpu, ramMb: st.ramMb };
+        if (sv.cpu !== st.cpu || sv.ramMb !== st.ramMb) {
+          if (servers === s.servers) servers = { ...servers };
+          servers[st.id] = { ...sv, cpu: st.cpu, ramMb: st.ramMb };
+        }
         if (sv.state !== 'running' && sv.state !== 'starting') continue;
+        if (hist === s.hist) hist = { ...hist };
         const point = { cpu: st.cpu, ram: st.ramMb, players: sv.players.length, tps: s.live[st.id]?.perf?.tps };
         hist[st.id] = [...(hist[st.id] || []), point].slice(-HIST_MAX);
       }
-      return { ...s, servers, hist };
+      return servers === s.servers && hist === s.hist ? s : { ...s, servers, hist };
     }
     case 'log': {
       if (!s.logs[a.id]) return s; // not loaded yet; the backlog fetch will include these
@@ -130,7 +134,7 @@ function useLive() {
     document.addEventListener('visibilitychange', shown);
     const connect = () => {
       ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`);
-      ws.onmessage = e => push(JSON.parse(e.data));
+      ws.onmessage = e => { let m; try { m = JSON.parse(e.data); } catch { return; } push(m); }; // one bad message mustn't stop the rest
       ws.onclose = () => { if (!stop) { push({ t: 'offline' }); flush(); retry = setTimeout(connect, 1500); } };
     };
     connect();
@@ -147,14 +151,9 @@ const kindName = s => isMc(s) ? `${loaderName(s.loader)} ${s.mcVersion}` : s.gam
 const loaderName = l => ({ fabric: 'Fabric', forge: 'Forge', neoforge: 'NeoForge', quilt: 'Quilt', paper: 'Paper', vanilla: 'Vanilla' }[l] || l);
 
 function Modal({ title, onClose, children }) {
-  useEffect(() => {
-    const k = e => e.key === 'Escape' && onClose();
-    addEventListener('keydown', k);
-    return () => removeEventListener('keydown', k);
-  }, []);
-  return html`<div class="backdrop" onClick=${e => e.target === e.currentTarget && onClose()}>
+  return html`<${Backdrop} onClose=${onClose}>
     <div class="modal" role="dialog" aria-label=${title}><h2>${title}</h2>${children}</div>
-  </div>`;
+  <//>`;
 }
 
 function Check({ checked, onChange, label, hint }) {
@@ -234,26 +233,29 @@ function NewMinecraftServer({ onClose, onCreated, picker }) {
 
   useEffect(() => {
     api('GET', '/versions').then(v => { setVersions(v); set('mcVersion', v[0]); }).catch(e => setErr(e.message));
-    api('GET', '/system').then(s => { setSystem(s); set('ramMb', Math.max(2048, Math.min(4096, Math.floor((s.freeCommitMb - 1024) / 512) * 512))); });
-    api('GET', '/free-port').then(p => set('port', p));
+    api('GET', '/system').then(s => { setSystem(s); set('ramMb', Math.max(2048, Math.min(4096, Math.floor((s.freeCommitMb - 1024) / 512) * 512))); }).catch(() => {});
+    api('GET', '/free-port').then(p => set('port', p)).catch(() => {}); // keeps 25565
   }, []);
 
   const [mode, setMode] = useState('fresh');
   const [pack, setPack] = useState(null);
   const [file, setFile] = useState(null);
+  const [busy, setBusy] = useState(false);
   const create = async () => {
-    setErr('');
+    if (busy) return; // a second click would make a second server
+    setErr(''); setBusy(true);
     try {
       if (mode === 'fresh') return onCreated(await api('POST', '/servers', f));
       if (pack) return onCreated(await api('POST', '/modpacks/install', { project: pack.project_id, mcVersion: '', name: f.name, ramMb: f.ramMb, port: f.port, allowCracked: f.allowCracked, acceptEula: f.acceptEula }));
       const q = new URLSearchParams({ name: f.name, ramMb: f.ramMb, port: f.port, allowCracked: f.allowCracked, acceptEula: f.acceptEula });
       const r = await fetch(`/api/modpacks/upload?${q}`, { method: 'POST', headers: { 'X-HostPilot': '1', 'Content-Type': 'application/octet-stream' }, body: file });
-      const data = await r.json();
-      if (!r.ok) throw new Error(data.error || r.statusText);
+      const data = parse(await r.text());
+      if (!r.ok) throw new Error(data?.error || `Couldn't upload the modpack (${r.status}).`);
+      if (!data) throw new Error("HostPilot sent a reply the panel couldn't read. Try again, or restart HostPilot.");
       onCreated(data);
-    } catch (e) { setErr(e.message); }
+    } catch (e) { setErr(e.message); setBusy(false); }
   };
-  const ready = f.name.trim() && f.acceptEula && (mode === 'fresh' ? f.mcVersion : pack || file);
+  const ready = !busy && f.name.trim() && f.acceptEula && (mode === 'fresh' ? f.mcVersion : pack || file);
 
   return html`<${Modal} title=${picker ? 'New server' : 'New Fabric server'} onClose=${onClose}>
     ${picker}
@@ -284,7 +286,7 @@ function NewMinecraftServer({ onClose, onCreated, picker }) {
     ${err && html`<div class="err">${err}</div>`}
     <div class="foot">
       <button class="btn ghost" onClick=${onClose}>Cancel</button>
-      <button class="btn primary" onClick=${create} disabled=${!ready}>Create server</button>
+      <button class="btn primary" onClick=${create} disabled=${!ready}>${busy ? 'Creating…' : 'Create server'}</button>
     </div>
   <//>`;
 }
@@ -722,7 +724,7 @@ function Invite({ server }) {
   const viaTs = !server.connection || server.connection === 'tailscale';
   const [ts, setTs] = useState(tailscale);
   const [other, setOther] = useState(null);
-  useEffect(() => { if (viaTs && !ts) api('GET', '/tailscale').then(t => { tailscale = t; setTs(t); }); }, [viaTs]);
+  useEffect(() => { if (viaTs && !ts) api('GET', '/tailscale').then(t => { tailscale = t; setTs(t); }).catch(() => {}); }, [viaTs]);
   useEffect(() => {
     if (!viaTs) api('GET', `/servers/${server.id}/connection`).then(setOther).catch(() => setOther(null));
   }, [server.id, server.connection, server.publicAddress, server.routerPortsOpen, server.port]);
@@ -788,7 +790,7 @@ function ServerView({ server, lines, logBase, system, live, hist, chat, pcmds, u
         html`<button class=${`tab ${tab === k ? 'active' : ''}`} role="tab" aria-selected=${tab === k} onClick=${() => setTab(k)}><${Icon} name=${icon} />${label}
           ${k === 'chat' && unread > 0 && tab !== 'chat' && html`<span class="tab-badge" aria-label=${`${unread} unread`}>${unread > 99 ? '99+' : unread}</span>`}</button>`)}
     </nav>
-    <div class=${`body ${tab === 'console' || tab === 'chat' || tab === 'scripts' ? 'fill' : ''}`} key=${tab}>
+    <div class=${`body ${tab === 'console' || tab === 'chat' || tab === 'scripts' ? 'fill' : ''}`} key=${tab}><${TabGuard}>
       ${tab === 'chat' && html`<${ChatTab} server=${server} chat=${chat} commands=${pcmds} dispatch=${dispatch} />`}
       ${tab === 'scripts' && html`<${ScriptsTab} server=${server} />`}
       ${tab === 'overview' && (mc ? html`<${Overview} server=${server} live=${live} hist=${hist} onJob=${onJob} goto=${setTab} />`
@@ -799,8 +801,24 @@ function ServerView({ server, lines, logBase, system, live, hist, chat, pcmds, u
       ${tab === 'mods' && html`<${ModsTab} server=${server} onJob=${onJob} />`}
       ${tab === 'world' && (mc ? html`<${WorldTab} server=${server} lines=${lines} onJob=${onJob} />` : html`<${GameWorldTab} server=${server} onJob=${onJob} />`)}
       ${tab === 'settings' && (mc ? html`<${Settings} server=${server} system=${system} />` : html`<${GameSettings} server=${server} onJob=${onJob} />`)}
-    </div>
+    <//></div>
   </main>`;
+}
+
+/** One tab failing to draw (an unexpected reply, say) shows a note in that tab instead of freezing the whole window. */
+class TabGuard extends Component {
+  constructor() { super(); this.state = { error: null }; }
+  static getDerivedStateFromError(error) { return { error }; }
+  componentDidCatch(error) { this.setState({ error }); }
+  render() {
+    const e = this.state.error;
+    if (!e) return this.props.children;
+    return html`<div class="empty-mini tab-error" role="alert">
+      <b>This tab couldn't be shown.</b>
+      <div class="sub">${String(e?.message || e)}</div>
+      <button class="btn small" onClick=${() => this.setState({ error: null })}><${Icon} name="restart" size=${13} /> Try again</button>
+    </div>`;
+  }
 }
 
 // ---------- app ----------
@@ -843,15 +861,32 @@ function UpdateBox() {
   </div>`;
 }
 
-/** Full 3D (tilt and depth animations) or Lite (the same look, standing still). */
-function FxSwitch() {
-  const [fx, set] = useFx();
-  return html`<div class="fx-switch" role="group" aria-label="Visual effects">
-    <span class="fx-label"><${Icon} name="bolt" size=${13} />Effects</span>
-    <div class="seg mini">
-      <button class=${fx === 'full' ? 'on' : ''} aria-pressed=${fx === 'full'} onClick=${() => set('full')} title="Cards tilt toward the pointer; windows rise in with depth">3D</button>
-      <button class=${fx === 'lite' ? 'on' : ''} aria-pressed=${fx === 'lite'} onClick=${() => set('lite')} title="Same look, no motion: lightest on older PCs">Lite</button>
-    </div>
+const Swatch = ({ t }) => html`<span class="swatch" aria-hidden="true">${t.sw.map(c => html`<i style=${`background:${c}`}></i>`)}</span>`;
+
+/** The colour theme: a button in the sidebar that opens a small grid of themes. Remembered between launches. */
+function ThemePicker() {
+  const [theme, set] = useTheme();
+  const [open, setOpen] = useState(false);
+  const box = useRef();
+  const cur = THEMES.find(t => t.id === theme) || THEMES[0];
+  useEffect(() => {
+    if (!open) return;
+    const away = e => { if (!box.current?.contains(e.target)) setOpen(false); };
+    const esc = e => { if (e.key === 'Escape') { e.stopPropagation(); setOpen(false); } };
+    addEventListener('pointerdown', away);
+    box.current?.addEventListener('keydown', esc);
+    const b = box.current;
+    return () => { removeEventListener('pointerdown', away); b?.removeEventListener('keydown', esc); };
+  }, [open]);
+  return html`<div class="theme-pick" ref=${box}>
+    ${open && html`<div class="theme-menu" role="listbox" aria-label="Theme">
+      ${THEMES.map(t => html`<button class=${`theme-opt ${t.id === theme ? 'on' : ''}`} role="option" aria-selected=${t.id === theme}
+          onClick=${() => { set(t.id); setOpen(false); }}>
+        <${Swatch} t=${t} /><span class="grow"><b>${t.name}</b><span class="sub">${t.note}</span></span>
+        ${t.id === theme && html`<${Icon} name="check" size=${14} />`}</button>`)}
+    </div>`}
+    <button class="theme-btn" aria-haspopup="listbox" aria-expanded=${open} onClick=${() => setOpen(o => !o)} title="Change the colours">
+      <${Icon} name="palette" size=${15} /><span class="grow">Theme: ${cur.name}</span><${Swatch} t=${cur} /></button>
   </div>`;
 }
 
@@ -893,13 +928,13 @@ function App() {
   const servers = Object.values(state.servers).sort((a, b) => byName.compare(a.name, b.name));
   const selected = state.servers[state.selected] || null;
 
-  useEffect(() => { api('GET', '/system').then(setSystem); }, []);
+  useEffect(() => { api('GET', '/system').then(setSystem).catch(() => {}); }, []);
   useEffect(() => { if (!state.selected && servers.length) dispatch({ t: 'select', id: servers[0].id }); }, [servers.length]);
   useEffect(() => {
     if (state.selected && !state.logs[state.selected])
-      api('GET', `/servers/${state.selected}/log`).then(lines => dispatch({ t: 'backlog', id: state.selected, lines }));
+      api('GET', `/servers/${state.selected}/log`).then(lines => dispatch({ t: 'backlog', id: state.selected, lines })).catch(() => {});
     if (state.selected && !state.hist[state.selected])
-      api('GET', `/servers/${state.selected}/history`).then(points => dispatch({ t: 'hist', id: state.selected, points }));
+      api('GET', `/servers/${state.selected}/history`).then(points => dispatch({ t: 'hist', id: state.selected, points })).catch(() => {});
   }, [state.selected]);
   // Jump to a server as soon as the job that creates or imports it finishes.
   useEffect(() => {
@@ -940,9 +975,8 @@ function App() {
       { label: 'New server', icon: 'plus', run: () => setDialog('new'), keywords: 'create make modpack' },
       { label: 'Import from Auto-MCS', icon: 'download', run: () => setDialog('import') },
       { label: 'Check for updates', icon: 'download', run: () => dispatchEvent(new Event('hp-check-update')), keywords: 'version upgrade' },
-      document.documentElement.dataset.fx === 'lite'
-        ? { label: 'Turn on 3D effects', icon: 'bolt', run: () => setFx('full'), keywords: 'motion tilt animation visual' }
-        : { label: 'Switch to Lite effects', icon: 'bolt', run: () => setFx('lite'), keywords: 'motion reduce slow pc performance visual' },
+      ...THEMES.filter(t => t.id !== document.documentElement.dataset.theme).map(t => ({ label: `Theme: ${t.name}`, hint: t.note, icon: 'palette',
+        run: () => setTheme(t.id), keywords: `colour color look appearance ${t.dark ? 'dark' : 'light'}` })),
     ];
   };
 
@@ -962,7 +996,7 @@ function App() {
           <button class="btn block" onClick=${() => setDialog('import')}><${Icon} name="download" /> Import from Auto-MCS</button>
           ${system?.botInstalled && html`<button class="btn block" onClick=${() => setDialog('bot')} title="The AI player that plays with everyone">
             <${Icon} name="user" /> Bot player<span class="sub" style="font-size:12px">${(() => { const on = servers.find(s => s.bot); return on ? ` · ${on.name}` : ' · off'; })()}</span></button>`}
-          <${FxSwitch} />
+          <${ThemePicker} />
           <${UpdateBox} />
         </div>
       </aside>
