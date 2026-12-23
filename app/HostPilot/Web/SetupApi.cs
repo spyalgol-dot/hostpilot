@@ -1,0 +1,78 @@
+using HostPilot.Core;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Routing;
+using static HostPilot.WebHost;
+
+namespace HostPilot;
+
+/// <summary>The Setup page (free AI, the Bot, Java, SteamCMD, Tailscale), the assistant, and custom servers.</summary>
+public static class SetupApi
+{
+    public static void Map(RouteGroupBuilder api, RouteGroupBuilder one, ServerManager mgr)
+    {
+        api.MapGet("/setup", () => Try(async () => Results.Ok(await Setup.OverviewAsync())));
+        api.MapPost("/setup/ai/install", () => Results.Ok(mgr.RunJob("Set up the free AI", async log =>
+        {
+            await LocalAi.InstallAsync(log);
+            if (!LocalAi.Has(await LocalAi.StatusAsync(), Assistant.Model)) await LocalAi.PullAsync(Assistant.Model, log);
+            return null;
+        })));
+        api.MapPost("/setup/ai/start", () => Try(async () => { await LocalAi.StartAsync(); return Results.Ok(); }));
+        api.MapPost("/setup/ai/pull", (ModelRequest req) => Try(() =>
+        {
+            if (!LocalAi.ValidModel(req.Model?.Trim())) throw new InvalidOperationException("That isn't a model name Ollama knows (like qwen2.5:1.5b).");
+            return Task.FromResult(Results.Ok(mgr.RunJob($"Download {req.Model.Trim()}", async log =>
+            {
+                await LocalAi.PullAsync(req.Model.Trim(), log);
+                return null;
+            })));
+        }));
+        api.MapPut("/assistant/settings", (ModelRequest req) => Try(() =>
+        {
+            Assistant.Model = req.Model;
+            return Task.FromResult(Results.Ok());
+        }));
+        api.MapPost("/assistant", (AskRequest req, CancellationToken ct) => Try(async () =>
+        {
+            var s = string.IsNullOrEmpty(req.Server) ? null : mgr.Get(req.Server);
+            var reply = await Assistant.AskAsync(req.Messages ?? [], s, req.About == "crash", ct);
+            return Results.Ok(new { reply });
+        }));
+        api.MapPost("/setup/bot-folder", (PathRequest req) => Try(() =>
+        {
+            var dir = Setup.UseBotFolder(req.Path);
+            foreach (var s in mgr.All) s.Push();
+            return Task.FromResult(Results.Ok(new { folder = dir }));
+        }));
+
+        api.MapPost("/custom/servers", (CustomCreateRequest req) => Results.Ok(mgr.RunJob($"Create {req.Name}", async log =>
+        {
+            var dir = await Creator.CreateCustomAsync(req, log);
+            return mgr.Add(dir).Id;
+        })));
+        one.MapGet("/programs", (string id) => Try(() => Task.FromResult(Results.Ok(CustomServers.Programs(mgr.Get(id).Dir)))));
+        one.MapPut("/custom", (string id, CustomServer req) => Try(async () =>
+        {
+            var s = mgr.Get(id);
+            if (s.Config.Custom == null) throw new InvalidOperationException("This isn't a custom server.");
+            if (s.IsRunning) throw new InvalidOperationException("Stop the server before changing how it starts.");
+            var tidy = CustomServers.Validate(req, s.Dir, needExe: false);
+            tidy.SteamAppId = s.Config.Custom.SteamAppId; // where it came from doesn't change
+            var oldPorts = s.Ports.Select(p => (p.port, p.proto)).ToList();
+            s.UpdateConfig(c => c.Custom = tidy);
+            // The router forwards the old ports: close them, and the host opens the new ones from How friends join.
+            if (s.Config.RouterPortsOpen && s.Ports.Select(p => (p.port, p.proto)).Except(oldPorts).Any())
+            {
+                try { await Connections.CloseRouterAsync(s, oldPorts); }
+                catch (InvalidOperationException) { }
+                s.UpdateConfig(c => c.RouterPortsOpen = false);
+            }
+            s.Push();
+            return Results.Ok(tidy);
+        }));
+    }
+}
+
+public sealed record ModelRequest(string Model);
+public sealed record AskRequest(List<Assistant.Message>? Messages, string? Server, string? About);

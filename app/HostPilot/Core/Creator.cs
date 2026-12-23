@@ -4,6 +4,9 @@ public sealed record CreateRequest(string Name, string McVersion, int RamMb, int
 
 public sealed record GameCreateRequest(string Game, string Name, int Port, string? Password, int MaxPlayers);
 
+/// <summary>A custom server: where its files come from ("steam" with an app ID, "folder" to copy, or "empty") and how it runs.</summary>
+public sealed record CustomCreateRequest(string Name, int Port, string? Password, int MaxPlayers, string Source, int SteamAppId, string? Folder, CustomServer Custom);
+
 /// <summary>Builds a ready-to-start Fabric server folder.</summary>
 public static class Creator
 {
@@ -69,7 +72,7 @@ public static class Creator
     /// <summary>Downloads another game's dedicated server with SteamCMD into a new server folder.</summary>
     public static async Task<string> CreateGameAsync(GameCreateRequest r, IProgress<string> log, CancellationToken ct = default)
     {
-        if (!Games.Known(r.Game) || Games.Get(r.Game).Id == Games.Minecraft) throw new InvalidOperationException("Pick a game.");
+        if (!Games.Known(r.Game) || Games.Get(r.Game).Id is Games.Minecraft or Games.Custom) throw new InvalidOperationException("Pick a game.");
         var game = Games.Get(r.Game);
         var name = r.Name?.Trim() ?? "";
         var password = string.IsNullOrEmpty(r.Password) ? null : r.Password;
@@ -110,10 +113,100 @@ public static class Creator
         }
     }
 
+    /// <summary>A custom server's folder: downloaded with SteamCMD, copied from a folder the host already has, or empty.</summary>
+    public static async Task<string> CreateCustomAsync(CustomCreateRequest r, IProgress<string> log, CancellationToken ct = default)
+    {
+        var name = r.Name?.Trim() ?? "";
+        var password = string.IsNullOrEmpty(r.Password) ? null : r.Password;
+        if (name.Length == 0) throw new InvalidOperationException("Give the server a name.");
+        if (!Games.SafeText(name) || !Games.SafeText(password))
+            throw new InvalidOperationException("Use up to 64 characters without quotes (\") in the name and password.");
+        if (r.Port is < 1024 or > 65000) throw new InvalidOperationException("Pick a port between 1024 and 65000.");
+        if (r.Custom == null) throw new InvalidOperationException("Say how the server runs.");
+        var source = r.Source?.ToLowerInvariant();
+        if (source is not ("steam" or "folder" or "empty")) throw new InvalidOperationException("Pick where the server's files come from.");
+        if (source == "steam" && r.SteamAppId <= 0) throw new InvalidOperationException("Type the dedicated server's Steam app ID (a number, shown on its SteamDB page).");
+        string? from = null;
+        if (source == "folder")
+        {
+            from = Path.GetFullPath((r.Folder ?? "").Trim().Trim('"'));
+            if (!Directory.Exists(from)) throw new InvalidOperationException("That folder doesn't exist. Paste the full path of the server's folder.");
+            if (Path.GetPathRoot(from) is { } driveRoot && string.Equals(from.TrimEnd('\\'), driveRoot.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase))
+                throw new InvalidOperationException("Pick the server's own folder, not a whole drive.");
+            if (from.StartsWith(Path.GetFullPath(Paths.Root), StringComparison.OrdinalIgnoreCase))
+                throw new InvalidOperationException("That folder is already part of HostPilot. Pick the server's own folder.");
+        }
+        var max = Math.Clamp(r.MaxPlayers, 1, 256);
+
+        var dir = Paths.NewServerDir(name);
+        try
+        {
+            if (source == "steam")
+            {
+                log.Report($"Downloading Steam app {r.SteamAppId} with SteamCMD. Big servers take a while the first time.");
+                await SteamCmd.InstallAsync(r.SteamAppId, dir, log, ct);
+            }
+            else if (from != null)
+            {
+                log.Report($"Copying {from}…");
+                CopyFolder(from, dir, log, ct);
+            }
+            var custom = CustomServers.Validate(WithSteam(r.Custom, source == "steam" ? r.SteamAppId : 0), dir, needExe: false);
+            // No program picked yet: take the likeliest one, the host can change it in Settings.
+            if (custom.Exe.Length == 0 && CustomServers.Programs(dir).FirstOrDefault() is { } guess)
+            {
+                custom.Exe = guess;
+                log.Report($"Picked {guess} to start the server. Change it in Settings → Custom server if that's wrong.");
+            }
+            var cfg = new ServerConfig
+            {
+                Name = name,
+                Game = Games.Custom,
+                GamePort = r.Port,
+                GamePassword = password,
+                MaxPlayers = max,
+                Custom = custom,
+                Loader = "",
+                BackupEveryHours = custom.SaveDir == null ? 0 : 12,
+            };
+            if (Games.For(cfg).Check(new GameSetup(dir, name, r.Port, password, max, 0)) is { } problem && custom.Exe.Length > 0)
+                throw new InvalidOperationException(problem);
+            cfg.Save(dir);
+            log.Report(custom.Exe.Length > 0 ? "Server created." : "Server created. Add its files in the Files tab, then pick the program in Settings.");
+            return dir;
+        }
+        catch
+        {
+            try { Directory.Delete(dir, true); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+            throw;
+        }
+    }
+
+    static CustomServer WithSteam(CustomServer c, int appId)
+    {
+        c.SteamAppId = appId;
+        return c;
+    }
+
+    static void CopyFolder(string from, string to, IProgress<string> log, CancellationToken ct)
+    {
+        var count = 0;
+        foreach (var src in Directory.EnumerateFiles(from, "*", new EnumerationOptions { RecurseSubdirectories = true, IgnoreInaccessible = true, AttributesToSkip = FileAttributes.ReparsePoint }))
+        {
+            ct.ThrowIfCancellationRequested();
+            var dest = Path.Combine(to, Path.GetRelativePath(from, src));
+            Directory.CreateDirectory(Path.GetDirectoryName(dest)!);
+            File.Copy(src, dest, true);
+            if (++count % 500 == 0) log.Report($"  {count} files copied…");
+        }
+        log.Report($"  {count} files copied.");
+    }
+
     /// <summary>Updates another game's server to Steam's latest build (the game updates; saves and settings stay).</summary>
     public static async Task UpdateGameAsync(ServerInstance s, IProgress<string> log, CancellationToken ct = default)
     {
         if (s.IsMinecraft) throw new InvalidOperationException("Minecraft servers update from the Mods tab.");
+        if (s.Game.SteamAppId <= 0) throw new InvalidOperationException("This server didn't come from Steam, so HostPilot can't update it. Replace its files in the Files tab.");
         if (s.IsRunning) throw new InvalidOperationException("Stop the server first.");
         log.Report($"Updating {s.Game.Name} with SteamCMD…");
         await SteamCmd.InstallAsync(s.Game.SteamAppId, s.Dir, log, ct);

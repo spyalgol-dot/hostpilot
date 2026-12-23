@@ -203,6 +203,7 @@ export function CrashBox({ server }) {
     Crash report from ${new Date(crash.time).toLocaleString()}${crash.cause ? `: ${crash.cause}` : ''}.
     ${crash.suspects && html`<div>Likely cause: <b>${crash.suspects}</b>. Try disabling it on the Mods tab.</div>`}
     <button class="btn ghost small" onClick=${() => setOpen(true)}>View crash report</button>
+    <button class="btn ghost small" onClick=${() => dispatchEvent(new CustomEvent('hp-ask', { detail: { about: 'crash' } }))}>Explain this crash</button>
     ${open && html`<${Backdrop} onClose=${() => setOpen(false)}>
       <div class="modal wide" role="dialog"><h2>${crash.file}</h2><pre class="console" style="max-height:60vh">${crash.text}</pre>
         <div class="foot"><button class="btn" onClick=${() => navigator.clipboard.writeText(crash.text)}>Copy</button>

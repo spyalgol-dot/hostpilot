@@ -19,6 +19,10 @@ public sealed record GameDef(string Id, string Name, int SteamAppId, int Default
     /// <summary>Relative to the server folder.</summary>
     public string Exe { get; init; } = "";
     public Func<GameSetup, IEnumerable<string>> Args { get; init; } = _ => [];
+    /// <summary>Custom servers: the command line as typed, placeholders filled (CustomServers.FillArgs); used instead of Args.</summary>
+    public string? ArgLine { get; init; }
+    /// <summary>Custom servers without a log of their own: HostPilot saves what the program prints to LogFile.</summary>
+    public bool CaptureOutput { get; init; }
     public Dictionary<string, string> Env { get; init; } = [];
     /// <summary>The log file the console follows (relative), written fresh by the game on every start.</summary>
     public string? LogFile { get; init; }
@@ -45,6 +49,7 @@ public sealed record GameDef(string Id, string Name, int SteamAppId, int Default
 public static class Games
 {
     public const string Minecraft = "minecraft";
+    public const string Custom = "custom";
 
     static readonly GameDef[] _all =
     [
@@ -119,9 +124,20 @@ public static class Games
             Prepare = PrepareSevenDays,
             Notes = "The Console tab sends commands to the game (say, kick, saveworld…). World settings are in hostpilot-serverconfig.xml (Files tab).",
         },
+        new(Custom, "Custom server", 0, 27015, [new(0, "udp", "game")])
+        {
+            LogFile = CustomServers.OutputLog,
+            Notes = "Any other game's dedicated server: download it from Steam by its app ID, copy in a folder you already have, or start empty and add files in the Files tab.",
+        },
     ];
 
     public static IReadOnlyList<GameDef> All => _all;
+
+    /// <summary>The game a server's settings describe: a custom server's own definition, else the built-in game.</summary>
+    public static GameDef For(ServerConfig c) =>
+        string.Equals(c.Game, Custom, StringComparison.OrdinalIgnoreCase)
+            ? CustomServers.Def(Get(Custom), c.Custom ?? new CustomServer())
+            : Get(c.Game);
 
     public static GameDef Get(string? id) =>
         _all.FirstOrDefault(g => string.Equals(g.Id, id, StringComparison.OrdinalIgnoreCase)) ?? _all[0];

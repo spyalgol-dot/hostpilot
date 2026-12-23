@@ -63,7 +63,7 @@ public sealed partial class ServerInstance
         : Path.Combine(Dir, Game.SaveDir ?? "");
     public bool IsRunning => _proc is { HasExited: false };
 
-    public GameDef Game => Games.Get(Config.Game);
+    public GameDef Game => Games.For(Config);
     public bool IsMinecraft => Game.Id == Games.Minecraft;
     /// <summary>The port friends connect to.</summary>
     public int Port => IsMinecraft ? Props().GetInt("server-port", 25565) : Config.GamePort;
@@ -79,7 +79,7 @@ public sealed partial class ServerInstance
         return new
         {
             Id, Config.Name, Config.McVersion, Config.Loader, Config.LoaderVersion, RamLimitMb = Config.RamMb,
-            Game = Game.Id, GameName = Game.Name, TakesCommands,
+            Game = Game.Id, GameName = Game.Name, TakesCommands, SteamAppId = Game.SteamAppId,
             Ports = Ports.Select(x => new { x.port, x.proto, x.what }),
             CanBackup = IsMinecraft || Game.SaveDir != null,
             Config.Connection, Config.PublicAddress, Config.RouterPortsOpen,
@@ -210,7 +210,10 @@ public sealed partial class ServerInstance
     {
         var game = Game;
         var exe = Path.Combine(Dir, game.Exe);
-        if (!File.Exists(exe)) throw new InvalidOperationException($"{game.Exe} is missing. Update the game from its Settings tab.");
+        if (game.Id == Games.Custom && game.Check(Setup()) is { } notReady) throw new InvalidOperationException(notReady);
+        if (!File.Exists(exe)) throw new InvalidOperationException(game.Id == Games.Custom
+            ? $"{game.Exe} isn't in the server folder. Pick the program again in Settings → Custom server."
+            : $"{game.Exe} is missing. Update the game from its Settings tab.");
         foreach (var (port, proto, _) in Ports)
             if (proto == "tcp" ? !Net.PortFree(port) : !Net.UdpPortFree(port))
                 throw new InvalidOperationException($"Port {port} ({proto.ToUpperInvariant()}) is already in use. Change the port in Settings, or stop whatever is using it.");
@@ -220,8 +223,21 @@ public sealed partial class ServerInstance
         if (game.Check(setup) is { } problem) throw new InvalidOperationException(problem);
         game.Prepare?.Invoke(setup);
 
-        var psi = new ProcessStartInfo(exe) { WorkingDirectory = Dir, UseShellExecute = false, CreateNoWindow = true };
-        foreach (var a in game.Args(setup)) psi.ArgumentList.Add(a);
+        ProcessStartInfo psi;
+        if (game.ArgLine != null)
+        {
+            // Custom servers go through cmd.exe: it runs .bat files too, and saves what the program prints for the console.
+            // Ctrl+C on stop reaches the program, which shares cmd's hidden console.
+            var line = $"\"{exe}\" {CustomServers.FillArgs(game.ArgLine, setup)}".TrimEnd();
+            if (game.CaptureOutput) line += $" > \"{Path.Combine(Dir, game.LogFile ?? CustomServers.OutputLog)}\" 2>&1";
+            psi = new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "cmd.exe"), $"/d /s /c \"{line}\"")
+                { WorkingDirectory = Dir, UseShellExecute = false, CreateNoWindow = true };
+        }
+        else
+        {
+            psi = new ProcessStartInfo(exe) { WorkingDirectory = Dir, UseShellExecute = false, CreateNoWindow = true };
+            foreach (var a in game.Args(setup)) psi.ArgumentList.Add(a);
+        }
         foreach (var (k, v) in game.Env) psi.Environment[k] = v;
         AppendLog([$"[HostPilot] Starting {game.Name} on port {Port}…"]);
         StartTail(replayTail: false);

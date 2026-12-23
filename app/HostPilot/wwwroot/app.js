@@ -12,6 +12,8 @@ import { ChatTab } from './chat.js';
 import { ScriptsTab } from './scripts.js';
 import { BotDialog } from './bot.js';
 import { Backdrop, THEMES, useTheme, setTheme } from './ui.js';
+import { SetupPage } from './setup.js';
+import { Assistant } from './assistant.js';
 
 const LOG_MAX = 2000;
 const CHAT_MAX = 300;
@@ -181,11 +183,13 @@ function NewServer(props) {
   useEffect(() => { api('GET', '/games').then(setGames).catch(() => setGames([])); }, []);
   const picker = games?.length > 1 && html`<label class="field"><span>Game</span>
     <select value=${game} onChange=${e => setGame(e.target.value)}>
-      ${games.map(g => html`<option value=${g.id}>${g.id === 'minecraft' ? 'Minecraft (Fabric)' : g.name}</option>`)}</select></label>`;
+      ${games.map(g => html`<option value=${g.id}>${g.id === 'minecraft' ? 'Minecraft (Fabric)' : g.id === 'custom' ? 'Another game (custom server)' : g.name}</option>`)}</select></label>`;
   const def = games?.find(g => g.id === game);
   return game === 'minecraft' || !def
     ? html`<${NewMinecraftServer} ...${props} picker=${picker} />`
-    : html`<${NewGameServer} key=${game} ...${props} game=${def} picker=${picker} />`;
+    : game === 'custom'
+      ? html`<${NewCustomServer} ...${props} game=${def} picker=${picker} />`
+      : html`<${NewGameServer} key=${game} ...${props} game=${def} picker=${picker} />`;
 }
 
 function NewGameServer({ game, picker, onClose, onCreated }) {
@@ -222,6 +226,128 @@ function NewGameServer({ game, picker, onClose, onCreated }) {
       <button class="btn primary" onClick=${create} disabled=${!ready}>Create server</button>
     </div>
   <//>`;
+}
+
+const SOURCES = [['steam', 'Download from Steam'], ['folder', 'Copy a folder I have'], ['empty', 'Start empty']];
+const askAssistant = about => dispatchEvent(new CustomEvent('hp-ask', { detail: { about } }));
+
+/** Ports a custom server uses: the main one plus extras, each an offset from it (query ports, RCON and the like). */
+function PortList({ ports, base, onChange }) {
+  const set = (i, k, v) => onChange(ports.map((p, j) => j === i ? { ...p, [k]: v } : p));
+  return html`<div class="port-list">
+    ${ports.map((p, i) => html`<div class="row tight port-row">
+      <span class="port-num">${(base || 0) + (+p.offset || 0)}</span>
+      <input type="number" aria-label="Distance from the main port" value=${p.offset} disabled=${i === 0} onInput=${e => set(i, 'offset', +e.target.value)} style="width:84px" />
+      <select aria-label="Protocol" value=${p.proto} onChange=${e => set(i, 'proto', e.target.value)}><option value="udp">UDP</option><option value="tcp">TCP</option></select>
+      <input type="text" class="grow" aria-label="What it's for" maxlength="32" value=${p.what} onInput=${e => set(i, 'what', e.target.value)} />
+      ${i > 0 && html`<button class="icon-btn" aria-label="Remove port" onClick=${() => onChange(ports.filter((_, j) => j !== i))}><${Icon} name="x" size=${14} /></button>`}
+    </div>`)}
+    ${ports.length < 8 && html`<button class="btn ghost small" onClick=${() => onChange([...ports, { offset: ports.length, proto: 'udp', what: 'query' }])}><${Icon} name="plus" size=${13} /> Add a port</button>`}
+  </div>`;
+}
+
+function NewCustomServer({ game, picker, onClose, onCreated }) {
+  const [f, setF] = useState({ name: '', title: '', source: 'steam', steamAppId: '', folder: '', port: game.defaultPort, password: '', maxPlayers: 10,
+    args: '', ports: [{ offset: 0, proto: 'udp', what: 'game' }], logFile: '', readyText: '', saveDir: '' });
+  const [err, setErr] = useState('');
+  const [busy, setBusy] = useState(false);
+  const set = (k, v) => setF(x => ({ ...x, [k]: v }));
+  useEffect(() => { api('GET', '/free-port?game=custom').then(p => set('port', p)).catch(() => {}); }, []);
+  const create = async () => {
+    setErr(''); setBusy(true);
+    try {
+      onCreated(await api('POST', '/custom/servers', {
+        name: f.name.trim(), port: f.port, password: f.password || null, maxPlayers: f.maxPlayers, source: f.source,
+        steamAppId: +f.steamAppId || 0, folder: f.folder.trim() || null,
+        custom: { title: f.title.trim() || f.name.trim(), exe: '', args: f.args, ports: f.ports, logFile: f.logFile || null, readyText: f.readyText || null, saveDir: f.saveDir || null },
+      }));
+    } catch (e) { setErr(e.message); setBusy(false); }
+  };
+  const ready = f.name.trim() && !busy && (f.source !== 'steam' || +f.steamAppId > 0) && (f.source !== 'folder' || f.folder.trim());
+  return html`<${Modal} title="New custom server" onClose=${onClose}>
+    ${picker}
+    <p class="sub" style="margin-top:-4px">For any game with a dedicated server program. HostPilot runs it, shows its console, backs up its saves and helps friends connect.
+      <button class="btn ghost small" onClick=${() => askAssistant('custom')}><${Icon} name="sparkle" size=${13} /> Ask the assistant how</button></p>
+    <div class="grid2">
+      <label class="field"><span>Server name</span>
+        <input type="text" value=${f.name} placeholder="Friends' server" maxlength="64" onInput=${e => set('name', e.target.value)} autofocus /></label>
+      <label class="field"><span>Game</span>
+        <input type="text" value=${f.title} placeholder="Like Project Zomboid" maxlength="64" onInput=${e => set('title', e.target.value)} /></label>
+    </div>
+    <label class="field"><span>Where the server's files come from</span>
+      <div class="seg">${SOURCES.map(([k, label]) => html`<button class=${f.source === k ? 'on' : ''} onClick=${() => set('source', k)}>${label}</button>`)}</div></label>
+    ${f.source === 'steam' && html`<label class="field"><span>Steam app ID of the dedicated server</span>
+      <input type="number" min="1" value=${f.steamAppId} placeholder="Like 380870" onInput=${e => set('steamAppId', e.target.value)} />
+      <small>Search the game's "Dedicated Server" on <a href="https://steamdb.info" target="_blank" rel="noreferrer">steamdb.info</a>. Downloaded with SteamCMD, free, no Steam account needed (a few games do need one).</small></label>`}
+    ${f.source === 'folder' && html`<label class="field"><span>The server's folder</span>
+      <input type="text" value=${f.folder} placeholder="D:\\Servers\\MyGame" onInput=${e => set('folder', e.target.value)} />
+      <small>HostPilot copies it, so the original stays as it is.</small></label>`}
+    ${f.source === 'empty' && html`<p class="sub">You'll add the files in the Files tab, then pick the program in Settings.</p>`}
+    <div class="grid2">
+      <label class="field"><span>Main port</span><input type="number" value=${f.port} onInput=${e => set('port', +e.target.value)} /></label>
+      <label class="field"><span>Players</span><input type="number" min="1" max="256" value=${f.maxPlayers} onInput=${e => set('maxPlayers', +e.target.value)} /></label>
+    </div>
+    <label class="field"><span>Password (optional)</span><input type="text" value=${f.password} maxlength="64" onInput=${e => set('password', e.target.value)} /></label>
+    <details class="setup-more"><summary>How it starts (you can change all of this later)</summary>
+      <label class="field"><span>Command line</span>
+        <input type="text" value=${f.args} placeholder=${'-port {port} -servername "{name}"'} maxlength="1000" onInput=${e => set('args', e.target.value)} />
+        <small>HostPilot fills in {port}, {name}, {password}, {players} and {dir}. The program is picked after the files arrive.</small></label>
+      <div class="field"><span>Ports friends need</span><${PortList} ports=${f.ports} base=${f.port} onChange=${v => set('ports', v)} /></div>
+      <div class="grid2">
+        <label class="field"><span>Save folder</span><input type="text" value=${f.saveDir} placeholder="Saves" onInput=${e => set('saveDir', e.target.value)} /><small>Inside the server folder. Turns on backups.</small></label>
+        <label class="field"><span>"Ready" line in its console</span><input type="text" value=${f.readyText} placeholder="Server started" maxlength="200" onInput=${e => set('readyText', e.target.value)} /></label>
+      </div>
+      <label class="field"><span>Log file (if it doesn't print to its console)</span><input type="text" value=${f.logFile} placeholder="Logs\\server.log" onInput=${e => set('logFile', e.target.value)} /></label>
+    </details>
+    ${err && html`<div class="err">${err}</div>`}
+    <div class="foot">
+      <button class="btn ghost" onClick=${onClose}>Cancel</button>
+      <button class="btn primary" onClick=${create} disabled=${!ready}>Create server</button>
+    </div>
+  <//>`;
+}
+
+/** How a custom server starts: the program, its command line, ports, log, ready line and saves. */
+function CustomCard({ server, custom, onSaved }) {
+  const [c, setC] = useState(custom);
+  const [programs, setPrograms] = useState(null);
+  const [msg, setMsg] = useState('');
+  const [err, setErr] = useState('');
+  useEffect(() => { setC(custom); }, [custom]);
+  useEffect(() => { api('GET', `/servers/${server.id}/programs`).then(setPrograms).catch(() => setPrograms([])); }, [server.id]);
+  const set = (k, v) => { setC(x => ({ ...x, [k]: v })); setMsg(''); };
+  const up = server.state !== 'stopped' && server.state !== 'crashed';
+  const save = async () => {
+    setErr(''); setMsg('');
+    try { await api('PUT', `/servers/${server.id}/custom`, c); setMsg('Saved.'); onSaved(); } catch (e) { setErr(e.message); }
+  };
+  const list = programs || [];
+  return html`<div class="card"><h3><${Icon} name="code" /> Custom server</h3>
+    <div class="grid2">
+      <label class="field"><span>Game</span><input type="text" maxlength="64" value=${c.title} onInput=${e => set('title', e.target.value)} /></label>
+      <label class="field"><span>Program that starts it</span>
+        <select value=${c.exe || ''} onChange=${e => set('exe', e.target.value)}>
+          <option value="">${list.length ? 'Pick one…' : 'No programs in the folder yet'}</option>
+          ${[...new Set([c.exe, ...list].filter(Boolean))].map(p => html`<option value=${p}>${p}</option>`)}</select>
+        <small>${list.length ? 'Likeliest first.' : 'Add the server files in the Files tab.'}</small></label>
+    </div>
+    <label class="field"><span>Command line</span>
+      <input type="text" maxlength="1000" value=${c.args || ''} onInput=${e => set('args', e.target.value)} />
+      <small>{port}, {name}, {password}, {players} and {dir} are filled in. Check the game's server guide for its options.</small></label>
+    <div class="field"><span>Ports friends need</span><${PortList} ports=${c.ports || []} base=${server.port} onChange=${v => set('ports', v)} /></div>
+    <div class="grid2">
+      <label class="field"><span>Save folder</span><input type="text" value=${c.saveDir || ''} onInput=${e => set('saveDir', e.target.value)} /><small>Backups copy this folder.</small></label>
+      <label class="field"><span>"Ready" line</span><input type="text" maxlength="200" value=${c.readyText || ''} onInput=${e => set('readyText', e.target.value)} /><small>When it shows in the console, the server counts as online.</small></label>
+    </div>
+    <label class="field"><span>Log file</span><input type="text" value=${c.logFile || ''} onInput=${e => set('logFile', e.target.value)} />
+      <small>Leave empty and HostPilot shows what the program prints.</small></label>
+    ${err && html`<div class="err">${err}</div>`}
+    <div class="row">
+      <button class="btn primary" disabled=${up} title=${up ? 'Stop the server first' : ''} onClick=${save}>Save how it starts</button>
+      <button class="btn ghost" onClick=${() => askAssistant('custom')}><${Icon} name="sparkle" size=${14} /> Help me fill this in</button>
+      <span class="sub">${msg}</span>
+    </div>
+  </div>`;
 }
 
 function NewMinecraftServer({ onClose, onCreated, picker }) {
@@ -702,12 +828,13 @@ function GameSettings({ server, onJob }) {
         <small>Friends type it when they join.</small></label>
       <${Check} checked=${cfg('autoRestart')} onChange=${v => set('autoRestart', v)} label="Restart automatically after a crash" hint="Up to 3 times in 10 minutes." />
     </div>
+    ${config.custom && html`<${CustomCard} server=${server} custom=${config.custom} onSaved=${load} />`}
     <${HowFriendsJoin} server=${server} />
     <${DiscordCard} server=${server} />
-    <div class="card"><h3>Updates</h3>
+    ${server.steamAppId > 0 && html`<div class="card"><h3>Updates</h3>
       <p class="sub">When ${server.gameName} gets a patch, friends can't join until the server has it too.</p>
       <button class="btn" disabled=${up} title=${up ? 'Stop the server first' : ''} onClick=${update}><${Icon} name="download" /> Update ${server.gameName}</button>
-    </div>
+    </div>`}
     ${err && html`<div class="err">${err}</div>`}
     <div class="row">
       <button class="btn primary" onClick=${save} disabled=${!dirty}>Save changes</button>
@@ -922,6 +1049,9 @@ function App() {
   const [system, setSystem] = useState(null);
   const [waitJob, setWaitJob] = useState(null);
   const [palette, setPalette] = useState(false);
+  const [page, setPage] = useState(null); // 'setup' shows Setup & extras in place of the server
+  const [assist, setAssist] = useState(null); // the assistant drawer: { about }
+  const [missing, setMissing] = useState(0);
   // The tab lives in the URL hash, so a reload (or the tray's "Open in browser") lands on the same page.
   const [tab, setTabState] = useState(() => TABS.some(([k]) => k === location.hash.slice(1)) ? location.hash.slice(1) : 'overview');
   const setTab = k => { setTabState(k); history.replaceState(null, '', `#${k}`); };
@@ -929,6 +1059,14 @@ function App() {
   const selected = state.servers[state.selected] || null;
 
   useEffect(() => { api('GET', '/system').then(setSystem).catch(() => {}); }, []);
+  useEffect(() => { api('GET', '/setup').then(i => setMissing(i.missing)).catch(() => {}); }, []);
+  useEffect(() => {
+    const ask = e => setAssist({ about: e.detail?.about || null }); // "Explain this crash", "Ask the assistant how"
+    addEventListener('hp-ask', ask);
+    return () => removeEventListener('hp-ask', ask);
+  }, []);
+  const pick = id => { setPage(null); dispatch({ t: 'select', id }); };
+  const openSetup = () => { setAssist(null); setDialog(null); setPage('setup'); };
   useEffect(() => { if (!state.selected && servers.length) dispatch({ t: 'select', id: servers[0].id }); }, [servers.length]);
   useEffect(() => {
     if (state.selected && !state.logs[state.selected])
@@ -947,7 +1085,7 @@ function App() {
     return () => removeEventListener('keydown', k);
   }, []);
 
-  const started = job => { setDialog(null); setWaitJob(job.id); };
+  const started = job => { setDialog(null); setPage(null); setWaitJob(job.id); };
   const [watched, setWatched] = useState({});
   const watchJob = (job, onDone, onResult) => setWatched(w => ({ ...w, [job.id]: { onDone, onResult } }));
   useEffect(() => {
@@ -971,8 +1109,10 @@ function App() {
         { label: `Back up ${selected.name} now`, icon: 'backup', run: () => api('POST', `/servers/${selected.id}/backups`).then(watchJob).catch(() => {}), keywords: 'save copy' },
         ...TABS.map(([k, label, icon]) => ({ label: `Open ${label}`, hint: selected.name, icon, run: () => setTab(k) })),
       ] : []),
-      ...servers.filter(x => x.id !== selected?.id).map(x => ({ label: x.name, hint: `${STATE_TEXT[x.state] || x.state} · server`, icon: 'arrow', run: () => dispatch({ t: 'select', id: x.id }), keywords: 'switch go server' })),
-      { label: 'New server', icon: 'plus', run: () => setDialog('new'), keywords: 'create make modpack' },
+      ...servers.filter(x => x.id !== selected?.id).map(x => ({ label: x.name, hint: `${STATE_TEXT[x.state] || x.state} · server`, icon: 'arrow', run: () => pick(x.id), keywords: 'switch go server' })),
+      { label: 'Ask the assistant', icon: 'sparkle', run: () => setAssist({ about: null }), keywords: 'help ai question how why fix chat' },
+      { label: 'Setup & extras', icon: 'toolbox', run: openSetup, keywords: 'install free ai ollama bot tailscale java steamcmd missing' },
+      { label: 'New server', icon: 'plus', run: () => setDialog('new'), keywords: 'create make modpack custom game' },
       { label: 'Import from Auto-MCS', icon: 'download', run: () => setDialog('import') },
       { label: 'Check for updates', icon: 'download', run: () => dispatchEvent(new Event('hp-check-update')), keywords: 'version upgrade' },
       ...THEMES.filter(t => t.id !== document.documentElement.dataset.theme).map(t => ({ label: `Theme: ${t.name}`, hint: t.note, icon: 'palette',
@@ -989,24 +1129,32 @@ function App() {
         <div class="side-label"><span>Servers</span><span class="side-count">${servers.length}</span>
           <button class="icon-btn" aria-label="New server" title="New server" onClick=${() => setDialog('new')}><${Icon} name="plus" size=${14} /></button></div>
         <nav class="server-list" aria-label="Servers">
-          ${servers.map(s => html`<${ServerItem} s=${s} active=${s.id === state.selected} live=${state.live[s.id]} onPick=${() => dispatch({ t: 'select', id: s.id })} />`)}
+          ${servers.map(s => html`<${ServerItem} s=${s} active=${!page && s.id === state.selected} live=${state.live[s.id]} onPick=${() => pick(s.id)} />`)}
         </nav>
         <div class="side-actions">
           <button class="btn primary block" onClick=${() => setDialog('new')}><${Icon} name="plus" /> New server</button>
           <button class="btn block" onClick=${() => setDialog('import')}><${Icon} name="download" /> Import from Auto-MCS</button>
-          ${system?.botInstalled && html`<button class="btn block" onClick=${() => setDialog('bot')} title="The AI player that plays with everyone">
-            <${Icon} name="user" /> Bot player<span class="sub" style="font-size:12px">${(() => { const on = servers.find(s => s.bot); return on ? ` · ${on.name}` : ' · off'; })()}</span></button>`}
+          <div class="side-tools">
+            <button class="side-tool" onClick=${() => setAssist({ about: null })} title="Help with setting up and fixing servers"><${Icon} name="sparkle" size=${15} /><span class="grow">Assistant</span></button>
+            <button class=${`side-tool ${page === 'setup' ? 'on' : ''}`} onClick=${openSetup} title="Free AI, the Bot, ways for friends to join">
+              <${Icon} name="toolbox" size=${15} /><span class="grow">Setup & extras</span>${missing > 0 && html`<span class="side-badge" title=${`${missing} to set up`}>${missing}</span>`}</button>
+            <button class="side-tool" onClick=${() => system?.botInstalled ? setDialog('bot') : openSetup()} title="The AI player that plays with everyone">
+              <${Icon} name="user" size=${15} /><span class="grow">Bot player</span>
+              <span class="sub">${!system?.botInstalled ? 'set up' : (() => { const on = servers.find(s => s.bot); return on ? on.name : 'off'; })()}</span></button>
+          </div>
           <${ThemePicker} />
           <${UpdateBox} />
         </div>
       </aside>
-      ${selected
+      ${page === 'setup'
+        ? html`<${SetupPage} onJob=${watchJob} onAsk=${() => setAssist({ about: null })} onChanged=${n => { setMissing(n); api('GET', '/system').then(setSystem).catch(() => {}); }} />`
+        : selected
         ? html`<${ServerView} key=${selected.id} server=${selected} lines=${state.logs[selected.id]} logBase=${state.logBase[selected.id] || 0} system=${system} live=${state.live[selected.id] || {}}
             hist=${state.hist[selected.id]} chat=${state.chat[selected.id]} pcmds=${state.pcmds[selected.id]} unread=${state.unread[selected.id] || 0} dispatch=${dispatch} onJob=${watchJob} tab=${tab} setTab=${setTab} />`
         : html`<main class="main"><div class="empty">
             <img src="icon.png" alt="" width="88" height="88" />
             <h2>${servers.length ? 'Pick a server' : 'Host your first server'}</h2>
-            <p>Make a fresh Fabric server in a minute, start from a modpack, or bring over the servers you already run in Auto-MCS.</p>
+            <p>Make a fresh Fabric server in a minute, host Valheim, Palworld and more, set up any other game's server, or bring over the servers you already run in Auto-MCS.</p>
             <div class="row" style="justify-content:center">
               <button class="btn primary big" onClick=${() => setDialog('new')}><${Icon} name="plus" /> New server</button>
               <button class="btn big" onClick=${() => setDialog('import')}><${Icon} name="download" /> Import from Auto-MCS</button>
@@ -1016,6 +1164,7 @@ function App() {
     ${dialog === 'import' && html`<${ImportAutoMcs} onClose=${() => setDialog(null)} onStarted=${started} />`}
     ${dialog === 'bot' && html`<${BotDialog} servers=${servers} onClose=${() => setDialog(null)} />`}
     ${palette && html`<${Palette} commands=${commands()} onClose=${() => setPalette(false)} />`}
+    ${assist && html`<${Assistant} server=${page ? null : selected} about=${assist.about} onClose=${() => setAssist(null)} onSetup=${openSetup} />`}
     <${Jobs} jobs=${state.jobs} dispatch=${dispatch} />`;
 }
 
