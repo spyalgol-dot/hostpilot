@@ -641,3 +641,16 @@ textarea.code { flex: 1; min-height: 420px; font: 12.5px/1.5 var(--mono); resize
 .drawer-foot .row.tight { align-items: stretch; }
 .port-list { display: grid; gap: 6px; }
 .port-num { min-width: 52px; font-variant-numeric: tabular-nums; color: var(--text-2); font-weight: 600; }
+
+/* ---------- long lists ---------- */
+/* Rows off screen skip layout and paint until scrolled near (content-visibility), so a folder or player list with
+   thousands of entries scrolls as smoothly as a short one. The size is a guess for the space each row holds. */
+.frow { content-visibility: auto; contain-intrinsic-height: auto 41px; }
+.prow { content-visibility: auto; contain-intrinsic-height: auto 52px; }
+.files-find { flex: 0 1 240px; min-width: 160px; }
+.plist-find { margin-bottom: 4px; }
+.frow.more-row { gap: 6px; cursor: default; }
+.frow.more-row:hover { background: none; }
+/* A long player list scrolls inside its column, so the player's details stay beside it. */
+.plist { max-height: calc(100vh - 170px); overflow-y: auto; overscroll-behavior: contain; }
+@media (max-width: 900px) { .plist { max-height: none; } .prow { content-visibility: visible; } }

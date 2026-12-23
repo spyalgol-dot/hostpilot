@@ -1,6 +1,7 @@
-import { html, useState, useEffect, useRef } from './vendor/preact-htm.js';
+import { html, useState, useEffect, useRef, useMemo } from './vendor/preact-htm.js';
 import { api } from './api.js';
-import { Backdrop } from './ui.js';
+import { Backdrop, memo } from './ui.js';
+import { Icon } from './icons.js';
 
 // ---------- item pictures ----------
 // The backend maps each item to a flat texture {f} or a block's top/side {t, s}; blocks are drawn as a little cube.
@@ -335,6 +336,40 @@ function Network({ server, player, online, run }) {
 
 // ---------- tab ----------
 
+const PLIST_PAGE = 200; // rows drawn at first; "Show more" adds this many again
+const PLIST_FIND_FROM = 25; // a list this long gets a filter box
+
+/**
+ * The list of everyone who has joined. It draws again only when the list, who's online or the pick changes, not on
+ * every inventory, stats or health update for the open player (those arrive many times a second while someone plays).
+ */
+const PlayerList = memo(function PlayerList({ list, online, selected, onPick }) {
+  const [find, setFind] = useState('');
+  const [limit, setLimit] = useState(PLIST_PAGE);
+  const matches = useMemo(() => {
+    const f = find.trim().toLowerCase();
+    if (!list) return null;
+    const m = f ? list.filter(p => p.name.toLowerCase().includes(f)) : list;
+    // Online players first, so a long list never hides who's playing right now.
+    return online.size ? [...m].sort((a, b) => (online.has(b.uuid) ? 1 : 0) - (online.has(a.uuid) ? 1 : 0)) : m;
+  }, [list, online, find]);
+  const shown = matches && matches.length > limit ? matches.slice(0, limit) : matches;
+  return html`
+    ${list?.length >= PLIST_FIND_FROM && html`<label class="console-find plist-find"><${Icon} name="search" size=${14} />
+      <input type="text" placeholder=${`Find among ${list.length}…`} value=${find} onInput=${e => { setFind(e.target.value); setLimit(PLIST_PAGE); }} aria-label="Find a player" /></label>`}
+    ${list?.length > 0 && matches.length === 0 && html`<p class="sub">Nobody matches "${find.trim()}".</p>`}
+    ${shown?.map(p => {
+      const info = online.get(p.uuid);
+      return html`<button key=${p.uuid} class=${`prow ${p.uuid === selected ? 'active' : ''}`} onClick=${() => onPick(p.uuid)}>
+        <span class="avatar">${p.name[0]?.toUpperCase()}</span>
+        <span class="grow"><div>${p.name}${p.owner ? ' ★' : ''}</div>
+          <div class="meta">${info ? html`<span style="color:var(--accent)">online</span> · ${info.ping} ms${p.relayed ? html` · <span style="color:var(--warn)">relayed</span>` : ''}` : 'offline'}</div></span>
+      </button>`;
+    })}
+    ${matches && matches.length > shown.length && html`<button class="btn ghost small" onClick=${() => setLimit(l => l + PLIST_PAGE)}>
+      Show ${Math.min(PLIST_PAGE, matches.length - shown.length)} more of ${matches.length}</button>`}`;
+});
+
 export function Players({ server, live, dispatch }) {
   const [list, setList] = useState(null);
   const [selected, setSelected] = useState(null);
@@ -343,6 +378,8 @@ export function Players({ server, live, dispatch }) {
   const onlineKey = (live.players || []).map(p => p.uuid).join();
   useEffect(() => { refresh(); }, [server.id, onlineKey, server.state, (server.owners || []).join()]);
   useEffect(() => { loadIcons(server.mcVersion); }, [server.mcVersion]);
+  // Looked up by uuid for each row, instead of searching the online list once per row.
+  const online = useMemo(() => new Map((live.players || []).map(p => [p.uuid, p])), [live.players]);
 
   const player = list?.find(p => p.uuid === selected);
   return html`<div class="players">
@@ -351,14 +388,7 @@ export function Players({ server, live, dispatch }) {
       ${server.linkSupported && !server.linked && server.state === 'running' && html`<p class="sub">Connecting to the server…</p>`}
       ${err && html`<div class="err">${err}</div>`}
       ${list?.length === 0 && html`<p class="sub">Nobody has joined yet.</p>`}
-      ${list?.map(p => {
-        const info = live.players?.find(x => x.uuid === p.uuid);
-        return html`<button class=${`prow ${p.uuid === selected ? 'active' : ''}`} onClick=${() => setSelected(p.uuid)}>
-          <span class="avatar">${p.name[0]?.toUpperCase()}</span>
-          <span class="grow"><div>${p.name}${p.owner ? ' ★' : ''}</div>
-            <div class="meta">${info ? html`<span style="color:var(--accent)">online</span> · ${info.ping} ms${p.relayed ? html` · <span style="color:var(--warn)">relayed</span>` : ''}` : 'offline'}</div></span>
-        </button>`;
-      })}
+      <${PlayerList} list=${list} online=${online} selected=${selected} onPick=${setSelected} />
     </div>
     <div class="pmain">
       ${player

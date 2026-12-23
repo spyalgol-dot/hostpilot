@@ -5,8 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="dark light">
   <title>HostPilot</title>
-  <!-- The saved theme, set before anything draws so the window never flashes the wrong colours (ui.js owns the list). -->
-  <script>try { var t = localStorage.getItem('hp-theme'); if (/^(ember|moss|midnight|dusk|latte|linen)$/.test(t)) document.documentElement.dataset.theme = t; localStorage.removeItem('hp-fx'); } catch (e) { }</script>
+  <!-- The saved theme, set before anything draws so the window never flashes the wrong colours (ui.js owns the list; "auto" follows Windows). -->
+  <script>try { var t = localStorage.getItem('hp-theme'); if (t === 'auto') t = matchMedia('(prefers-color-scheme: dark)').matches ? 'ember' : 'latte'; if (/^(ember|moss|midnight|dusk|latte|linen)$/.test(t)) document.documentElement.dataset.theme = t; localStorage.removeItem('hp-fx'); } catch (e) { }</script>
   <link rel="stylesheet" href="style.css">
   <link rel="icon" href="icon.png">
   <!-- Every screen's module, fetched at once: without these the browser finds them one import level at a time (five round trips deep). -->

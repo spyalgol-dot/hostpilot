@@ -1,10 +1,17 @@
-import { html, useState, useEffect, useRef } from './vendor/preact-htm.js';
+import { html, useState, useEffect, useRef, useMemo } from './vendor/preact-htm.js';
 import { api } from './api.js';
+import { Icon } from './icons.js';
 
 const fmtSize = b => b < 1024 ? `${b} B` : b < 1 << 20 ? `${(b / 1024).toFixed(1)} KB` : b < 1 << 30 ? `${(b / (1 << 20)).toFixed(1)} MB` : `${(b / (1 << 30)).toFixed(2)} GB`;
 const join = (dir, name) => (dir ? `${dir}/${name}` : name);
 const TEXT = /\.(txt|json|json5|properties|toml|yml|yaml|cfg|conf|ini|log|md|mcmeta|js|csv|snbt|sk|xml|bat|sh)$/i;
 const q = p => encodeURIComponent(p);
+// One date formatter for every row: toLocaleString() builds a new one per call, which is most of the cost of a
+// folder with thousands of files (a mods or region folder, or a log folder that was never cleaned).
+const fmtDate = new Intl.DateTimeFormat(undefined, { dateStyle: 'short', timeStyle: 'short' });
+const fmtWhen = v => { const d = new Date(v); return isNaN(d) ? '' : fmtDate.format(d); }; // format() throws on a bad date
+const PAGE = 300; // rows drawn at first; "Show more" adds this many again
+const FIND_FROM = 40; // a folder this big gets a filter box
 
 /** File manager for the server's folder: browse, edit text files, upload, download, rename, delete. */
 export function FilesTab({ server }) {
@@ -14,11 +21,18 @@ export function FilesTab({ server }) {
   const [editing, setEditing] = useState(null); // { path, text, original }
   const [busy, setBusy] = useState(false);
   const [drag, setDrag] = useState(false);
+  const [find, setFind] = useState('');
+  const [limit, setLimit] = useState(PAGE);
   const pick = useRef();
   const base = `/servers/${server.id}/files`;
 
   const load = (d = dir) => api('GET', `${base}?path=${q(d)}`).then(e => { setEntries(e); setErr(''); }).catch(e => setErr(e.message));
-  useEffect(() => { setEntries(null); load(dir); }, [dir, server.id]);
+  useEffect(() => { setEntries(null); setFind(''); setLimit(PAGE); load(dir); }, [dir, server.id]);
+  const matches = useMemo(() => {
+    const f = find.trim().toLowerCase();
+    return !entries ? null : f ? entries.filter(e => e.name.toLowerCase().includes(f)) : entries;
+  }, [entries, find]);
+  const shown = matches && matches.length > limit ? matches.slice(0, limit) : matches;
 
   const run = async f => { setErr(''); try { await f(); await load(); } catch (e) { setErr(e.message); } };
   const open = e => {
@@ -63,6 +77,8 @@ export function FilesTab({ server }) {
           ${crumbs.map((c, i) => html`<span class="sub">/</span><button class="crumb" onClick=${() => setDir(crumbs.slice(0, i + 1).join('/'))}>${c}</button>`)}
         </nav>
         <span class="spacer"></span>
+        ${entries?.length >= FIND_FROM && html`<label class="console-find files-find"><${Icon} name="search" size=${14} />
+          <input type="text" placeholder=${`Filter ${entries.length} items…`} value=${find} onInput=${e => { setFind(e.target.value); setLimit(PAGE); }} aria-label="Filter this folder" /></label>`}
         <button class="btn" onClick=${mkdir}>New folder</button>
         <button class="btn primary" disabled=${busy} onClick=${() => pick.current.click()}>${busy ? 'Uploading…' : 'Upload'}</button>
         <input ref=${pick} type="file" multiple hidden onChange=${e => { upload([...e.target.files]); e.target.value = ''; }} />
@@ -72,17 +88,22 @@ export function FilesTab({ server }) {
         ${dir && html`<div class="frow" onClick=${() => setDir(crumbs.slice(0, -1).join('/'))}><span class="ficon">↩</span><span class="grow">..</span></div>`}
         ${!entries && !err && html`<p class="sub">Loading…</p>`}
         ${entries?.length === 0 && html`<p class="sub" style="padding:10px">Empty folder. Drop files here to upload them.</p>`}
-        ${entries?.map(e => html`<div class="frow">
+        ${entries?.length > 0 && matches.length === 0 && html`<p class="sub" style="padding:10px">Nothing here matches "${find.trim()}".</p>`}
+        ${shown?.map(e => html`<div class="frow" key=${e.name}>
           <span class=${`ficon ${e.dir ? 'dir' : ''}`}>${e.dir ? '▸' : '·'}</span>
           <button class="fname grow" onClick=${() => open(e)} title=${e.dir || TEXT.test(e.name) ? 'Open' : 'Try to open as text'}>${e.name}</button>
           <span class="sub fsize">${e.dir ? '' : fmtSize(e.size)}</span>
-          <span class="sub fdate">${new Date(e.modified).toLocaleString()}</span>
+          <span class="sub fdate">${fmtWhen(e.modified)}</span>
           <span class="factions">
             ${!e.dir && html`<a class="btn ghost small" href=${`/api${base}/download?path=${q(join(dir, e.name))}`} download=${e.name}>Download</a>`}
             <button class="btn ghost small" onClick=${() => rename(e)}>Rename</button>
             <button class="btn ghost small danger" onClick=${() => remove(e)}>Delete</button>
           </span>
         </div>`)}
+        ${matches && matches.length > shown.length && html`<div class="frow more-row">
+          <span class="sub grow">Showing ${shown.length} of ${matches.length}${find.trim() ? ' matches' : ''}</span>
+          <button class="btn ghost small" onClick=${() => setLimit(l => l + PAGE)}>Show ${Math.min(PAGE, matches.length - shown.length)} more</button>
+          <button class="btn ghost small" onClick=${() => setLimit(Infinity)}>Show all</button></div>`}
       </div>
       <p class="sub" style="margin-top:10px">Tip: drag files from Explorer onto this list to upload. Most config changes apply after a restart.</p>
     </div>`;

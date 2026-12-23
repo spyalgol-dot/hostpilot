@@ -1,4 +1,4 @@
-import { html, render, useState, useEffect, useRef, useReducer, useMemo, Component } from './vendor/preact-htm.js';
+import { html, render, useState, useEffect, useRef, useReducer, useMemo, useCallback, Component } from './vendor/preact-htm.js';
 import { api, parse } from './api.js';
 import { Players } from './players.js';
 import { ModsTab, ModrinthSearch } from './mods.js';
@@ -11,7 +11,7 @@ import { Palette } from './palette.js';
 import { ChatTab } from './chat.js';
 import { ScriptsTab } from './scripts.js';
 import { BotDialog } from './bot.js';
-import { Backdrop, THEMES, useTheme, setTheme } from './ui.js';
+import { Backdrop, THEMES, useTheme, setTheme, getTheme, memo } from './ui.js';
 import { SetupPage } from './setup.js';
 import { Assistant } from './assistant.js';
 
@@ -1028,10 +1028,11 @@ function Jobs({ jobs, dispatch }) {
   </div>`)}</div>`;
 }
 
-function ServerItem({ s, active, live, onPick }) {
-  const h = s.state === 'running' && health(live?.perf || s.perf);
+// Drawn again only when its own server, its health numbers or whether it's picked change, not on every console line.
+const ServerItem = memo(function ServerItem({ s, active, perf, onPick }) {
+  const h = s.state === 'running' && health(perf || s.perf);
   const note = h && h.level !== 'good' ? h.label : STATE_TEXT[s.state] || s.state;
-  return html`<button class=${`server-item ${active ? 'active' : ''}`} onClick=${onPick} aria-current=${active ? 'page' : undefined}>
+  return html`<button class=${`server-item ${active ? 'active' : ''}`} onClick=${() => onPick(s.id)} aria-current=${active ? 'page' : undefined}>
     <span class="side-icon"><${SrvIcon} server=${s} /><span class=${`dot ${s.state}`}></span></span>
     <span class="grow">
       <span class="server-name">${s.name}</span>
@@ -1039,7 +1040,38 @@ function ServerItem({ s, active, live, onPick }) {
     </span>
     ${s.state === 'running' && html`<span class="count-pill" title="Players online"><${Icon} name="user" size=${12} />${s.players.length}</span>`}
   </button>`;
-}
+});
+
+/**
+ * The left column. It gets only what it shows, and every handler it gets keeps the same identity between draws,
+ * so console lines, chat and stats for the open server (which redraw the main view many times a second on a busy
+ * server) leave the sidebar alone. It draws again when a server's details or health change, or a page is picked.
+ */
+const Sidebar = memo(function Sidebar({ servers, selected, page, live, system, missing, onPick, onOpen, onSetup, onPalette }) {
+  const botNote = !system?.botInstalled ? 'set up' : (servers.find(s => s.bot)?.name || 'off');
+  return html`<aside class="side">
+    <div class="brand"><img class="brand-mark" src="icon.png" alt="" /><span>HostPilot</span></div>
+    <button class="jump" onClick=${onPalette}><${Icon} name="search" /><span class="grow">Search or jump…</span><kbd>Ctrl K</kbd></button>
+    <div class="side-label"><span>Servers</span><span class="side-count">${servers.length}</span>
+      <button class="icon-btn" aria-label="New server" title="New server" onClick=${() => onOpen('new')}><${Icon} name="plus" size=${14} /></button></div>
+    <nav class="server-list" aria-label="Servers">
+      ${servers.map(s => html`<${ServerItem} key=${s.id} s=${s} active=${!page && s.id === selected} perf=${live[s.id]?.perf} onPick=${onPick} />`)}
+    </nav>
+    <div class="side-actions">
+      <button class="btn primary block" onClick=${() => onOpen('new')}><${Icon} name="plus" /> New server</button>
+      <button class="btn block" onClick=${() => onOpen('import')}><${Icon} name="download" /> Import from Auto-MCS</button>
+      <div class="side-tools">
+        <button class="side-tool" onClick=${() => onOpen('assist')} title="Help with setting up and fixing servers"><${Icon} name="sparkle" size=${15} /><span class="grow">Assistant</span></button>
+        <button class=${`side-tool ${page === 'setup' ? 'on' : ''}`} onClick=${onSetup} title="Free AI, the Bot, ways for friends to join">
+          <${Icon} name="toolbox" size=${15} /><span class="grow">Setup & extras</span>${missing > 0 && html`<span class="side-badge" title=${`${missing} to set up`}>${missing}</span>`}</button>
+        <button class="side-tool" onClick=${() => system?.botInstalled ? onOpen('bot') : onSetup()} title="The AI player that plays with everyone">
+          <${Icon} name="user" size=${15} /><span class="grow">Bot player</span><span class="sub">${botNote}</span></button>
+      </div>
+      <${ThemePicker} />
+      <${UpdateBox} />
+    </div>
+  </aside>`;
+});
 
 const byName = new Intl.Collator(); // same order as localeCompare, without building a collator per comparison
 
@@ -1055,7 +1087,8 @@ function App() {
   // The tab lives in the URL hash, so a reload (or the tray's "Open in browser") lands on the same page.
   const [tab, setTabState] = useState(() => TABS.some(([k]) => k === location.hash.slice(1)) ? location.hash.slice(1) : 'overview');
   const setTab = k => { setTabState(k); history.replaceState(null, '', `#${k}`); };
-  const servers = Object.values(state.servers).sort((a, b) => byName.compare(a.name, b.name));
+  // Sorted once per change to the servers, not on every draw, so the sidebar sees the same list between console lines.
+  const servers = useMemo(() => Object.values(state.servers).sort((a, b) => byName.compare(a.name, b.name)), [state.servers]);
   const selected = state.servers[state.selected] || null;
 
   useEffect(() => { api('GET', '/system').then(setSystem).catch(() => {}); }, []);
@@ -1065,8 +1098,11 @@ function App() {
     addEventListener('hp-ask', ask);
     return () => removeEventListener('hp-ask', ask);
   }, []);
-  const pick = id => { setPage(null); dispatch({ t: 'select', id }); };
-  const openSetup = () => { setAssist(null); setDialog(null); setPage('setup'); };
+  // These keep one identity for the life of the window (they only call state setters), so the sidebar can skip draws.
+  const pick = useCallback(id => { setPage(null); dispatch({ t: 'select', id }); }, []);
+  const openSetup = useCallback(() => { setAssist(null); setDialog(null); setPage('setup'); }, []);
+  const openSide = useCallback(what => what === 'assist' ? setAssist({ about: null }) : setDialog(what), []);
+  const openPalette = useCallback(() => setPalette(true), []);
   useEffect(() => { if (!state.selected && servers.length) dispatch({ t: 'select', id: servers[0].id }); }, [servers.length]);
   useEffect(() => {
     if (state.selected && !state.logs[state.selected])
@@ -1115,37 +1151,16 @@ function App() {
       { label: 'New server', icon: 'plus', run: () => setDialog('new'), keywords: 'create make modpack custom game' },
       { label: 'Import from Auto-MCS', icon: 'download', run: () => setDialog('import') },
       { label: 'Check for updates', icon: 'download', run: () => dispatchEvent(new Event('hp-check-update')), keywords: 'version upgrade' },
-      ...THEMES.filter(t => t.id !== document.documentElement.dataset.theme).map(t => ({ label: `Theme: ${t.name}`, hint: t.note, icon: 'palette',
-        run: () => setTheme(t.id), keywords: `colour color look appearance ${t.dark ? 'dark' : 'light'}` })),
+      ...THEMES.filter(t => t.id !== getTheme()).map(t => ({ label: `Theme: ${t.name}`, hint: t.note, icon: 'palette',
+        run: () => setTheme(t.id), keywords: `colour color look appearance ${t.dark == null ? 'dark light windows system automatic follow' : t.dark ? 'dark' : 'light'}` })),
     ];
   };
 
   return html`
     ${!state.online && html`<div class="offline" role="status">Connecting to HostPilot…</div>`}
     <div class="shell">
-      <aside class="side">
-        <div class="brand"><img class="brand-mark" src="icon.png" alt="" /><span>HostPilot</span></div>
-        <button class="jump" onClick=${() => setPalette(true)}><${Icon} name="search" /><span class="grow">Search or jump…</span><kbd>Ctrl K</kbd></button>
-        <div class="side-label"><span>Servers</span><span class="side-count">${servers.length}</span>
-          <button class="icon-btn" aria-label="New server" title="New server" onClick=${() => setDialog('new')}><${Icon} name="plus" size=${14} /></button></div>
-        <nav class="server-list" aria-label="Servers">
-          ${servers.map(s => html`<${ServerItem} s=${s} active=${!page && s.id === state.selected} live=${state.live[s.id]} onPick=${() => pick(s.id)} />`)}
-        </nav>
-        <div class="side-actions">
-          <button class="btn primary block" onClick=${() => setDialog('new')}><${Icon} name="plus" /> New server</button>
-          <button class="btn block" onClick=${() => setDialog('import')}><${Icon} name="download" /> Import from Auto-MCS</button>
-          <div class="side-tools">
-            <button class="side-tool" onClick=${() => setAssist({ about: null })} title="Help with setting up and fixing servers"><${Icon} name="sparkle" size=${15} /><span class="grow">Assistant</span></button>
-            <button class=${`side-tool ${page === 'setup' ? 'on' : ''}`} onClick=${openSetup} title="Free AI, the Bot, ways for friends to join">
-              <${Icon} name="toolbox" size=${15} /><span class="grow">Setup & extras</span>${missing > 0 && html`<span class="side-badge" title=${`${missing} to set up`}>${missing}</span>`}</button>
-            <button class="side-tool" onClick=${() => system?.botInstalled ? setDialog('bot') : openSetup()} title="The AI player that plays with everyone">
-              <${Icon} name="user" size=${15} /><span class="grow">Bot player</span>
-              <span class="sub">${!system?.botInstalled ? 'set up' : (() => { const on = servers.find(s => s.bot); return on ? on.name : 'off'; })()}</span></button>
-          </div>
-          <${ThemePicker} />
-          <${UpdateBox} />
-        </div>
-      </aside>
+      <${Sidebar} servers=${servers} selected=${state.selected} page=${page} live=${state.live} system=${system} missing=${missing}
+        onPick=${pick} onOpen=${openSide} onSetup=${openSetup} onPalette=${openPalette} />
       ${page === 'setup'
         ? html`<${SetupPage} onJob=${watchJob} onAsk=${() => setAssist({ about: null })} onChanged=${n => { setMissing(n); api('GET', '/system').then(setSystem).catch(() => {}); }} />`
         : selected
