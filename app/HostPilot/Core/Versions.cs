@@ -38,12 +38,15 @@ public static class Versions
             _fabricAt = DateTime.UtcNow;
         }
         var fabric = _fabric;
-        return (await ManifestAsync(ct))["versions"]!.AsArray()
+        return (await ReleasesAsync(ct)).Where(fabric.Contains).ToList();
+    }
+
+    /// <summary>Every full release (no snapshots), newest first.</summary>
+    public static async Task<List<string>> ReleasesAsync(CancellationToken ct = default) =>
+        (await ManifestAsync(ct))["versions"]!.AsArray()
             .Where(v => v!["type"]!.GetValue<string>() == "release")
             .Select(v => v!["id"]!.GetValue<string>())
-            .Where(fabric.Contains)
             .ToList();
-    }
 
     /// <summary>The version's own JSON (java version, jar downloads). Cached on disk: it never changes.</summary>
     public static async Task<JsonNode> VersionJsonAsync(string id, CancellationToken ct = default)

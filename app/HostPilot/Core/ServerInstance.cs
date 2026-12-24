@@ -55,6 +55,14 @@ public sealed partial class ServerInstance
 
     public ScriptHost Scripts { get; }
 
+    /// <summary>
+    /// Where Paper's family used to keep the Nether and the End: in folders beside the world, with the name plain
+    /// Minecraft gives that folder inside the world. Empty for every other server.
+    /// </summary>
+    public List<(string beside, string inside)> DimensionsBesideWorld() => !IsMinecraft ? [] :
+        new[] { (WorldDir + "_nether", "DIM-1"), (WorldDir + "_the_end", "DIM1") }
+            .Select(d => (beside: Path.Combine(d.Item1, d.Item2), inside: d.Item2)).Where(d => Directory.Exists(d.beside)).ToList();
+
     string PidFile => Path.Combine(Dir, ".hostpilot.pid");
     string PropsPath => Path.Combine(Dir, "server.properties");
     public PropertiesFile Props() => PropertiesFile.Load(PropsPath);
@@ -90,6 +98,7 @@ public sealed partial class ServerInstance
             Cracked = p.Get("online-mode") == "false",
             Players, Cpu = Math.Round(Cpu, 1), RamMb,
             LinkSupported = LinkSetup.Supported(Config),
+            Addons = IsMinecraft ? ServerTypes.AddonDir(Config) : null, // "mods", "plugins" or null: which tab the panel shows
             Linked = Link != null,
             Link?.Perf,
             Config.Owners,
@@ -636,7 +645,8 @@ public sealed partial class ServerInstance
         if (_rcon == null || Link != null) return;
         try
         {
-            var reply = await SendAsync("list");
+            // Plugins like EssentialsX put their own, differently worded /list in front of Minecraft's.
+            var reply = await SendAsync(ServerTypes.AddonDir(Config) == "plugins" ? "minecraft:list" : "list");
             var colon = reply.IndexOf(':');
             SetPlayers(colon < 0 ? [] : reply[(colon + 1)..].Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToList());
         }
@@ -692,7 +702,18 @@ public sealed partial class ServerInstance
                 if (AdvancementRegex().Match(l) is { Success: true } adv)
                     Scripts.FirePlayer("advancement", adv.Groups[1].Value, adv.Groups[2].Value);
             }
-            if ((l.Contains(" joined the game") || l.Contains(" left the game")) && _rcon != null)
+            if (IsMinecraft && !LinkSetup.Supported(Config) && PlayerLines.Read(l) is { } e)
+            {
+                // No HostPilot Link on this kind of server: chat, joins and leaves come from its log instead.
+                OnLinkEvent(e);
+                // "!name" commands: the mod would hold them back from chat, here they show in it. With TLauncher players
+                // allowed anyone can take an owner's name on these servers, and !restart is for owners, so not then.
+                if ((string?)e["kind"] == "chat" && (string)e["text"]! is ['!', _, ..] said
+                    && Scripts.Aliases().Contains(said[1..].Split(' ')[0].ToLowerInvariant()) && Props().Get("online-mode") != "false")
+                    _ = Task.Run(() => Scripts.Alias((string)e["name"]!, said));
+                if ((string?)e["kind"] != "chat") _hub.Broadcast(new { t = "event", id = Id, ev = e }); // chat has its own tab
+            }
+            else if ((l.Contains(" joined the game") || l.Contains(" left the game")) && _rcon != null)
                 _ = RefreshPlayersAsync();
         }
         _hub.Broadcast(new { t = "log", id = Id, lines });

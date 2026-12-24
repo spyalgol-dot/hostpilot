@@ -1,0 +1,29 @@
+# Installs and starts a real server of every type, to catch a download site or an installer changing.
+# Apart from the main build, because other projects' sites decide whether it passes.
+name: server types
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - app/HostPilot/Core/ServerTypes.cs
+      - app/HostPilot/Core/Versions.cs
+      - app/HostPilot/Core/Java.cs
+      - app/HostPilot.Tests/LiveServerTypeTests.cs
+      - .github/workflows/server-types.yml
+
+permissions:
+  contents: read
+
+jobs:
+  live:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+      - name: Install and start each type
+        run: dotnet test app/HostPilot.Tests -c Release --filter FullyQualifiedName~LiveServerTypeTests --logger "console;verbosity=normal"
+        env:
+          HOSTPILOT_LIVE: "1"

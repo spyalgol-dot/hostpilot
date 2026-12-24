@@ -3,9 +3,9 @@
 **Download:** [latest release](https://github.com/spyalgol-dot/hostpilot/releases/latest) → run `HostPilot-Setup.exe` (Windows, no admin needed).
 HostPilot checks for new versions itself and updates in one click; your servers keep running while it does.
 
-Host Minecraft servers for your friends from one desktop app: create or import (from Auto-MCS) Fabric servers,
-run them detached with a live console, and, with the HostPilot Link mod, see and edit every player's
-inventory, ender chest, position and stats. HostPilot also hosts a few other games' dedicated servers, and friends
+Host Minecraft servers for your friends from one desktop app: create Fabric, Paper, Purpur, NeoForge, Forge or
+Vanilla servers (or import Fabric ones from Auto-MCS), run them detached with a live console, and, with the HostPilot
+Link mod, see and edit every player's inventory, ender chest, position and stats. HostPilot also hosts a few other games' dedicated servers, and friends
 can join over Tailscale or one of the free alternatives below.
 
 - `app/` .NET 8 desktop app (WPF + WebView2) with the backend built in
@@ -14,6 +14,29 @@ can join over Tailscale or one of the free alternatives below.
 - `build/publish.ps1` packages the app folder and `publish/HostPilot-Setup.exe` (per-user installer)
 
 Data lives in `%LOCALAPPDATA%\HostPilot`. `HOSTPILOT_HOME` overrides it (handy for test runs).
+
+## Minecraft server types
+
+**New server** asks what the server should run. HostPilot downloads it from the project's own site and checks the
+download against the project's checksum where it publishes one.
+
+| Type | Add-ons | Notes |
+| --- | --- | --- |
+| Fabric | Mods | The only type with the HostPilot Link mod (Fabric 26.3), so the one with every feature. |
+| Paper, Purpur | Plugins | Friends join with the normal game. Newest stable Paper build. |
+| NeoForge, Forge | Mods | Friends need the same mods. The installer runs on this PC and takes a few minutes. |
+| Vanilla | None | Mojang's own server. |
+
+The Mods tab (Plugins on Paper and Purpur) searches Modrinth for what fits the server. Modpacks can be Fabric, NeoForge
+or Forge, and HostPilot installs the one the pack was made for. A pack can't change the server's port, whitelist or
+who may join.
+
+Without the Link mod, HostPilot reads joins, leaves and chat from the server's log. Inventories, scripts' block and
+player data, the Bot and the performance checkup need Fabric, and so do name locks and "only players on Tailscale":
+on the other types, allowing TLauncher players lets anyone who can reach the server join under any name.
+
+Minecraft versions older than 1.17 are offered only where the project fixed Log4Shell, the 2021 hole that let a chat
+message take over the PC: Paper and Forge 1.12.2 and later (the last patch of each version), and Purpur 1.16.5.
 
 ## Other games
 

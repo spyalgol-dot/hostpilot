@@ -40,7 +40,7 @@ Both run on the host's PC, and both were built to stay light so the host can pla
 - Java is tuned for a PC that's also gaming: normal CPU priority, a small starting heap, and unused memory handed back to Windows.
 
 **What it does**
-- Create servers (any version, Fabric) or import them from Auto-MCS; one-click mods and modpacks from Modrinth.
+- Create Fabric, Paper, Purpur, NeoForge, Forge or Vanilla servers, or import Fabric ones from Auto-MCS; one-click mods, plugins and modpacks from Modrinth. Player data and the performance check need Fabric, because they work through the Link mod; on the others, chat, joins and leaves come from the log.
 - Players: live list with ping, see and edit inventories and ender chests, teleport, heal, kick and ban, and inventory snapshots with one-click restore.
 - Chat tab with whispers and every command players run, with an option to hide owners' commands from other players.
 - **Scripts:** small JavaScript scripts (like amscript) for welcome messages, `!home`, playtime rewards, a chat filter and more, run in a sandbox.

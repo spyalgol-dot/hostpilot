@@ -150,7 +150,7 @@ function useLive() {
 const fmtGb = mb => `${(mb / 1024).toFixed(mb % 1024 ? 1 : 0)} GB`;
 const isMc = s => !s.game || s.game === 'minecraft';
 const kindName = s => isMc(s) ? `${loaderName(s.loader)} ${s.mcVersion}` : s.gameName;
-const loaderName = l => ({ fabric: 'Fabric', forge: 'Forge', neoforge: 'NeoForge', quilt: 'Quilt', paper: 'Paper', vanilla: 'Vanilla' }[l] || l);
+const loaderName = l => ({ fabric: 'Fabric', forge: 'Forge', neoforge: 'NeoForge', quilt: 'Quilt', paper: 'Paper', purpur: 'Purpur', spigot: 'Spigot', craftbukkit: 'CraftBukkit', vanilla: 'Vanilla' }[l] || l);
 
 function Modal({ title, onClose, children }) {
   return html`<${Backdrop} onClose=${onClose}>
@@ -176,14 +176,14 @@ function RamSlider({ value, onChange, system }) {
 
 // ---------- dialogs ----------
 
-/** New server: Minecraft (Fabric) or one of the other games HostPilot can host. */
+/** New server: Minecraft or one of the other games HostPilot can host. */
 function NewServer(props) {
   const [games, setGames] = useState(null);
   const [game, setGame] = useState('minecraft');
   useEffect(() => { api('GET', '/games').then(setGames).catch(() => setGames([])); }, []);
   const picker = games?.length > 1 && html`<label class="field"><span>Game</span>
     <select value=${game} onChange=${e => setGame(e.target.value)}>
-      ${games.map(g => html`<option value=${g.id}>${g.id === 'minecraft' ? 'Minecraft (Fabric)' : g.id === 'custom' ? 'Another game (custom server)' : g.name}</option>`)}</select></label>`;
+      ${games.map(g => html`<option value=${g.id}>${g.id === 'minecraft' ? 'Minecraft' : g.id === 'custom' ? 'Another game (custom server)' : g.name}</option>`)}</select></label>`;
   const def = games?.find(g => g.id === game);
   return game === 'minecraft' || !def
     ? html`<${NewMinecraftServer} ...${props} picker=${picker} />`
@@ -353,15 +353,29 @@ function CustomCard({ server, custom, onSaved }) {
 function NewMinecraftServer({ onClose, onCreated, picker }) {
   const [versions, setVersions] = useState(null);
   const [system, setSystem] = useState(null);
-  const [f, setF] = useState({ name: '', mcVersion: '', ramMb: 4096, port: 25565, allowCracked: true, acceptEula: false, optimize: true });
+  const [types, setTypes] = useState([]);
+  const [f, setF] = useState({ name: '', loader: 'fabric', mcVersion: '', ramMb: 4096, port: 25565, allowCracked: true, acceptEula: false, optimize: true });
   const [err, setErr] = useState('');
   const set = (k, v) => setF(x => ({ ...x, [k]: v }));
 
   useEffect(() => {
-    api('GET', '/versions').then(v => { setVersions(v); set('mcVersion', v[0]); }).catch(e => setErr(e.message));
+    api('GET', '/server-types').then(setTypes).catch(e => setErr(e.message));
     api('GET', '/system').then(s => { setSystem(s); set('ramMb', Math.max(2048, Math.min(4096, Math.floor((s.freeCommitMb - 1024) / 512) * 512))); }).catch(() => {});
     api('GET', '/free-port').then(p => set('port', p)).catch(() => {}); // keeps 25565
   }, []);
+
+  // Each type runs its own set of Minecraft versions; the one already picked stays when the new type has it too.
+  useEffect(() => {
+    let stale = false;
+    setVersions(null); setErr('');
+    api('GET', `/versions?type=${f.loader}`).then(v => {
+      if (stale) return;
+      setVersions(v);
+      setF(x => ({ ...x, mcVersion: v.includes(x.mcVersion) ? x.mcVersion : v[0] }));
+    }).catch(e => !stale && setErr(`Couldn't load the Minecraft versions: ${e.message}`));
+    return () => { stale = true; };
+  }, [f.loader]);
+  const type = types.find(t => t.id === f.loader);
 
   const [mode, setMode] = useState('fresh');
   const [pack, setPack] = useState(null);
@@ -381,9 +395,9 @@ function NewMinecraftServer({ onClose, onCreated, picker }) {
       onCreated(data);
     } catch (e) { setErr(e.message); setBusy(false); }
   };
-  const ready = !busy && f.name.trim() && f.acceptEula && (mode === 'fresh' ? f.mcVersion : pack || file);
+  const ready = !busy && f.name.trim() && f.acceptEula && (mode === 'fresh' ? versions && f.mcVersion : pack || file);
 
-  return html`<${Modal} title=${picker ? 'New server' : 'New Fabric server'} onClose=${onClose}>
+  return html`<${Modal} title="New server" onClose=${onClose}>
     ${picker}
     <div class="seg">
       <button class=${mode === 'fresh' ? 'on' : ''} onClick=${() => setMode('fresh')}>Fresh server</button>
@@ -391,7 +405,12 @@ function NewMinecraftServer({ onClose, onCreated, picker }) {
     </div>
     <label class="field"><span>Name</span>
       <input type="text" value=${f.name} placeholder="Friends SMP" onInput=${e => set('name', e.target.value)} autofocus /></label>
-    ${mode === 'pack' && html`<div class="field"><span>Modpack (Fabric packs from Modrinth)</span>
+    ${mode === 'fresh' && html`<label class="field"><span>Server type</span>
+      <select value=${f.loader} onChange=${e => set('loader', e.target.value)}>
+        ${(types.length ? types : [{ id: 'fabric', name: 'Fabric' }]).map(t => html`<option value=${t.id}>${t.name}${t.addons ? ` (${t.addons})` : ''}</option>`)}
+      </select>
+      ${type && html`<small>${type.about}</small>`}</label>`}
+    ${mode === 'pack' && html`<div class="field"><span>Modpack (from Modrinth, for Fabric, NeoForge or Forge)</span>
       <${ModrinthSearch} type="modpack" mc="" picked=${pack?.project_id} onPick=${h => { setPack(h); setFile(null); if (!f.name.trim()) set('name', h.title); }} />
       <small>Or use a .mrpack file: <input type="file" accept=".mrpack" onChange=${e => { setFile(e.target.files[0]); setPack(null); }} /></small></div>`}
     <div class="grid2">
@@ -404,9 +423,9 @@ function NewMinecraftServer({ onClose, onCreated, picker }) {
     </div>
     <${RamSlider} value=${f.ramMb} onChange=${v => set('ramMb', v)} system=${system} />
     <${Check} checked=${f.allowCracked} onChange=${v => set('allowCracked', v)}
-      label="Allow TLauncher (non-premium) players" hint="Turns off Mojang login checks. Keep the server reachable only over Tailscale, ZeroTier or Radmin VPN." />
-    ${mode === 'fresh' && html`<${Check} checked=${f.optimize} onChange=${v => set('optimize', v)}
-      label="Add performance mods (recommended)" hint="Lithium, C2ME, FerriteCore, ScalableLux, Krypton, spark and Chunky. Server-side only: players don't need them." />`}
+      label="Allow TLauncher (non-premium) players" hint=${`Turns off Mojang login checks. Keep the server reachable only over Tailscale, ZeroTier or Radmin VPN.${mode === 'fresh' && f.loader !== 'fabric' ? " This server type can't lock names to accounts, so anyone you let in could join under any name, yours too." : ''}`} />
+    ${mode === 'fresh' && type?.addons === 'mods' && html`<${Check} checked=${f.optimize} onChange=${v => set('optimize', v)}
+      label="Add performance mods (recommended)" hint=${`${{ fabric: 'Lithium, C2ME, FerriteCore, ScalableLux, Krypton, spark and Chunky', neoforge: 'Lithium, FerriteCore, ScalableLux, spark and Chunky', forge: 'FerriteCore, spark and Chunky' }[f.loader]}, where they exist for this version. Server-side only: players don't need them.`} />`}
     <${Check} checked=${f.acceptEula} onChange=${v => set('acceptEula', v)}
       label=${html`I accept the <a href="https://aka.ms/MinecraftEULA" target="_blank">Minecraft EULA</a>`} />
     ${err && html`<div class="err">${err}</div>`}
@@ -433,7 +452,7 @@ function ImportAutoMcs({ onClose, onStarted }) {
     ${found?.map(s => html`<div class="list-item">
       <div class="grow"><b>${s.name}</b>
         <div class="sub">${loaderName(s.type)} ${s.version}${s.ramGb ? ` · ${s.ramGb} GB` : ''}
-          ${s.type !== 'fabric' && html` <span class="badge">basic controls only</span>`}
+          ${s.type !== 'fabric' && html` <span class="badge">no live inventories or Bot</span>`}
           ${s.running && html` <span class="badge warn">running in Auto-MCS</span>`}</div></div>
       <button class="btn" disabled=${s.running} title=${s.running ? 'Stop it in Auto-MCS first' : ''} onClick=${() => go(s)}>Import</button>
     </div>`)}
@@ -884,8 +903,8 @@ function ServerView({ server, lines, logBase, system, live, hist, chat, pcmds, u
   const up = s === 'running' || s === 'starting';
   const asleep = s === 'sleeping';
   const mc = isMc(server);
-  // Other games get the basics: no chat, players, scripts or mods (those go through Minecraft's HostPilot Link mod).
-  const tabs = mc ? TABS : TABS.filter(([k]) => ['overview', 'console', 'files', 'world', 'settings'].includes(k))
+  // Paper and its family take plugins instead of mods, and plain Minecraft takes neither. Other games get the basics: no chat, players, scripts or mods (those go through Minecraft's HostPilot Link mod).
+  const tabs = mc ? TABS.filter(([k]) => k !== 'mods' || server.addons).map(t => t[0] === 'mods' && server.addons === 'plugins' ? ['mods', 'Plugins', 'mods'] : t) : TABS.filter(([k]) => ['overview', 'console', 'files', 'world', 'settings'].includes(k))
     .map(([k, label, icon]) => k === 'world' ? [k, 'Backups', 'backup'] : [k, label, icon]);
   if (!tabs.some(([k]) => k === tab)) tab = 'overview';
 
@@ -1169,7 +1188,7 @@ function App() {
         : html`<main class="main"><div class="empty">
             <img src="icon.png" alt="" width="88" height="88" />
             <h2>${servers.length ? 'Pick a server' : 'Host your first server'}</h2>
-            <p>Make a fresh Fabric server in a minute, host Valheim, Palworld and more, set up any other game's server, or bring over the servers you already run in Auto-MCS.</p>
+            <p>Make a Minecraft server in a minute (Fabric, Paper, NeoForge and more), host Valheim, Palworld and more, set up any other game's server, or bring over the servers you already run in Auto-MCS.</p>
             <div class="row" style="justify-content:center">
               <button class="btn primary big" onClick=${() => setDialog('new')}><${Icon} name="plus" /> New server</button>
               <button class="btn big" onClick=${() => setDialog('import')}><${Icon} name="download" /> Import from Auto-MCS</button>

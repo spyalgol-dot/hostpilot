@@ -75,7 +75,8 @@ export function Overview({ server, live, hist, onJob, goto }) {
     if (live.players || !server.players.length) return;
     api('GET', `/servers/${server.id}/players`).then(l => setSeed(l.filter(p => p.online && p.info).map(p => p.info))).catch(() => {});
   }, [server.players.length]);
-  const online = live.players || seed;
+  // Without the HostPilot Link mod (Paper, Forge…) there are names only.
+  const online = live.players || (seed.length || server.linkSupported ? seed : server.players.map(name => ({ name })));
 
   // Which friends reach this PC directly: refreshed while someone is online.
   useEffect(() => {
@@ -114,7 +115,7 @@ export function Overview({ server, live, hist, onJob, goto }) {
         <${Spark} points=${h.map(p => p.ram)} max=${server.ramLimitMb} color="var(--violet)" /><//>
       <${Stat} icon="ticks" label=${html`Ticks ${hp && html`<span class=${`hp-pill ${hp.level}`}>${hp.label}</span>`}`}
         value=${!perf ? '–' : perf.sprinting ? html`${new Intl.NumberFormat(undefined, { notation: 'compact' }).format(perf.tps)}<small> /s</small>` : html`${perf.tps}<small> / ${perf.target || 20}</small>`}
-        sub=${hp ? hp.note : !up ? 'Shown while the server runs' : !server.linkSupported ? 'Needs a Fabric server' : 'Waiting for HostPilot Link…'}>
+        sub=${hp ? hp.note : !up ? 'Shown while the server runs' : !server.linkSupported ? 'Needs a Fabric 26.3 server' : 'Waiting for HostPilot Link…'}>
         <${Spark} points=${h.filter(p => p.tps != null).map(p => p.tps)} max=${perf?.sprinting ? 0 : perf?.target || 20} color=${LEVEL_COLOR[hp?.level] || 'var(--good)'} /><//>
     </div>
 
@@ -123,7 +124,7 @@ export function Overview({ server, live, hist, onJob, goto }) {
         <section class="card">
           <h3><${Icon} name="players" /> Online now</h3>
           ${online.length === 0 && html`<div class="empty-mini">
-            <span class="sub">${!up ? 'Start the server and friends can join.' : server.linked ? 'Nobody is online right now. Share the address at the top and friends can join.' : 'Players show up here once HostPilot Link is connected.'}</span></div>`}
+            <span class="sub">${!up ? 'Start the server and friends can join.' : server.linked || !server.linkSupported ? 'Nobody is online right now. Share the address at the top and friends can join.' : 'Players show up here once HostPilot Link is connected.'}</span></div>`}
           <ul class="online" role="list">${online.map(p => {
             const peer = peers[p.ip];
             return html`<li class="online-row">
@@ -131,12 +132,12 @@ export function Overview({ server, live, hist, onJob, goto }) {
               <span class="grow"><b>${p.name}</b>
                 <span class="sub online-meta">${p.gamemode || ''}${p.health != null ? ` · ♥ ${Math.ceil(p.health)}` : ''}${p.dim ? ` · ${p.dim.replace('minecraft:', '').replace('the_', '')}` : ''}</span></span>
               ${peer && html`<span class=${`link-badge ${peer.direct ? 'direct' : 'relay'}`} title=${peer.direct ? 'Connected straight to this PC' : `Through Tailscale's ${peer.relay || ''} relay`}>${peer.direct ? 'Direct' : 'Relayed'}</span>`}
-              <span class=${`ping ${pingLevel(p.ping)}`} title="Ping (round trip)"><i></i><i></i><i></i>${p.ping != null ? `${p.ping} ms` : '–'}</span>
+              ${p.ping != null && html`<span class=${`ping ${pingLevel(p.ping)}`} title="Ping (round trip)"><i></i><i></i><i></i>${p.ping} ms</span>`}
             </li>`; })}</ul>
         </section>
         <section class="card">
           <h3><${Icon} name="overview" /> Recent activity</h3>
-          ${events.length === 0 && html`<p class="sub" style="margin:0">${server.linked ? 'Joins, leaves and deaths show up here.' : 'Joins, leaves and deaths show up here once HostPilot Link is connected.'}</p>`}
+          ${events.length === 0 && html`<p class="sub" style="margin:0">${!server.linkSupported ? 'Joins and leaves show up here.' : server.linked ? 'Joins, leaves and deaths show up here.' : 'Joins, leaves and deaths show up here once HostPilot Link is connected.'}</p>`}
           <div class="feed">${events.slice(0, 12).map(e => html`<div class="feed-row">
             <span class=${`feed-dot ${e.kind}`}></span>
             <span class="grow">${e.kind === 'death' && e.text ? e.text : html`<b>${e.name}</b> ${EVENT_TEXT[e.kind] || e.kind}`}</span>
@@ -155,7 +156,7 @@ export function Overview({ server, live, hist, onJob, goto }) {
           <div class="quick">
             <button class="btn" onClick=${() => run(async () => onJob(await api('POST', `/servers/${server.id}/backups`)))}><${Icon} name="backup" /> Back up now</button>
             <button class="btn" onClick=${() => goto('files')}><${Icon} name="files" /> Browse files</button>
-            <button class="btn" onClick=${() => goto('mods')}><${Icon} name="mods" /> Add mods</button>
+            ${server.addons && html`<button class="btn" onClick=${() => goto('mods')}><${Icon} name="mods" /> Add ${server.addons}</button>`}
             <button class="btn" onClick=${() => goto('world')}><${Icon} name="world" /> Import a world</button>
           </div>
         </section>

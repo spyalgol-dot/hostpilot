@@ -54,10 +54,10 @@ public static class ModsApi
             return Task.FromResult(Results.Ok(mgr.RunJob($"Friends' pack for {s.Config.Name}", log => Mods.FriendPackAsync(s, log)!)));
         }));
 
-        app.MapGet("/api/modrinth/search", (string? q, string? mc, string type) => Try(async () =>
+        app.MapGet("/api/modrinth/search", (string? q, string? mc, string type, string? loader) => Try(async () =>
         {
             if (type is not ("mod" or "modpack")) throw new InvalidOperationException("Bad type.");
-            return Results.Ok(await Mods.SearchAsync(q ?? "", mc ?? "", type));
+            return Results.Ok(await Mods.SearchAsync(q ?? "", mc ?? "", type, loader ?? "fabric"));
         }));
         app.MapPost("/api/modpacks/install", (PackRequest req) => Try(() =>
         {

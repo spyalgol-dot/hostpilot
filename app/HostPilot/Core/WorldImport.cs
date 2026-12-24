@@ -59,6 +59,13 @@ public static class WorldImport
             var root = Directory.EnumerateFiles(tmp, "level.dat", SearchOption.AllDirectories)
                 .Select(System.IO.Path.GetDirectoryName).OrderBy(d => d!.Length).FirstOrDefault()
                 ?? throw new InvalidOperationException("That .zip has no Minecraft world in it (no level.dat).");
+            // A world from a Paper or Spigot server has its Nether and End in folders beside it: put them where plain
+            // Minecraft keeps them. Every server type finds them there (Paper moves them out again by itself).
+            foreach (var (suffix, inside) in new[] { ("_nether", "DIM-1"), ("_the_end", "DIM1") })
+            {
+                var (from, to) = (System.IO.Path.Combine(root + suffix, inside), System.IO.Path.Combine(root!, inside));
+                if (root != tmp && Directory.Exists(from) && !Directory.Exists(to)) Directory.Move(from, to);
+            }
             await ReplaceAsync(s, log, dest => Directory.Move(root!, dest));
         }
         finally
@@ -75,6 +82,7 @@ public static class WorldImport
         await Backups.CreateAsync(s, "before-import");
         var world = s.WorldDir;
         if (Directory.Exists(world)) Directory.Delete(world, true);
+        foreach (var (beside, _) in s.DimensionsBesideWorld()) Directory.Delete(beside, true); // the old world's Nether and End
         log.Report("Copying the world in…");
         await Task.Run(() => putWorldAt(world));
         File.Delete(System.IO.Path.Combine(world, "session.lock"));
