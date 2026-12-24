@@ -3,6 +3,7 @@ import { api, parse } from './api.js';
 import { Players } from './players.js';
 import { ModsTab, ModrinthSearch } from './mods.js';
 import { WorldTab, CrashBox, DiscordCard } from './world.js';
+import { SharedAlert, GetSharedWorld } from './shared.js';
 import { Overview, GameOverview, health } from './overview.js';
 import { HowFriendsJoin, GameWorldTab, CopyAddress } from './games.js';
 import { FilesTab } from './files.js';
@@ -929,6 +930,7 @@ function ServerView({ server, lines, logBase, system, live, hist, chat, pcmds, u
         </div>
       </div>
       ${(err || server.error) && html`<div class="alert">${err || server.error}</div>`}
+      <${SharedAlert} server=${server} goto=${setTab} />
       <${CrashBox} server=${server} />
     </header>
     <nav class="tabs" role="tablist" aria-label="Server sections">
@@ -1079,6 +1081,7 @@ const Sidebar = memo(function Sidebar({ servers, selected, page, live, system, m
     <div class="side-actions">
       <button class="btn primary block" onClick=${() => onOpen('new')}><${Icon} name="plus" /> New server</button>
       <button class="btn block" onClick=${() => onOpen('import')}><${Icon} name="download" /> Import from Auto-MCS</button>
+      <button class="btn block" onClick=${() => onOpen('shared')}><${Icon} name="user" /> Get a friend's world</button>
       <div class="side-tools">
         <button class="side-tool" onClick=${() => onOpen('assist')} title="Help with setting up and fixing servers"><${Icon} name="sparkle" size=${15} /><span class="grow">Assistant</span></button>
         <button class=${`side-tool ${page === 'setup' ? 'on' : ''}`} onClick=${onSetup} title="Free AI, the Bot, ways for friends to join">
@@ -1169,6 +1172,7 @@ function App() {
       { label: 'Setup & extras', icon: 'toolbox', run: openSetup, keywords: 'install free ai ollama bot tailscale java steamcmd missing' },
       { label: 'New server', icon: 'plus', run: () => setDialog('new'), keywords: 'create make modpack custom game' },
       { label: 'Import from Auto-MCS', icon: 'download', run: () => setDialog('import') },
+      { label: "Get a friend's world", icon: 'user', run: () => setDialog('shared'), keywords: 'shared world host join code sync drive' },
       { label: 'Check for updates', icon: 'download', run: () => dispatchEvent(new Event('hp-check-update')), keywords: 'version upgrade' },
       ...THEMES.filter(t => t.id !== getTheme()).map(t => ({ label: `Theme: ${t.name}`, hint: t.note, icon: 'palette',
         run: () => setTheme(t.id), keywords: `colour color look appearance ${t.dark == null ? 'dark light windows system automatic follow' : t.dark ? 'dark' : 'light'}` })),
@@ -1192,10 +1196,12 @@ function App() {
             <div class="row" style="justify-content:center">
               <button class="btn primary big" onClick=${() => setDialog('new')}><${Icon} name="plus" /> New server</button>
               <button class="btn big" onClick=${() => setDialog('import')}><${Icon} name="download" /> Import from Auto-MCS</button>
+              <button class="btn big" onClick=${() => setDialog('shared')}><${Icon} name="user" /> Get a friend's world</button>
             </div></div></main>`}
     </div>
     ${dialog === 'new' && html`<${NewServer} onClose=${() => setDialog(null)} onCreated=${started} />`}
     ${dialog === 'import' && html`<${ImportAutoMcs} onClose=${() => setDialog(null)} onStarted=${started} />`}
+    ${dialog === 'shared' && html`<${GetSharedWorld} system=${system} onClose=${() => setDialog(null)} onStarted=${started} />`}
     ${dialog === 'bot' && html`<${BotDialog} servers=${servers} onClose=${() => setDialog(null)} />`}
     ${palette && html`<${Palette} commands=${commands()} onClose=${() => setPalette(false)} />`}
     ${assist && html`<${Assistant} server=${page ? null : selected} about=${assist.about} onClose=${() => setAssist(null)} onSetup=${openSetup} />`}

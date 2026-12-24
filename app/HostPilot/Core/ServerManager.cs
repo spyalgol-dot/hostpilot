@@ -66,6 +66,7 @@ public sealed class ServerManager
         Microsoft.VisualBasic.FileIO.FileSystem.DeleteDirectory(s.Dir,
             Microsoft.VisualBasic.FileIO.UIOption.OnlyErrorDialogs,
             Microsoft.VisualBasic.FileIO.RecycleOption.SendToRecycleBin);
+        SharedKeys.Forget(id);
         _servers.TryRemove(id, out _);
         Hub.Broadcast(new { t = "deleted", id });
     }
@@ -105,7 +106,11 @@ public sealed class ServerManager
             await Task.Delay(2000);
             tick++;
             if (tick % 30 == 0)
-                foreach (var s in _servers.Values) _ = Upkeep.MinuteAsync(s, DateTime.Now);
+                foreach (var s in _servers.Values)
+                {
+                    _ = Upkeep.MinuteAsync(s, DateTime.Now);
+                    if (s.Shared is { } shared) _ = shared.MinuteAsync();
+                }
             // Only while a server runs: no point starting tailscale.exe every 30 s for an idle tray icon.
             if (tick % 15 == 1 && Tailscale.Installed && _servers.Values.Any(s => s.IsRunning))
             {

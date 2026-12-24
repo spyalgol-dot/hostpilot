@@ -1,0 +1,186 @@
+import { html, useState, useEffect } from './vendor/preact-htm.js';
+import { api } from './api.js';
+import { Backdrop } from './ui.js';
+
+const fmtSize = b => b > 1 << 30 ? `${(b / (1 << 30)).toFixed(1)} GB` : `${Math.max(1, Math.round(b / (1 << 20)))} MB`;
+const typeName = t => ({ neoforge: 'NeoForge' })[t] || t[0].toUpperCase() + t.slice(1);
+const when = t => new Date(t).toLocaleString();
+
+/**
+ * Above the server's page: what a shared world needs from the host right now. "Start anyway" only shows after a start
+ * was refused for a reason the host may know better about (a friend's PC that's off, no internet, a missing mod).
+ */
+export function SharedAlert({ server, goto }) {
+  const w = server.shared;
+  const [err, setErr] = useState('');
+  if (!w) return null;
+  const stopped = server.state === 'stopped' || server.state === 'crashed' || server.state === 'sleeping';
+  const anyway = () => { setErr(''); api('POST', `/servers/${server.id}/shared/start`, { allow: w.ask }).catch(e => setErr(e.message)); };
+  return html`
+    ${w.busy && html`<div class="alert info-alert" role="status">Shared world: ${w.busy}…</div>`}
+    ${!w.busy && w.conflict && html`<div class="alert">Two PCs played on at the same time, so there are two copies of this world. Nothing is lost.
+      <button class="btn small" onClick=${() => goto('world')}>Pick which to go on with</button></div>`}
+    ${!w.busy && stopped && w.ask && html`<div class="alert">${{
+      stale: 'Only go on if you know that PC isn\'t playing any more.', late: 'If you start now, that play and yours become two copies, and you\'ll have to pick one.',
+      offline: 'You can play without it. If a friend plays too, you\'ll have to pick one of the two copies later.', mods: 'You can start without them, but blocks and items from those mods can disappear.',
+    }[w.ask]}
+      ${w.ask === 'mods' && html`<button class="btn small" onClick=${() => goto('world')}>Get the mods</button>`}
+      <button class="btn ghost small" onClick=${anyway}>Start anyway</button></div>`}
+    ${!w.busy && w.problem && html`<div class="alert">${w.problem}</div>`}
+    ${err && html`<div class="err">${err}</div>`}`;
+}
+
+/** Where a shared world is kept: a folder a sync app keeps the same on everyone's PC, or a storage bucket. */
+function Place({ value, onChange }) {
+  const [places, setPlaces] = useState(null);
+  useEffect(() => { api('GET', '/shared').then(r => setPlaces(r.places)).catch(() => setPlaces([])); }, []);
+  const set = patch => onChange({ ...value, ...patch });
+  return html`
+    <div class="row" role="radiogroup" aria-label="Where to keep it" style="margin-bottom:10px">
+      ${[['folder', 'A cloud folder'], ['bucket', 'A storage bucket']].map(([id, label]) => html`<label class="check" style="flex:1">
+        <input type="radio" name="shared-kind" checked=${value.kind === id} onChange=${() => set({ kind: id })} /><span>${label}
+          <small>${id === 'folder' ? 'Google Drive, OneDrive or Dropbox. Easiest.' : 'Cloudflare R2 or Backblaze B2. For big groups.'}</small></span></label>`)}
+    </div>
+    ${value.kind === 'folder' ? html`
+      ${places?.map(p => html`<div class="list-item"><div class="grow"><b>${p.name}</b><div class="sub" style="overflow-wrap:anywhere">${p.path}</div></div>
+        <button class=${`btn ${value.folder === p.path ? 'primary' : ''}`} onClick=${() => set({ folder: p.path })}>${value.folder === p.path ? 'Picked' : 'Use this'}</button></div>`)}
+      ${places?.length === 0 && html`<p class="sub">No cloud folder found on this PC. Install Google Drive for desktop (15 GB free) and sign in, then come back here.</p>`}
+      <label class="field"><span>Folder</span><input type="text" value=${value.folder} placeholder="G:\\My Drive" onInput=${e => set({ folder: e.target.value })} />
+        <small>It uses the space of whoever's folder it is. Friends you share the folder with can get the world.</small></label>`
+    : html`<p class="sub">Make a private bucket at the storage, and a key that can read and write only that bucket. Then paste what it shows.</p>
+      ${[['endpoint', 'Endpoint', 'https://….r2.cloudflarestorage.com'], ['bucket', 'Bucket name', 'our-worlds'], ['keyId', 'Key ID', ''], ['secret', 'Secret key', '']].map(([k, label, hint]) => html`
+        <label class="field"><span>${label}</span><input type=${k === 'secret' ? 'password' : 'text'} autocomplete="off" value=${value[k]} placeholder=${hint} onInput=${e => set({ [k]: e.target.value })} /></label>`)}
+      <p class="sub">The secret stays on this PC, locked to your Windows account.</p>`}`;
+}
+
+/** World tab: share this server's world, see who hosts it, go back to an older version. */
+export function SharedCard({ server, stopped, onJob }) {
+  const [r, setR] = useState(null);
+  const [open, setOpen] = useState(false);
+  const [f, setF] = useState({ kind: 'folder', folder: '', endpoint: '', bucket: '', keyId: '', secret: '' });
+  const [name, setName] = useState('');
+  const [err, setErr] = useState('');
+  const [working, setWorking] = useState(false);
+  const load = () => api('GET', `/servers/${server.id}/shared`).then(x => { setR(x); setName(n => n || x.myName); }).catch(e => setErr(e.message));
+  const s = server.shared;
+  useEffect(() => { setOpen(false); setErr(''); }, [server.id]);
+  useEffect(() => { load(); }, [server.id, !!s, s?.busy === null, s?.conflict, s?.hosting]);
+  const run = async (path, body) => { setErr(''); try { onJob(await api('POST', `/servers/${server.id}/shared${path}`, body), () => { setWorking(false); load(); }); setWorking(true); setOpen(false); } catch (e) { setErr(e.message); } };
+  if (server.game && server.game !== 'minecraft') return null;
+  const w = r?.world;
+  stopped &&= !working && !s?.busy;
+
+  if (!s) return html`<div class="card"><div class="row"><h3 style="margin:0">Share this world with friends</h3><span class="spacer"></span>
+      ${!open && html`<button class="btn" disabled=${!stopped} title=${stopped || working ? '' : 'Stop the server first'} onClick=${() => setOpen(true)}>${working ? 'Setting it up…' : 'Set it up'}</button>`}</div>
+    <p class="sub" style="margin:6px 0 10px">Friends you allow can host this world on their own PC when yours is off. HostPilot gets the newest world before each start and sends it back after each stop.</p>
+    ${open && html`
+      <label class="field"><span>Your name, as friends will see it</span><input type="text" maxlength="30" value=${name} onInput=${e => setName(e.target.value)} /></label>
+      <${Place} value=${f} onChange=${setF} />
+      <div class="row"><button class="btn primary" disabled=${!name.trim() || (f.kind === 'folder' ? !f.folder.trim() : !(f.endpoint && f.bucket && f.keyId && f.secret))}
+          onClick=${() => run('', f.kind === 'folder' ? { myName: name, folder: f.folder } : { myName: name, endpoint: f.endpoint, bucket: f.bucket, keyId: f.keyId, secret: f.secret })}>Share it</button>
+        <button class="btn ghost" onClick=${() => setOpen(false)}>Cancel</button></div>`}
+    ${err && html`<div class="err">${err}</div>`}</div>`;
+
+  const older = w?.versions.filter(v => !v.newest) || [];
+  const newest = w?.versions.filter(v => v.newest) || [];
+  const use = (id, ask) => confirm(ask) && run('/use', { which: id });
+  return html`<div class="card"><div class="row" style="margin-bottom:6px"><h3 style="margin:0">Shared world</h3><span class="spacer"></span>
+      <button class="btn" onClick=${load}>Check now</button></div>
+    ${!w ? html`<p class="sub">${err || 'Checking with the group…'}</p>` : html`
+      <p class="sub" style="margin:0 0 10px;overflow-wrap:anywhere">Kept in ${w.where}.
+        ${s.hosting ? (server.state === 'stopped' || server.state === 'crashed' ? s.busy ? '' : ' This PC still has to send its last play.' : ' This PC is hosting it now.')
+          : w.hosts.length ? '' : ' Nobody is hosting it right now.'}</p>
+      ${w.hosts.map(h => html`<div class="list-item"><div class="grow"><b>${h.name} ${h.stale ? 'was hosting' : 'is hosting'}</b>
+        <div class="sub">${h.stale ? `Last heard from ${h.seen}` : h.address ? `Join at ${h.address}` : `Since ${when(h.since)}`}</div></div></div>`)}
+      ${w.missingMods.length > 0 && html`<div class="list-item"><div class="grow"><b>${w.missingMods.length} mod${w.missingMods.length === 1 ? '' : 's'} to get</b><div class="sub">${w.missingMods.join(', ')}</div></div>
+        <button class="btn primary" disabled=${!stopped} onClick=${() => run('/mods')}>Get them</button></div>`}
+      ${w.conflict || newest.length > 1 ? html`<p><b>Pick the copy everyone goes on with.</b> The others stay in the list below.</p>
+          <div class="list-item"><div class="grow"><b>The world on this PC</b><div class="sub">Sent to the group as the newest</div></div>
+            <button class="btn" disabled=${!stopped} onClick=${() => use('mine', 'Go on with the world on this PC, for everyone in the group?')}>Use this one</button></div>
+          ${newest.map(v => html`<div class="list-item"><div class="grow"><b>${v.by}'s, from ${when(v.at)}</b><div class="sub">${fmtSize(v.size)}. The world on this PC is backed up first</div></div>
+            <button class="btn" disabled=${!stopped} onClick=${() => use(v.id, `Go on with ${v.by}'s copy, for everyone in the group?`)}>Use this one</button></div>`)}`
+        : newest.map(v => html`<div class="list-item"><div class="grow"><b>Newest: ${when(v.at)}</b><div class="sub">Saved by ${v.by} · ${fmtSize(v.size)}${v.here ? ' · this PC has it' : ' · comes to this PC when you start'}</div></div>
+            <button class="btn" disabled=${!stopped} onClick=${() => run('/send')} title="After importing or restoring a world">Send this PC's world</button></div>`)}
+      ${older.length > 0 && html`<details><summary>Older versions (${older.length})</summary>
+        ${older.map(v => html`<div class="list-item"><div class="grow"><b>${when(v.at)}</b><div class="sub">Saved by ${v.by} · ${fmtSize(v.size)}</div></div>
+          <button class="btn" disabled=${!stopped} onClick=${() => use(v.id, `Bring back the world from ${when(v.at)}, for everyone in the group? What came after it stays in this list.`)}>Bring back</button></div>`)}</details>`}
+      <${Invite} server=${server} world=${w} />
+      <div class="row" style="margin-top:10px"><span class="spacer"></span><button class="btn ghost" disabled=${!stopped}
+        onClick=${() => confirm('Stop sharing on this PC? The world stays here and in the group.') && api('DELETE', `/servers/${server.id}/shared`).catch(e => setErr(e.message))}>Leave the shared world</button></div>
+      ${w.problem && !s.problem && html`<div class="err">${w.problem}</div>`}
+      ${err && html`<div class="err">${err}</div>`}`}
+  </div>`;
+}
+
+/** How a friend gets in, and how to keep someone out again. */
+function Invite({ server, world }) {
+  const [code, setCode] = useState('');
+  const [own, setOwn] = useState(null);
+  const [err, setErr] = useState('');
+  const make = async () => { setErr(''); try { setCode((await api('POST', `/servers/${server.id}/shared/code`, own || {})).code); } catch (e) { setErr(e.message); } };
+  return html`<details><summary>Let a friend host it too</summary>
+    ${world.kind === 'folder' ? html`<ol class="sub">
+        <li>In your cloud app or its website, share the folder <b style="overflow-wrap:anywhere">${world.where}</b> with your friend, and let them edit it.</li>
+        <li>Your friend adds that folder to their own drive (Google Drive: Organise, Add shortcut) and waits until it's on their PC.</li>
+        <li>In their HostPilot they press <b>Get a friend's world</b>.</li></ol>
+        <p class="sub">To keep someone out again, stop sharing the folder with them. The copy on their PC stays theirs.</p>`
+      : html`<p class="sub">Your friend pastes this code under <b>Get a friend's world</b>. It holds a key to your storage: anyone who has it can read, change and delete the shared world, so send it privately.</p>
+        ${own ? html`<div class="row"><input type="text" class="grow" autocomplete="off" aria-label="Key ID for this friend" placeholder="Key ID" value=${own.keyId} onInput=${e => setOwn({ ...own, keyId: e.target.value })} />
+            <input type="password" class="grow" autocomplete="off" aria-label="Secret key for this friend" placeholder="Secret key" value=${own.secret} onInput=${e => setOwn({ ...own, secret: e.target.value })} /></div>`
+          : html`<p class="sub">Make a separate key for each friend, and you can take one friend's access away later by deleting their key at the storage.
+              <button class="btn ghost small" onClick=${() => setOwn({ keyId: '', secret: '' })}>Use a separate key</button></p>`}
+        <div class="row" style="margin-top:8px"><button class="btn" onClick=${make}>Make the code</button>
+          ${code && html`<button class="btn" onClick=${() => navigator.clipboard.writeText(code)}>Copy</button>`}</div>
+        ${code && html`<textarea readonly rows="3" aria-label="Invite code" style="width:100%;margin-top:8px" onFocus=${e => e.target.select()}>${code}</textarea>`}`}
+    ${err && html`<div class="err">${err}</div>`}
+  </details>`;
+}
+
+/** "Get a friend's world": find it, make a server of the same kind, and download the world into it. */
+export function GetSharedWorld({ onClose, onStarted, system }) {
+  const [found, setFound] = useState(null);
+  const [pick, setPick] = useState(null);
+  const [text, setText] = useState('');
+  const [busy, setBusy] = useState(true);
+  const [err, setErr] = useState('');
+  const [f, setF] = useState({ myName: '', ramMb: system?.totalMb > 12000 ? 4096 : 3072, port: 25565, allowCracked: false, acceptEula: false });
+  const set = (k, v) => setF(x => ({ ...x, [k]: v }));
+  const look = async body => {
+    setBusy(true); setErr('');
+    try { const l = await api('POST', '/shared/look', body); setFound(l); setPick(l.length === 1 ? l[0] : null); }
+    catch (e) { setFound(null); setErr(e.message); }
+    setBusy(false);
+  };
+  useEffect(() => {
+    api('GET', '/free-port').then(port => set('port', port)).catch(() => {});
+    api('GET', '/shared').then(r => setF(x => ({ ...x, myName: x.myName || r.myName }))).catch(() => {});
+    look({});
+  }, []);
+  const t = text.trim();
+  const go = async () => {
+    setErr('');
+    try { onStarted(await api('POST', '/shared/join', { ...f, folder: pick.code ? null : pick.folder, code: pick.code })); } catch (e) { setErr(e.message); }
+  };
+  return html`<${Backdrop} onClose=${onClose}><div class="modal" role="dialog" aria-label="Get a friend's world"><h2>Get a friend's world</h2>
+    <p class="sub">Host a world your friend shares, on this PC. You take turns: HostPilot always starts from the newest version.</p>
+    ${busy ? html`<p class="sub" role="status">Looking for shared worlds…</p>` : html`
+      ${(found || []).map(w => html`<div class="list-item"><div class="grow"><b>${w.name}</b><div class="sub">Saved by ${w.by}, ${when(w.at)} · ${typeName(w.type)} ${w.mc} · ${fmtSize(w.size)}${w.mods ? ` · ${w.mods} mods` : ''}</div></div>
+        <button class=${`btn ${pick === w ? 'primary' : ''}`} onClick=${() => setPick(w)}>${pick === w ? 'Picked' : 'Pick'}</button></div>`)}
+      ${err && !pick && html`<div class="err">${err}</div>`}
+      <label class="field"><span>Not there? Paste the code your friend sent, or the shared folder</span><div class="row">
+        <input type="text" class="grow" value=${text} placeholder="HPWORLD1-… or G:\\My Drive\\…" onInput=${e => setText(e.target.value)} />
+        <button class="btn" disabled=${!t} onClick=${() => look(t.startsWith('HPWORLD') ? { code: t } : { folder: t })}>Find</button></div></label>`}
+    ${pick && html`
+      <label class="field"><span>Your name, as the group will see it</span><input type="text" maxlength="30" value=${f.myName} onInput=${e => set('myName', e.target.value)} /></label>
+      <div class="row"><label class="field" style="flex:1"><span>Memory</span><select value=${f.ramMb} onChange=${e => set('ramMb', +e.target.value)}>
+          ${[2048, 3072, 4096, 6144, 8192].map(m => html`<option value=${m}>${m / 1024} GB</option>`)}</select></label>
+        <label class="field" style="flex:1"><span>Port</span><input type="number" min="1024" max="65535" value=${f.port} onInput=${e => set('port', +e.target.value)} /></label></div>
+      ${pick.cracked && html`<label class="check"><input type="checkbox" checked=${f.allowCracked} onChange=${e => set('allowCracked', e.target.checked)} />
+        <span>Let TLauncher players in, like the group does<small>Anyone who can reach this server can join under any name.</small></span></label>`}
+      <label class="check"><input type="checkbox" checked=${f.acceptEula} onChange=${e => set('acceptEula', e.target.checked)} />
+        <span>I accept the <a href="https://aka.ms/MinecraftEULA" target="_blank" rel="noreferrer">Minecraft EULA</a></span></label>
+      ${err && html`<div class="err">${err}</div>`}`}
+    <div class="foot"><button class="btn ghost" onClick=${onClose}>Cancel</button>
+      <button class="btn primary" disabled=${!pick || !f.acceptEula || !f.myName.trim() || (pick.cracked && !f.allowCracked)} onClick=${go}>Get it</button></div>
+  </div><//>`;
+}
