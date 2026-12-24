@@ -1,0 +1,100 @@
+import { html, useState, useEffect } from './vendor/preact-htm.js';
+import { api } from './api.js';
+import { Icon } from './icons.js';
+import { Backdrop } from './ui.js';
+import { qrPath } from './qr.js';
+
+export const ROLES = [
+  { id: 'watch', name: 'Watch', can: "See who's online and read chat" },
+  { id: 'helper', name: 'Helper', can: 'Also start, stop, back up, chat, kick and whitelist' },
+  { id: 'manager', name: 'Manager', can: 'Also ban and use the console. Only for you, or someone you trust like yourself' },
+];
+const role = id => ROLES.find(r => r.id === id) || ROLES[0];
+
+const ago = at => {
+  const m = Math.floor((Date.now() - new Date(at)) / 60000);
+  return m < 2 ? 'just now' : m < 60 ? `${m} min ago` : m < 48 * 60 ? `${Math.floor(m / 60)} h ago` : `${Math.floor(m / 1440)} days ago`;
+};
+
+/** Your phone, and helpers: who may use HostPilot from another device. Nobody, until you add someone. */
+export function PeopleDialog({ servers, onClose }) {
+  const [data, setData] = useState(null);
+  const [err, setErr] = useState('');
+  const [editing, setEditing] = useState(null); // {} for someone new
+  const [link, setLink] = useState(null);       // {name, code}
+  const load = () => api('GET', '/people').then(setData).catch(e => setErr(e.message));
+  useEffect(() => { load(); const t = setInterval(load, 5000); return () => clearInterval(t); }, []);
+  const go = async (method, path, body) => {
+    setErr('');
+    try { const r = await api(method, '/people' + path, body); await load(); return r ?? true; } catch (e) { setErr(e.message); }
+  };
+  const save = async p => {
+    const body = { name: p.name, role: p.role, servers: p.servers };
+    if (p.id) { if (await go('PUT', `/${p.id}`, body)) setEditing(null); return; }
+    const r = await go('POST', '', body);
+    if (r) { setEditing(null); setLink({ name: p.name, code: r.code }); }
+  };
+  const people = data?.list.people || [];
+  const wifiOnly = data && !data.networks.some(n => n.vpn);
+  return html`<${Backdrop} onClose=${onClose}><div class="modal wide" role="dialog" aria-label="Phone and helpers"><h2>Phone and helpers</h2>
+    ${!data ? html`<p class="sub">${err || 'Loading…'}</p>`
+    : link ? html`<${LinkView} link=${link} data=${data} onWifi=${() => go('PUT', '/home-wifi', { on: true })} onDone=${() => setLink(null)} />`
+    : editing ? html`<${PersonForm} person=${editing} servers=${servers} onSave=${save} onCancel=${() => { setErr(''); setEditing(null); }} />`
+    : html`
+      <p class="sub" style="margin-top:0">Look after your servers from your phone, or let a friend help. It's free and needs no account: HostPilot has to be running on this PC, and the other device has to be on your Tailscale or ZeroTier network${data.list.homeWifi ? ' or your home network' : ''}. It never opens to the internet.</p>
+      ${people.length === 0 ? html`<div class="empty-note">Nobody but you can use HostPilot, and only on this PC.</div>`
+        : html`<ul class="people">${people.map(p => html`<li key=${p.id}>
+          <div class="grow"><b>${p.name}</b> <span class="tag">${role(p.role).name}</span>
+            <div class="sub">${p.servers ? p.servers.map(id => servers.find(s => s.id === id)?.name).filter(Boolean).join(', ') || 'No servers left' : 'All servers'} · ${
+              p.devices.length ? p.devices.map(d => `${d.name} (${ago(d.lastSeen)})`).join(', ') : p.linkUntil ? 'Link not used yet' : 'Not signed in'}</div></div>
+          <button class="btn small" onClick=${async () => { const r = await go('POST', `/${p.id}/link`); if (r) setLink({ name: p.name, code: r.code }); }}>New link</button>
+          <button class="btn small" onClick=${() => setEditing(p)}>Change</button>
+          ${(p.devices.length > 0 || p.linkUntil) && html`<button class="btn small ghost" onClick=${() => go('POST', `/${p.id}/sign-out`)}>Sign out</button>`}
+          <button class="btn small ghost danger" onClick=${() => confirm(`Remove ${p.name}? Their devices are signed out at once.`) && go('DELETE', `/${p.id}`)}>Remove</button></li>`)}</ul>`}
+      ${data.problem && html`<div class="err" role="alert">${data.problem}</div>`}
+      <label class="check"><input type="checkbox" checked=${data.list.homeWifi} onChange=${e => go('PUT', '/home-wifi', { on: e.target.checked })} />
+        <span>Also allow it on my home network<span class="sub" style="display:block">Handy without Tailscale. Home Wi-Fi traffic isn't encrypted by HostPilot, so only do this on a network where you trust everyone.</span></span></label>
+      ${data.list.acts.length > 0 && html`<details><summary>What they did</summary><ul class="acts">${data.list.acts.map(a => html`<li><b>${a.who}</b> ${a.what} <span class="sub">${a.server}, ${ago(a.at)}</span></li>`)}</ul></details>`}
+      ${err && html`<div class="err" role="alert">${err}</div>`}
+      <div class="foot"><button class="btn ghost" onClick=${onClose}>Close</button>
+        <button class="btn" onClick=${() => setEditing({ name: '', role: 'helper', servers: null })}><${Icon} name="user" /> Add a helper</button>
+        <button class="btn primary" onClick=${() => save({ name: 'My phone', role: 'manager', servers: null })}>Connect my phone</button></div>`}
+    ${(editing || link) && err && html`<div class="err" role="alert">${err}</div>`}
+  </div><//>`;
+}
+
+function PersonForm({ person, servers, onSave, onCancel }) {
+  const [p, setP] = useState(person);
+  const up = v => setP({ ...p, ...v });
+  const toggle = id => up({ servers: p.servers.includes(id) ? p.servers.filter(x => x !== id) : [...p.servers, id] });
+  return html`<form onSubmit=${e => { e.preventDefault(); onSave(p); }}>
+    <label class="field"><span>Their name</span><input type="text" maxlength="30" value=${p.name} onInput=${e => up({ name: e.target.value })} /></label>
+    <fieldset class="roles"><legend>What they can do</legend>${ROLES.map(r => html`<label class="check"><input type="radio" name="role" checked=${p.role === r.id} onChange=${() => up({ role: r.id })} />
+      <span><b>${r.name}</b><span class="sub" style="display:block">${r.can}</span></span></label>`)}</fieldset>
+    <fieldset class="roles"><legend>Which servers</legend>
+      <label class="check"><input type="checkbox" checked=${!p.servers} onChange=${e => up({ servers: e.target.checked ? null : servers.map(s => s.id) })} /><span>All of them, new ones too</span></label>
+      ${p.servers && servers.map(s => html`<label class="check"><input type="checkbox" checked=${p.servers.includes(s.id)} onChange=${() => toggle(s.id)} /><span>${s.name}</span></label>`)}</fieldset>
+    <div class="foot"><button type="button" class="btn ghost" onClick=${onCancel}>Back</button>
+      <button class="btn primary" disabled=${!p.name.trim() || p.servers?.length === 0}>${p.id ? 'Save' : 'Make their link'}</button></div></form>`;
+}
+
+/** The one-time link, as a QR code for a phone and as text to send. */
+function LinkView({ link, data, onWifi, onDone }) {
+  const [at, setAt] = useState(0);
+  const [copied, setCopied] = useState(false);
+  const list = data.addresses;
+  const a = list[Math.min(at, list.length - 1)];
+  const url = a && `${a.url}#${link.code}`;
+  const q = url && qrPath(url);
+  return html`<div>
+    ${!a ? html`<p><b>One more step.</b> ${data.problem || "This PC isn't on a network that other devices can use safely."}</p>
+        ${!data.problem && html`<p class="sub">Install Tailscale on this PC and on the other device (free) and sign in, then come back here: the code shows up by itself. Or use your home Wi-Fi, if you trust everyone on it.</p>
+          <button class="btn" onClick=${onWifi}>Use my home network</button>`}`
+    : html`<div class="qr-row"><svg class="qr" viewBox=${`0 0 ${q.size} ${q.size}`} role="img" aria-label=${`QR code with the link for ${link.name}`}><path d=${q.d} /></svg>
+        <div class="grow"><p style="margin-top:0"><b>Scan this with the phone's camera,</b> or send the link.</p>
+          ${list.length > 1 && html`<div class="seg" role="group" aria-label="Network">${list.map((n, i) => html`<button class=${i === at ? 'on' : ''} onClick=${() => setAt(i)}>${n.network}</button>`)}</div>`}
+          <textarea readonly rows="3" aria-label="Link" onFocus=${e => e.target.select()}>${url}</textarea>
+          <button class="btn small" onClick=${() => { navigator.clipboard.writeText(url); setCopied(true); }}>${copied ? 'Copied' : 'Copy the link'}</button>
+          <p class="sub">${a.vpn ? `The other device needs ${a.network} too, on your network.` : 'The other device has to be on the same Wi-Fi.'} The link works once, for two days. If Windows asks about the network, press Allow.</p></div></div>`}
+    <div class="foot"><button class="btn primary" onClick=${onDone}>Done</button></div></div>`;
+}

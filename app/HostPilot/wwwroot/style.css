@@ -654,3 +654,17 @@ textarea.code { flex: 1; min-height: 420px; font: 12.5px/1.5 var(--mono); resize
 /* A long player list scrolls inside its column, so the player's details stay beside it. */
 .plist { max-height: calc(100vh - 170px); overflow-y: auto; overscroll-behavior: contain; }
 @media (max-width: 900px) { .plist { max-height: none; } .prow { content-visibility: visible; } }
+
+/* ---------- phone and helpers ---------- */
+.people, .acts { list-style: none; margin: 0 0 16px; padding: 0; }
+.people li { display: flex; align-items: center; gap: 8px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+.people .tag { padding: 1px 8px; margin-left: 4px; border-radius: 99px; font-size: 12px; background: var(--surface-3); color: var(--text-2); }
+.people + .err { margin-top: 0; }
+.empty-note { padding: 18px; margin-bottom: 16px; text-align: center; color: var(--muted); border: 1px dashed var(--line-2); border-radius: var(--radius); }
+.acts { margin-top: 8px; max-height: 180px; overflow: auto; }
+.roles { border: 0; margin: 0 0 8px; padding: 0; }
+.roles legend { padding: 0; margin-bottom: 8px; color: var(--text-2); font-size: 13px; font-weight: 550; }
+.qr-row { display: flex; gap: 20px; align-items: flex-start; }
+.qr-row textarea { width: 100%; margin-bottom: 8px; }
+.qr { width: 220px; flex: none; background: #fff; border-radius: var(--radius); }
+.qr path { fill: #000; }

@@ -93,6 +93,8 @@ public sealed partial class ServerInstance
     public bool TakesCommands => IsMinecraft || Game.TelnetConsole;
     GameSetup Setup() => new(Dir, Config.Name, Config.GamePort, Config.GamePassword, Config.MaxPlayers, Config.ConsolePort);
 
+    public bool Asleep => _sleeper != null;
+
     public object Summary()
     {
         var p = Props();
@@ -104,7 +106,7 @@ public sealed partial class ServerInstance
             Ports = Ports.Select(x => new { x.port, x.proto, x.what }),
             CanBackup = IsMinecraft || Game.SaveDir != null,
             Config.Connection, Config.PublicAddress, Config.RouterPortsOpen,
-            State = _sleeper != null ? "sleeping" : State.ToString().ToLowerInvariant(), Error,
+            State = Asleep ? "sleeping" : State.ToString().ToLowerInvariant(), Error,
             Config.SleepAfterMinutes,
             Port,
             MaxPlayers = IsMinecraft ? p.GetInt("max-players", 20) : Config.MaxPlayers,

@@ -125,6 +125,23 @@ between. Both PCs need HostPilot and one network they share: Tailscale, ZeroTier
 - Every file is checked against its fingerprint. After a drop it goes on with what's missing.
 - Your friend's copy is their own. To keep playing the same world together, share it instead (above).
 
+## Your phone, and helpers
+
+**Phone and helpers** (left side, or Ctrl+K) shows a QR code: scan it and your phone can start, stop, back up and chat.
+Add helpers the same way and pick what each may do and on which servers.
+
+| Role | Can |
+| --- | --- |
+| Watch | see who's online and read chat |
+| Helper | also start, stop, restart, back up, chat, kick and whitelist |
+| Manager | also ban, unban and use the console |
+
+- Off until you add someone. Then it listens only on your VPN addresses (Tailscale, ZeroTier, Radmin VPN, Hamachi), and on
+  your home network if you tick that. Requests from internet addresses are refused.
+- A link works once, for two days. **Sign out** and **Remove** work at once. You can see what each person did.
+- Phones get a small panel of their own. Files, scripts, server settings and adding people exist only on this PC.
+- HostPilot has to be running on the PC. On your home network the traffic isn't encrypted; over the VPNs it is.
+
 ## How friends join
 
 Each server picks one way in **Settings → How friends join**. All of them are free.

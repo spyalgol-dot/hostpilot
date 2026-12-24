@@ -123,13 +123,23 @@ public static class Connections
     public static bool IsFriendAddress(IPAddress ip) =>
         ip.AddressFamily == AddressFamily.InterNetwork && (HostPilot.Core.Tailscale.IsSharedOrPrivate(ip) || ip.GetAddressBytes()[0] is 25 or 26);
 
+    /// <summary>One of this PC's networks that friends can be on. Vpn: only the host's own group is on it, and it encrypts.</summary>
+    public sealed record Network(string Name, IPAddress Ip, bool Vpn);
+
     /// <summary>This PC's addresses on those networks. A 25.x or 26.x address only counts on the VPN's own adapter.</summary>
-    public static List<IPAddress> FriendAddresses() =>
-        Adapters().Where(a => a.ip != null).Select(a => (a.desc, ip: IPAddress.Parse(a.ip!)))
-            .Where(a => HostPilot.Core.Tailscale.IsSharedOrPrivate(a.ip) || (IsFriendAddress(a.ip) && (a.desc.Contains("Radmin", StringComparison.OrdinalIgnoreCase) || a.desc.Contains("Hamachi", StringComparison.OrdinalIgnoreCase))))
+    public static List<Network> FriendNetworks() =>
+        Adapters().Where(a => a.ip != null)
+            .Select(a => (a.desc, vpn: Vpns.FirstOrDefault(v => a.desc.Contains(v, StringComparison.OrdinalIgnoreCase)), ip: IPAddress.Parse(a.ip!)))
+            .Where(a => HostPilot.Core.Tailscale.IsSharedOrPrivate(a.ip) || (a.vpn != null && IsFriendAddress(a.ip)))
             // Virtual switches of Docker, WSL and Hyper-V lead nowhere for a friend.
-            .Where(a => !a.desc.Contains("vEthernet", StringComparison.OrdinalIgnoreCase) && !a.desc.Contains("Hyper-V", StringComparison.OrdinalIgnoreCase) && !a.desc.Contains("docker", StringComparison.OrdinalIgnoreCase))
-            .Select(a => a.ip).Distinct().Take(8).ToList();
+            .Where(a => !Virtual.Any(v => a.desc.Contains(v, StringComparison.OrdinalIgnoreCase)))
+            .Select(a => new Network(a.vpn ?? "Home network", a.ip, a.vpn != null)).DistinctBy(n => n.Ip)
+            .OrderByDescending(n => n.Vpn).Take(8).ToList();
+
+    static readonly string[] Vpns = ["Tailscale", "ZeroTier", "Radmin VPN", "Hamachi"];
+    static readonly string[] Virtual = ["vEthernet", "Hyper-V", "docker", "VirtualBox", "VMware"];
+
+    public static List<IPAddress> FriendAddresses() => FriendNetworks().Select(n => n.Ip).ToList();
 
     static List<(string desc, string? ip)> Adapters()
     {
