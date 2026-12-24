@@ -229,6 +229,18 @@ public static class WebHost
         }));
         one.MapGet("/checkup", (string id) => Try(() => Task.FromResult(Results.Ok(Checkup.Run(mgr.Get(id))))));
         one.MapPost("/checkup/{fix}", (string id, string fix) => Try(() => Task.FromResult(Results.Ok(new { done = Checkup.Fix(mgr.Get(id), fix) }))));
+        // "Why is it laggy?": whose side it's on, in words, with the fixes HostPilot can make itself.
+        one.MapGet("/lag", (string id) => Try(async () => Results.Ok(await LagReport.RunAsync(mgr.Get(id)))));
+        one.MapPost("/lag/settings", (string id) => Try(() =>
+        {
+            var s = mgr.Get(id);
+            return Task.FromResult(Results.Ok(Checkup.Run(s).Where(f => f.Id is "view" or "sim" or "sync").Select(f => Checkup.Fix(s, f.Id)).ToList()));
+        }));
+        one.MapPost("/lag/mods", (string id) => Try(() =>
+        {
+            var s = mgr.Get(id);
+            return Task.FromResult(Results.Ok(mgr.RunJob($"Speed-up mods for {s.Config.Name}", log => Optimizer.AddMissingAsync(s, log)!)));
+        }));
         // Apply changed settings without surprising anyone: a countdown in chat, then a restart.
         one.MapPost("/restart-warned", (string id) => Try(() =>
         {

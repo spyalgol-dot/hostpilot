@@ -480,7 +480,7 @@ const KNOWN = [
   { re: /standing on air - force-sending blocks/, min: 3, id: 'air', title: 'Ghost blocks under a player',
     text: "A player's moves arrived late, so their game showed a block that wasn't there. Minecraft re-sent the real blocks. Harmless; it comes from connection lag." },
   { re: /Can't keep up!/, min: 1, id: 'lag', title: 'The server fell behind',
-    text: 'Ticks took longer than they should (a lag spike). Overview → Ticks shows how it\'s doing; pre-generating the world and a lower view distance help most.' },
+    text: 'Ticks took longer than they should (a lag spike). The top of Overview says why, and fixes what it can.' },
 ];
 function explain(lines) {
   return KNOWN.map(k => ({ ...k, count: lines.filter(l => k.re.test(l)).length })).filter(k => k.count >= k.min);

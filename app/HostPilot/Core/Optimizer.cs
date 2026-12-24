@@ -39,6 +39,35 @@ public static class Optimizer
     }
 
     /// <summary>
+    /// The two that help every world, clash with nothing and change nothing players see, where this server lacks them.
+    /// Forge and NeoForge packs often bring their own take on Lithium, so those keep what they have.
+    /// </summary>
+    public static List<string> Missing(ServerInstance s)
+    {
+        if (ServerTypes.AddonDir(s.Config) != "mods" || s.Config.Loader != "fabric") return [];
+        var dir = Path.Combine(s.Dir, "mods");
+        var have = Directory.Exists(dir) ? Directory.GetFiles(dir, "*.jar").Select(f => Path.GetFileName(f).ToLowerInvariant()).ToList() : [];
+        return new[] { ("lithium", "lithium"), ("ferrite-core", "ferritecore") }
+            .Where(m => !have.Any(h => h.StartsWith(m.Item1) || h.StartsWith(m.Item2))).Select(m => m.Item1).ToList();
+    }
+
+    public static async Task<string> AddMissingAsync(ServerInstance s, IProgress<string> log, CancellationToken ct = default)
+    {
+        var dir = Path.Combine(s.Dir, "mods");
+        Directory.CreateDirectory(dir);
+        var added = new List<string>();
+        foreach (var slug in Missing(s))
+            try
+            {
+                added.Add(await Modrinth.InstallLatestAsync(slug, s.Config.McVersion, "fabric", dir, ct));
+                log.Report($"Added {added[^1]}.");
+            }
+            catch (InvalidOperationException e) { log.Report($"Skipped {slug}: {e.Message}"); } // none for this version yet
+        if (added.Count == 0) throw new InvalidOperationException($"There are no speed-up mods for Minecraft {s.Config.McVersion} yet.");
+        return dir;
+    }
+
+    /// <summary>
     /// "Smooth over a relay": a relay (Tailscale's DERP) carries every byte over one TCP stream, so a burst of chunk
     /// data delays everything behind it, the stutter friends feel. Less data per player means smaller bursts.
     /// Only ever lowers settings; returns what changed. Takes effect after a restart.

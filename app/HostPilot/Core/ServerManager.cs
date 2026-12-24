@@ -105,6 +105,7 @@ public sealed class ServerManager
         {
             await Task.Delay(2000);
             tick++;
+            SystemInfo.SampleCpu();
             if (tick % 30 == 0)
                 foreach (var s in _servers.Values)
                 {
