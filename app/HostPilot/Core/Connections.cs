@@ -119,6 +119,18 @@ public static class Connections
         s.UpdateConfig(c => { c.RouterPortsOpen = false; if (c.Connection == Router) c.PublicAddress = null; });
     }
 
+    /// <summary>An address only friends can reach: at home, or on Tailscale, ZeroTier, Radmin VPN (26.x) or Hamachi (25.x). Never the open internet.</summary>
+    public static bool IsFriendAddress(IPAddress ip) =>
+        ip.AddressFamily == AddressFamily.InterNetwork && (HostPilot.Core.Tailscale.IsSharedOrPrivate(ip) || ip.GetAddressBytes()[0] is 25 or 26);
+
+    /// <summary>This PC's addresses on those networks. A 25.x or 26.x address only counts on the VPN's own adapter.</summary>
+    public static List<IPAddress> FriendAddresses() =>
+        Adapters().Where(a => a.ip != null).Select(a => (a.desc, ip: IPAddress.Parse(a.ip!)))
+            .Where(a => HostPilot.Core.Tailscale.IsSharedOrPrivate(a.ip) || (IsFriendAddress(a.ip) && (a.desc.Contains("Radmin", StringComparison.OrdinalIgnoreCase) || a.desc.Contains("Hamachi", StringComparison.OrdinalIgnoreCase))))
+            // Virtual switches of Docker, WSL and Hyper-V lead nowhere for a friend.
+            .Where(a => !a.desc.Contains("vEthernet", StringComparison.OrdinalIgnoreCase) && !a.desc.Contains("Hyper-V", StringComparison.OrdinalIgnoreCase) && !a.desc.Contains("docker", StringComparison.OrdinalIgnoreCase))
+            .Select(a => a.ip).Distinct().Take(8).ToList();
+
     static List<(string desc, string? ip)> Adapters()
     {
         try

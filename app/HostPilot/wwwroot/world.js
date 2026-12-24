@@ -2,7 +2,7 @@ import { html, useState, useEffect, useRef } from './vendor/preact-htm.js';
 import { api } from './api.js';
 import { Backdrop } from './ui.js';
 import { BackupCopy, whereIs } from './backups.js';
-import { SharedCard } from './shared.js';
+import { SharedCard, SendCard } from './shared.js';
 
 const fmtSize = b => b > 1 << 30 ? `${(b / (1 << 30)).toFixed(1)} GB` : `${Math.max(1, Math.round(b / (1 << 20)))} MB`;
 const REASONS = { manual: 'Manual', auto: 'Automatic', scheduled: 'Scheduled', 'before-restore': 'Before a restore', 'before-reset-nether': 'Before Nether reset', 'before-reset-end': 'Before End reset', 'before-import': 'Before a world import', 'before-shared': 'Before getting the shared world' };
@@ -40,6 +40,7 @@ export function WorldTab({ server, lines, onJob }) {
     ${err && html`<div class="err">${err}</div>`}
     ${msg && html`<div class="ok" style="margin-bottom:10px">${msg}</div>`}
     <${SharedCard} server=${server} stopped=${stopped} onJob=${onJob} />
+    <${SendCard} server=${server} stopped=${stopped} onJob=${onJob} />
     <div class="card"><div class="row" style="margin-bottom:10px"><h3 style="margin:0">Backups</h3><span class="spacer"></span>
       <button class="btn primary" onClick=${() => job('POST', `/servers/${server.id}/backups`, undefined, 'Backing up…')}>Back up now</button></div>
       <div class="row">

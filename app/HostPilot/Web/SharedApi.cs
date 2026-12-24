@@ -11,6 +11,7 @@ public static class SharedApi
 {
     sealed record ShareRequest(string? MyName, string? Folder, string? Endpoint, string? Bucket, string? KeyId, string? Secret);
     sealed record WhichRequest(string Which);
+    sealed record AnswerRequest(bool Yes);
     sealed record AllowRequest(string Allow);
     sealed record CodeRequest(string? KeyId, string? Secret);
     sealed record LookRequest(string? Folder, string? Code);
@@ -74,6 +75,27 @@ public static class SharedApi
             return Ok(null);
         }));
         one.MapPost("/shared/code", (string id, CodeRequest r) => Try(() => Ok(new { Code = Of(mgr, id).InviteCode(r.KeyId, r.Secret) })));
+
+        // Straight to a friend's PC, without storage in between.
+        one.MapPost("/send", (string id, ShareRequest r) => Try(() =>
+        {
+            var s = mgr.Get(id);
+            return Ok(mgr.RunJob($"Send {s.Config.Name}'s world to a friend", async log =>
+            {
+                await WorldSend.StartAsync(s, r.MyName, log);
+                return s.Id;
+            }));
+        }));
+        one.MapPost("/send/answer", (string id, AnswerRequest r) => Try(() =>
+        {
+            (mgr.Get(id).Sending ?? throw new InvalidOperationException("This world isn't being sent any more.")).Decide(r.Yes);
+            return Ok(null);
+        }));
+        one.MapDelete("/send", (string id) => Try(() =>
+        {
+            mgr.Get(id).Sending?.Dispose();
+            return Ok(null);
+        }));
 
         // Names and places to fill the forms with.
         app.MapGet("/api/shared", () => Try(async () => Results.Ok(new
