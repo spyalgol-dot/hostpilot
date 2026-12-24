@@ -235,4 +235,33 @@ public static class SystemInfo
         GlobalMemoryStatusEx(ref s);
         return ((long)(s.TotalPhys >> 20), (long)(s.AvailPhys >> 20), (long)(s.AvailPageFile >> 20));
     }
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    static extern bool GetSystemTimes(out long idle, out long kernel, out long user);
+
+    static long _idle, _total;
+    static double? _cpu;
+
+    /// <summary>Called every 2 seconds: how busy the whole PC is, smoothed over about 10 seconds so one blip isn't "busy".</summary>
+    public static void SampleCpu()
+    {
+        if (!OperatingSystem.IsWindows() || !GetSystemTimes(out var idle, out var kernel, out var user)) return;
+        var total = kernel + user; // kernel time includes idle time
+        if (_total != 0 && total > _total)
+        {
+            var now = CpuPercent(idle - _idle, total - _total);
+            _cpu = _cpu is { } was ? was * 0.8 + now * 0.2 : now;
+        }
+        (_idle, _total) = (idle, total);
+    }
+
+    internal static double CpuPercent(long idle, long total) => Math.Clamp(100.0 * (total - idle) / total, 0, 100);
+
+    /// <summary>How busy the PC is (percent, null until measured) and its free memory (MB, null when unknown).</summary>
+    public static (double? cpu, long? freeMb) Load()
+    {
+        if (!OperatingSystem.IsWindows()) return (null, null);
+        var (total, free, _) = Memory();
+        return (_cpu, total > 0 ? free : null);
+    }
 }

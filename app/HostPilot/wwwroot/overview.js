@@ -48,12 +48,6 @@ export function health(perf) {
   return { level: 'bad', label: 'Lagging', note: `Ticks take ${perf.mspt} ms; the budget is ${budget} ms, so the world runs slow.${rate}` };
 }
 
-const LAG_TIPS = [
-  ['Pre-generate the world', 'World & backups → Pre-generate. Exploring new land is the biggest cause of lag.', 'world'],
-  ['Lower view and simulation distance', 'Settings. Simulation distance 4–6 is plenty for friends.', 'settings'],
-  ['Remove heavy or client-only mods', 'Mods. Client-only mods do nothing on a server but still cost memory.', 'mods'],
-];
-
 const pingLevel = ms => ms == null ? '' : ms < 60 ? 'good' : ms < 130 ? 'warn' : 'bad';
 const hue = name => [...name].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 360, 7);
 
@@ -101,10 +95,7 @@ export function Overview({ server, live, hist, onJob, goto }) {
 
   return html`
     ${err && html`<div class="err">${err}</div>`}
-    ${hp && (hp.level === 'bad' || hp.level === 'warn') && html`<div class=${`lag-box ${hp.level}`} role="alert">
-      <b>${hp.label}.</b> ${hp.note}
-      ${!perf.stalledMs && html`<div class="lag-tips">${LAG_TIPS.map(([t, d, tab]) => html`<button class="lag-tip" onClick=${() => goto(tab)}><b>${t}</b><span>${d}</span></button>`)}</div>`}
-    </div>`}
+    ${server.state === 'running' && html`<${Lag} key=${server.id} server=${server} level=${hp?.level} onJob=${onJob} goto=${goto} />`}
     <div class="stats">
       <${Stat} icon="players" label="Players" value=${html`${server.players.length}<small> / ${server.maxPlayers}</small>`}
         sub=${server.players.length ? server.players.join(', ') : up ? 'Nobody online' : 'Server is off'}>
@@ -213,6 +204,55 @@ export function GameOverview({ server, hist, onJob, goto }) {
         </section>
       </div>
     </div>`;
+}
+
+/**
+ * "Why is it laggy?": whose side the lag is on (this server, this PC, one friend's connection), in plain words, and
+ * the fixes HostPilot can make itself. One quiet line while all is well.
+ */
+function Lag({ server, level, onJob, goto }) {
+  const [r, setR] = useState(null);
+  const [busy, setBusy] = useState('');
+  const [said, setSaid] = useState([]);
+  const [err, setErr] = useState('');
+  const [restart, setRestart] = useState('');
+  const load = () => api('GET', `/servers/${server.id}/lag`).then(setR).catch(() => {});
+  useEffect(() => { load(); const t = setInterval(load, 15000); return () => clearInterval(t); }, [level, server.players.length]);
+  const act = async c => {
+    const { id, arg } = c.fix;
+    if (id === 'goto') return goto(arg);
+    setErr(''); setBusy(c.id);
+    const tell = (...lines) => setSaid(l => [...l.filter(x => !lines.includes(x)), ...lines]);
+    try {
+      if (id === 'settings') { tell(...await api('POST', `/servers/${server.id}/lag/settings`)); setRestart('needed'); }
+      else if (id === 'mods') { onJob(await api('POST', `/servers/${server.id}/lag/mods`)); tell('Once the speed-up mods are in, restart to use them.'); setRestart('needed'); }
+      else if (id === 'relay') {
+        const changed = await api('POST', `/servers/${server.id}/relay-tune`);
+        tell(...(changed.length ? changed : ['Already tuned for a relay: nothing to change.']));
+        if (changed.length) setRestart('needed');
+      } else if (id === 'direct') {
+        const d = await api('POST', '/tailscale/direct', { path: arg });
+        tell(d.direct ? `${c.where}: direct now.` : `${c.where}: still through the relay. HostPilot keeps trying while they play.`);
+      }
+    } catch (e) { setErr(e.message); }
+    setBusy(''); load();
+  };
+  const go = async () => {
+    setErr('');
+    try { await api('POST', `/servers/${server.id}/restart-warned`); setRestart('soon'); } catch (e) { setErr(e.message); }
+  };
+  if (!r || r.level === 'off') return null;
+  return html`<section class=${`lag-box ${r.level}`} role=${r.level === 'good' ? 'status' : 'alert'} aria-label="Is it lagging?">
+    <b>${r.headline}.</b> ${r.text}
+    ${r.causes.map(c => html`<div class=${`check-row ${c.level}`} key=${c.id}>
+      <div class="grow"><b>${c.title}</b> <span class="lag-where">${c.where}</span><div class="sub">${c.text}</div></div>
+      ${c.fix && html`<button class="btn small" disabled=${!!busy} onClick=${() => act(c)}>${busy === c.id ? (c.fix.id === 'direct' ? 'Trying… up to 30 s' : 'Working…') : c.fix.label}</button>`}
+    </div>`)}
+    ${err && html`<div class="err">${err}</div>`}
+    ${said.length > 0 && html`<ul class="tune-list">${said.map(d => html`<li>${d}</li>`)}</ul>`}
+    ${restart && html`<div class="tune"><button class="btn" disabled=${restart === 'soon'} onClick=${go}><${Icon} name="restart" /> ${restart === 'soon' ? 'Restarting in 30 s…' : 'Restart with a 30 s warning'}</button>
+      <span class="sub">Everyone online sees a countdown in chat first.</span></div>`}
+  </section>`;
 }
 
 /** Settings that make the server heavy, each fixed with one click. Changes apply at the next restart, which the host picks. */

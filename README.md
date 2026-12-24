@@ -156,6 +156,18 @@ Add helpers the same way and pick what each may do and on which servers.
 - Phones get a small panel of their own. Files, scripts, server settings and adding people exist only on this PC.
 - HostPilot has to be running on the PC. On your home network the traffic isn't encrypted; over the VPNs it is.
 
+## When it lags
+
+While a Minecraft server runs, the top of **Overview** says whether it keeps up. When it doesn't, it says whose side it's on:
+
+- **The server:** settings that are too heavy, missing speed-up mods, a backup running, new land being made.
+- **This PC:** out of memory, or busy with your own game and other programs.
+- **Your internet:** every friend is slow at the same moment.
+- **One friend's connection:** slow, or taking a detour through a relay.
+
+The likeliest reason is first, with a button where HostPilot can fix it. Fabric 26.3 servers are measured all the time; on the
+others HostPilot reads the "Can't keep up!" lines in the server's log, so it sees freezes but not each friend's ping.
+
 ## How friends join
 
 Each server picks one way in **Settings → How friends join**. All of them are free.
