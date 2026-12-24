@@ -5,6 +5,7 @@ import { ModsTab, ModrinthSearch } from './mods.js';
 import { WorldTab, CrashBox, DiscordCard } from './world.js';
 import { SharedAlert, GetSharedWorld } from './shared.js';
 import { PeopleDialog } from './people.js';
+import { MoveIn } from './movein.js';
 import { Overview, GameOverview, health } from './overview.js';
 import { HowFriendsJoin, GameWorldTab, CopyAddress } from './games.js';
 import { FilesTab } from './files.js';
@@ -435,30 +436,6 @@ function NewMinecraftServer({ onClose, onCreated, picker }) {
       <button class="btn ghost" onClick=${onClose}>Cancel</button>
       <button class="btn primary" onClick=${create} disabled=${!ready}>${busy ? 'Creating…' : 'Create server'}</button>
     </div>
-  <//>`;
-}
-
-function ImportAutoMcs({ onClose, onStarted }) {
-  const [found, setFound] = useState(null);
-  const [err, setErr] = useState('');
-  useEffect(() => { api('GET', '/import/automcs').then(setFound).catch(e => setErr(e.message)); }, []);
-  const go = async s => {
-    setErr('');
-    try { onStarted(await api('POST', '/import/automcs', { folder: s.folder })); } catch (e) { setErr(e.message); }
-  };
-  return html`<${Modal} title="Import from Auto-MCS" onClose=${onClose}>
-    <p class="sub" style="margin-top:-6px">Servers are <b>copied</b>; your Auto-MCS folders stay untouched.</p>
-    ${err && html`<div class="err">${err}</div>`}
-    ${found === null && !err && html`<p class="sub">Looking…</p>`}
-    ${found?.length === 0 && html`<p class="sub">No Auto-MCS servers found on this PC.</p>`}
-    ${found?.map(s => html`<div class="list-item">
-      <div class="grow"><b>${s.name}</b>
-        <div class="sub">${loaderName(s.type)} ${s.version}${s.ramGb ? ` · ${s.ramGb} GB` : ''}
-          ${s.type !== 'fabric' && html` <span class="badge">no live inventories or Bot</span>`}
-          ${s.running && html` <span class="badge warn">running in Auto-MCS</span>`}</div></div>
-      <button class="btn" disabled=${s.running} title=${s.running ? 'Stop it in Auto-MCS first' : ''} onClick=${() => go(s)}>Import</button>
-    </div>`)}
-    <div class="foot"><button class="btn ghost" onClick=${onClose}>Close</button></div>
   <//>`;
 }
 
@@ -1081,7 +1058,7 @@ const Sidebar = memo(function Sidebar({ servers, selected, page, live, system, m
     </nav>
     <div class="side-actions">
       <button class="btn primary block" onClick=${() => onOpen('new')}><${Icon} name="plus" /> New server</button>
-      <button class="btn block" onClick=${() => onOpen('import')}><${Icon} name="download" /> Import from Auto-MCS</button>
+      <button class="btn block" onClick=${() => onOpen('import')}><${Icon} name="download" /> Move a server in</button>
       <button class="btn block" onClick=${() => onOpen('shared')}><${Icon} name="user" /> Get a friend's world</button>
       <div class="side-tools">
         <button class="side-tool" onClick=${() => onOpen('assist')} title="Help with setting up and fixing servers"><${Icon} name="sparkle" size=${15} /><span class="grow">Assistant</span></button>
@@ -1173,7 +1150,7 @@ function App() {
       { label: 'Ask the assistant', icon: 'sparkle', run: () => setAssist({ about: null }), keywords: 'help ai question how why fix chat' },
       { label: 'Setup & extras', icon: 'toolbox', run: openSetup, keywords: 'install free ai ollama bot tailscale java steamcmd missing' },
       { label: 'New server', icon: 'plus', run: () => setDialog('new'), keywords: 'create make modpack custom game' },
-      { label: 'Import from Auto-MCS', icon: 'download', run: () => setDialog('import') },
+      { label: 'Move a server in', icon: 'download', run: () => setDialog('import'), keywords: 'import transfer migrate aternos realms host auto-mcs world backup zip' },
       { label: 'Phone and helpers', icon: 'players', run: () => setDialog('people'), keywords: 'mobile remote access admin moderator role share qr' },
       { label: "Get a friend's world", icon: 'user', run: () => setDialog('shared'), keywords: 'shared world host join code sync drive' },
       { label: 'Check for updates', icon: 'download', run: () => dispatchEvent(new Event('hp-check-update')), keywords: 'version upgrade' },
@@ -1195,15 +1172,15 @@ function App() {
         : html`<main class="main"><div class="empty">
             <img src="icon.png" alt="" width="88" height="88" />
             <h2>${servers.length ? 'Pick a server' : 'Host your first server'}</h2>
-            <p>Make a Minecraft server in a minute (Fabric, Paper, NeoForge and more), host Valheim, Palworld and more, set up any other game's server, or bring over the servers you already run in Auto-MCS.</p>
+            <p>Make a Minecraft server in a minute (Fabric, Paper, NeoForge and more), host Valheim, Palworld and more, set up any other game's server, or move in from Aternos, Realms or any other host.</p>
             <div class="row" style="justify-content:center">
               <button class="btn primary big" onClick=${() => setDialog('new')}><${Icon} name="plus" /> New server</button>
-              <button class="btn big" onClick=${() => setDialog('import')}><${Icon} name="download" /> Import from Auto-MCS</button>
+              <button class="btn big" onClick=${() => setDialog('import')}><${Icon} name="download" /> Move a server in</button>
               <button class="btn big" onClick=${() => setDialog('shared')}><${Icon} name="user" /> Get a friend's world</button>
             </div></div></main>`}
     </div>
     ${dialog === 'new' && html`<${NewServer} onClose=${() => setDialog(null)} onCreated=${started} />`}
-    ${dialog === 'import' && html`<${ImportAutoMcs} onClose=${() => setDialog(null)} onStarted=${started} />`}
+    ${dialog === 'import' && html`<${MoveIn} system=${system} onClose=${() => setDialog(null)} onStarted=${started} RamSlider=${RamSlider} />`}
     ${dialog === 'shared' && html`<${GetSharedWorld} system=${system} onClose=${() => setDialog(null)} onStarted=${started} />`}
     ${dialog === 'people' && html`<${PeopleDialog} servers=${servers} onClose=${() => setDialog(null)} />`}
     ${dialog === 'bot' && html`<${BotDialog} servers=${servers} onClose=${() => setDialog(null)} />`}

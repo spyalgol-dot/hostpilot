@@ -4,7 +4,7 @@
 HostPilot checks for new versions itself and updates in one click; your servers keep running while it does.
 
 Host Minecraft servers for your friends from one desktop app: create Fabric, Paper, Purpur, NeoForge, Forge or
-Vanilla servers (or import Fabric ones from Auto-MCS), run them detached with a live console, and, with the HostPilot
+Vanilla servers (or move one in from another host), run them detached with a live console, and, with the HostPilot
 Link mod, see and edit every player's inventory, ender chest, position and stats. HostPilot also hosts a few other games' dedicated servers, and friends
 can join over Tailscale or one of the free alternatives below.
 
@@ -37,6 +37,20 @@ on the other types, allowing TLauncher players lets anyone who can reach the ser
 
 Minecraft versions older than 1.17 are offered only where the project fixed Log4Shell, the 2021 hole that let a chat
 message take over the PC: Paper and Forge 1.12.2 and later (the last patch of each version), and Purpur 1.16.5.
+
+## Moving in from another host
+
+**Move a server in** takes what you have now and makes a server of it here. Your old server isn't touched.
+
+- **Aternos:** the .zip from its Worlds page. It holds the world and everyone's items; add the mods or plugins again.
+- **Another host:** a backup as .zip or .tar.gz, or a folder you copied over FTP. World, players, settings, operators,
+  whitelist, mods, plugins and their settings come along.
+- **Realms or singleplayer:** pick the world from this PC. A downloaded Realm ends up among them.
+- **Auto-MCS:** its servers, copied.
+
+HostPilot shows what it found before it makes anything, and never offers a Minecraft version older than the world, which
+would damage it. Start scripts, server jars and proxy settings stay behind. Mods and plugins that Modrinth doesn't know
+arrive switched off unless you say otherwise, because they run as programs on your PC.
 
 ## Other games
 

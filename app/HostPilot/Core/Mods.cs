@@ -240,6 +240,13 @@ public static class Mods
         return left;
     }
 
+    /// <summary>Which of these files (by SHA-512) were published on Modrinth.</summary>
+    internal static async Task<HashSet<string>> PublishedAsync(List<string> sha512, CancellationToken ct = default)
+    {
+        var found = await PostAsync("/version_files", new JsonObject { ["hashes"] = Strings(sha512.ToArray()), ["algorithm"] = "sha512" }, ct);
+        return sha512.Where(h => found[h] is JsonObject).ToHashSet();
+    }
+
     /// <summary>Moves a jar out of the server into its backups, so removing is undoable. Returns where it went.</summary>
     public static string Retire(ServerInstance s, string file)
     {
