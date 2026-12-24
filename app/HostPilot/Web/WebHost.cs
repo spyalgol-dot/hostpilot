@@ -511,6 +511,7 @@ public static class WebHost
         PlayerApi.MapPlayers(one, mgr);
         ModsApi.Map(app, one, mgr);
         SharedApi.Map(app, one, mgr);
+        InviteApi.Map(one, mgr);
         FilesApi.Map(one, mgr);
         SetupApi.Map(api, one, mgr);
         ScriptsApi.Map(api, one, mgr);

@@ -14,6 +14,7 @@ import { Palette } from './palette.js';
 import { ChatTab } from './chat.js';
 import { ScriptsTab } from './scripts.js';
 import { BotDialog } from './bot.js';
+import { InviteDialog } from './invite.js';
 import { Backdrop, THEMES, useTheme, setTheme, getTheme, memo } from './ui.js';
 import { SetupPage } from './setup.js';
 import { Assistant } from './assistant.js';
@@ -874,7 +875,7 @@ const SrvIcon = ({ server, big }) => server.icon
   ? html`<img class=${`srv-icon ${big ? 'big' : ''}`} src=${`/api/servers/${server.id}/icon?v=${server.icon}`} alt="" />`
   : html`<span class=${`srv-icon letter ${big ? 'big' : ''}`}>${server.name[0]?.toUpperCase()}</span>`;
 
-function ServerView({ server, lines, logBase, system, live, hist, chat, pcmds, unread, dispatch, onJob, tab, setTab }) {
+function ServerView({ server, lines, logBase, system, live, hist, chat, pcmds, unread, dispatch, onJob, onInvite, tab, setTab }) {
   useEffect(() => { if (tab === 'chat' && unread) dispatch({ t: 'seen', id: server.id }); }, [tab, unread]);
   const [err, setErr] = useState('');
   const act = async a => { setErr(''); try { await api('POST', `/servers/${server.id}/${a}`); } catch (e) { setErr(e.message); } };
@@ -898,6 +899,7 @@ function ServerView({ server, lines, logBase, system, live, hist, chat, pcmds, u
             <span class="meta-chip">Port ${server.port}</span>
             ${mc && server.cracked && html`<span class="meta-chip">TLauncher allowed</span>`}
             <${Invite} server=${server} />
+            <button class="btn small" onClick=${onInvite}><${Icon} name="user" size=${14} /> Invite a friend</button>
           </div>
         </div>
         <div class="head-actions">
@@ -1144,6 +1146,7 @@ function App() {
         ...(s === 'running' ? [{ label: `Restart ${selected.name}`, icon: 'restart', run: () => act('restart') },
           { label: `Stop ${selected.name}`, icon: 'stop', run: () => act('stop'), keywords: 'off shut down' }] : []),
         { label: `Back up ${selected.name} now`, icon: 'backup', run: () => api('POST', `/servers/${selected.id}/backups`).then(watchJob).catch(() => {}), keywords: 'save copy' },
+        { label: `Invite a friend to ${selected.name}`, icon: 'user', run: () => setDialog('invite'), keywords: 'share join address link page' },
         ...TABS.map(([k, label, icon]) => ({ label: `Open ${label}`, hint: selected.name, icon, run: () => setTab(k) })),
       ] : []),
       ...servers.filter(x => x.id !== selected?.id).map(x => ({ label: x.name, hint: `${STATE_TEXT[x.state] || x.state} · server`, icon: 'arrow', run: () => pick(x.id), keywords: 'switch go server' })),
@@ -1168,7 +1171,7 @@ function App() {
         ? html`<${SetupPage} onJob=${watchJob} onAsk=${() => setAssist({ about: null })} onChanged=${n => { setMissing(n); api('GET', '/system').then(setSystem).catch(() => {}); }} />`
         : selected
         ? html`<${ServerView} key=${selected.id} server=${selected} lines=${state.logs[selected.id]} logBase=${state.logBase[selected.id] || 0} system=${system} live=${state.live[selected.id] || {}}
-            hist=${state.hist[selected.id]} chat=${state.chat[selected.id]} pcmds=${state.pcmds[selected.id]} unread=${state.unread[selected.id] || 0} dispatch=${dispatch} onJob=${watchJob} tab=${tab} setTab=${setTab} />`
+            hist=${state.hist[selected.id]} chat=${state.chat[selected.id]} pcmds=${state.pcmds[selected.id]} unread=${state.unread[selected.id] || 0} dispatch=${dispatch} onJob=${watchJob} onInvite=${() => setDialog('invite')} tab=${tab} setTab=${setTab} />`
         : html`<main class="main"><div class="empty">
             <img src="icon.png" alt="" width="88" height="88" />
             <h2>${servers.length ? 'Pick a server' : 'Host your first server'}</h2>
@@ -1183,6 +1186,7 @@ function App() {
     ${dialog === 'import' && html`<${MoveIn} system=${system} onClose=${() => setDialog(null)} onStarted=${started} RamSlider=${RamSlider} />`}
     ${dialog === 'shared' && html`<${GetSharedWorld} system=${system} onClose=${() => setDialog(null)} onStarted=${started} />`}
     ${dialog === 'people' && html`<${PeopleDialog} servers=${servers} onClose=${() => setDialog(null)} />`}
+    ${dialog === 'invite' && selected && html`<${InviteDialog} server=${selected} onJob=${watchJob} onClose=${() => setDialog(null)} />`}
     ${dialog === 'bot' && html`<${BotDialog} servers=${servers} onClose=${() => setDialog(null)} />`}
     ${palette && html`<${Palette} commands=${commands()} onClose=${() => setPalette(false)} />`}
     ${assist && html`<${Assistant} server=${page ? null : selected} about=${assist.about} onClose=${() => setAssist(null)} onSetup=${openSetup} />`}

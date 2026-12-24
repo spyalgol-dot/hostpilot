@@ -183,6 +183,16 @@ Cloudflare Tunnel makes each friend run `cloudflared` too.
 
 HostPilot doesn't install, sign in to or configure any of these apps; it finds them on this PC and shows the address.
 
+## Inviting a friend
+
+**Invite a friend**, at the top of every server, writes the steps one friend needs, in order: what to install for your way
+of connecting, which Minecraft version, the mods if they need any, and the address. Copy it as a message, or make a page:
+one file you send in any chat app, with copy buttons and what to do when joining fails. HostPilot sends nothing itself.
+
+- With Tailscale, paste your share link once and every invite has it. With ZeroTier or Radmin VPN it's the network's ID or name.
+- A game's join password and the share link are in the invite, so send it only to people you want on the server.
+- If the address changes, make a new invite.
+
 ## Releasing
 
 From this PC (GitHub Actions doesn't run on this account): commit, then
