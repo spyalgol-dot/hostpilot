@@ -28,6 +28,8 @@ public sealed partial class ServerInstance
     public string? BackupCopyProblem { get; set; }
     internal readonly SemaphoreSlim BackupGate = new(1, 1), CopyGate = new(1, 1);
     public Snapshots Snapshots { get; }
+    /// <summary>The world this server shares with friends who host it on their own PCs; null for most servers.</summary>
+    public SharedWorld? Shared { get; internal set; }
     public long RamMb { get; private set; }
 
     readonly Hub _hub;
@@ -41,6 +43,7 @@ public sealed partial class ServerInstance
     DateTime? _emptySince;
     bool _stopRequested;
     bool _readyAnnounced;
+    volatile bool _restarting;
     TimeSpan _lastCpu;
     DateTime _lastSample;
 
@@ -54,6 +57,8 @@ public sealed partial class ServerInstance
         Snapshots = new Snapshots(dir);
         ChatLog = new LineLog(Path.Combine(dir, ".hostpilot", "chat.jsonl"));
         CommandLog = new LineLog(Path.Combine(dir, ".hostpilot", "commands.jsonl"));
+        WorldFiles.Recover(this); // the PC was switched off while a world was being swapped
+        Shared = SharedWorld.Load(this);
         Scripts = new ScriptHost(this);
         Scripts.LoadAll();
     }
@@ -91,7 +96,8 @@ public sealed partial class ServerInstance
         var p = Props();
         return new
         {
-            Id, Config.Name, Config.McVersion, Config.Loader, Config.LoaderVersion, RamLimitMb = Config.RamMb,
+            Id, Shared = Shared is { } w ? new { w.Name, w.Busy, w.Problem, w.Ask, w.Conflict, w.Hosting } : null,
+            Config.Name, Config.McVersion, Config.Loader, Config.LoaderVersion, RamLimitMb = Config.RamMb,
             Game = Game.Id, GameName = Game.Name, TakesCommands, SteamAppId = Game.SteamAppId,
             Ports = Ports.Select(x => new { x.port, x.proto, x.what }),
             CanBackup = IsMinecraft || Game.SaveDir != null,
@@ -175,6 +181,7 @@ public sealed partial class ServerInstance
 
     public async Task StartAsync()
     {
+        if (Shared is { } sending) await sending.PauseSendingAsync();
         if (Work is { } work)
         {
             AppendLog([$"[HostPilot] Didn't start: HostPilot is still {work}. Start it when that's done."]);
@@ -205,6 +212,15 @@ public sealed partial class ServerInstance
             }
             if (Files.IsLocked(Path.Combine(WorldDir, "session.lock")))
                 throw new InvalidOperationException("The world is already open in another program (Auto-MCS?). Stop it there first.");
+            if (Shared is { } shared)
+            {
+                await shared.BeforeStartAsync();
+                if (State != ServerState.Starting) // Stop was pressed while the world was on its way
+                {
+                    _ = shared.AfterStopAsync();
+                    return;
+                }
+            }
             var props = Props();
             var port = props.GetInt("server-port", 25565);
             if (!Net.PortFree(port))
@@ -252,6 +268,7 @@ public sealed partial class ServerInstance
             }
             AppendLog([$"[HostPilot] Could not start: {e.Message}"]);
             Push();
+            if (Shared is { } shared) _ = shared.AfterStopAsync(); // it may have taken the world already: let the others have it
         }
     }
 
@@ -371,7 +388,9 @@ public sealed partial class ServerInstance
 
     public async Task RestartAsync()
     {
-        await StopAsync();
+        _restarting = true; // a shared world stays with this PC in between
+        try { await StopAsync(); }
+        finally { _restarting = false; }
         await StartAsync();
     }
 
@@ -395,7 +414,7 @@ public sealed partial class ServerInstance
         Link = null;
         if (File.Exists(PidFile)) File.Delete(PidFile);
         Players = [];
-        var restart = false;
+        var (restart, restarting) = (false, _restarting);
         lock (_gate)
         {
             if (_stopRequested || code == 0)
@@ -417,6 +436,7 @@ public sealed partial class ServerInstance
         Push();
         Scripts.Fire("stop", r => [r.Wrap(State == ServerState.Crashed)]);
         bookkept.TrySetResult();
+        if (!restart && !restarting && Shared is { } shared) _ = shared.AfterStopAsync();
         if (restart)
         {
             AppendLog(["[HostPilot] Restarting in 5 s…"]);

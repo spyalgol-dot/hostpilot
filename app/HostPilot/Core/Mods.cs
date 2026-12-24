@@ -31,27 +31,31 @@ public static class Mods
         var list = new List<Installed>();
         foreach (var f in Directory.GetFiles(dir).Where(f => f.EndsWith(".jar") || f.EndsWith(".jar.disabled")))
         {
-            string? id = null, version = null;
-            string name = Path.GetFileName(f), env = "*";
-            try
-            {
-                using var zip = ZipFile.OpenRead(f);
-                // One jar can be a mod and a plugin at once (Chunky, spark): read the part this server uses.
-                if ((plugins ? DescribePlugin(zip) : DescribeForge(zip)) is { } d)
-                    (id, name, version) = (d.Id, d.Name, d.Version);
-                else if (Text(zip, "fabric.mod.json") is { } text)
-                {
-                    var json = JsonNode.Parse(text, documentOptions: Lenient);
-                    id = (string?)json?["id"];
-                    name = (string?)json?["name"] ?? id ?? name;
-                    version = (string?)json?["version"];
-                    env = json?["environment"]?.GetValueKind() == JsonValueKind.String ? (string)json["environment"]! : "*";
-                }
-            }
-            catch (Exception e) when (e is InvalidDataException or IOException or JsonException) { }
+            var (id, name, version, env) = About(f, plugins);
             list.Add(new Installed(Path.GetFileName(f), f.EndsWith(".jar"), id, name, version, env, new FileInfo(f).Length, Sha1(f)));
         }
         return list.OrderBy(m => m.Name, StringComparer.OrdinalIgnoreCase).ToList();
+    }
+
+    /// <summary>What a jar says about itself; just its file name when it says nothing readable.</summary>
+    static (string? id, string name, string? version, string env) About(string jar, bool plugins)
+    {
+        var name = Path.GetFileName(jar);
+        try
+        {
+            using var zip = ZipFile.OpenRead(jar);
+            // One jar can be a mod and a plugin at once (Chunky, spark): read the part this server uses.
+            if ((plugins ? DescribePlugin(zip) : DescribeForge(zip)) is { } d) return (d.Id, d.Name, d.Version, "*");
+            if (Text(zip, "fabric.mod.json") is { } text)
+            {
+                var json = JsonNode.Parse(text, documentOptions: Lenient);
+                var id = (string?)json?["id"];
+                return (id, (string?)json?["name"] ?? id ?? name, (string?)json?["version"],
+                    json?["environment"]?.GetValueKind() == JsonValueKind.String ? (string)json["environment"]! : "*");
+            }
+        }
+        catch (Exception e) when (e is InvalidDataException or IOException or JsonException) { }
+        return (null, name, null, "*");
     }
 
     internal sealed record Description(string? Id, string Name, string? Version);
@@ -206,6 +210,34 @@ public static class Mods
             File.Copy(kept, Path.Combine(ModsDir(s), file), true);
             throw;
         }
+    }
+
+    /// <summary>
+    /// Downloads exactly these mod files (by SHA-1) from Modrinth, in place of other versions of the same mods.
+    /// Returns the ones Modrinth doesn't have. The names come from Modrinth, never from whoever listed the files.
+    /// </summary>
+    public static async Task<List<string>> InstallExactAsync(ServerInstance s, List<string> sha1, IProgress<string> log, CancellationToken ct = default)
+    {
+        if (sha1.Count == 0) return [];
+        var found = await PostAsync("/version_files", new JsonObject { ["hashes"] = Strings(sha1.ToArray()), ["algorithm"] = "sha1" }, ct);
+        var left = new List<string>();
+        Directory.CreateDirectory(ModsDir(s));
+        foreach (var hash in sha1)
+        {
+            var file = (found[hash]?["files"] as JsonArray)?.OfType<JsonObject>().FirstOrDefault(f => (string?)f["hashes"]?["sha1"] == hash);
+            if (file == null || Path.GetFileName((string?)file["filename"] ?? "") is not { Length: > 0 } name || !name.EndsWith(".jar", StringComparison.OrdinalIgnoreCase))
+            {
+                left.Add(hash);
+                continue;
+            }
+            log.Report($"Getting {name}…");
+            var temp = Path.Combine(ModsDir(s), $"{hash}.getting"); // not a .jar until it's whole
+            await Http.DownloadAsync((string)file["url"]!, temp, hash, null, ct);
+            var id = About(temp, ServerTypes.AddonDir(s.Config) == "plugins").id;
+            foreach (var old in List(s).Where(m => m.File == name || m.File == name + ".disabled" || (id != null && m.Id == id)).ToList()) Retire(s, old.File);
+            File.Move(temp, Path.Combine(ModsDir(s), name), true);
+        }
+        return left;
     }
 
     /// <summary>Moves a jar out of the server into its backups, so removing is undoable. Returns where it went.</summary>

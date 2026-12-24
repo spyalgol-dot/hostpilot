@@ -85,6 +85,35 @@ the cloud app uploads it, with its own account and its own space limit.
 - On a new PC: take the newest .zip from `HostPilot backups\<old PC>\<server>`, create a server of the same type and
   version, and use **World → Upload a .zip**.
 
+## Shared worlds
+
+A world doesn't have to live on one PC. **World** tab > **Share this world with friends** keeps it somewhere the whole
+group can reach, so whoever has time can host it on their own PC. HostPilot gets the newest version before each start,
+saves it back every 30 minutes while people play, and sends it again after each stop. Only changed files travel.
+
+Where it's kept, both free to start with:
+
+- **A cloud folder** (Google Drive, OneDrive, Dropbox, or a shared folder on your network). Share the folder
+  `HostPilot shared worlds\<world>` with your friends in that app. Unshare it to keep someone out again.
+- **A storage bucket** (Cloudflare R2, Backblaze B2 or anything else that speaks S3). Friends get in with a code from the
+  World tab. The code holds a key to that storage, so make a separate key for each friend: deleting it keeps them out.
+
+A friend presses **Get a friend's world**, picks it and gets a server of the same type and version. Mods come from
+Modrinth by their exact fingerprint; a mod that isn't there has to be added by hand.
+
+What it does when things go wrong:
+
+- **Two people want to host at once.** The second is told who is hosting and where to join. With a cloud folder that news
+  travels only as fast as the app syncs, so two starts within the same minute can both go through. Nothing is lost then:
+  both copies are kept and you pick which one to go on with.
+- **The host's PC crashes or loses its internet.** After 15 minutes someone else can take over, after a warning. What the
+  first PC had not sent yet stays there and is kept as a separate copy.
+- **An upload stops halfway.** A version only counts once all its files are there and match their checksums.
+- **A bad save.** The last 10 versions stay, and any of them can be brought back. The world on your PC is backed up first.
+
+World files from friends are treated as untrusted: HostPilot takes only the world folder and harmless game settings,
+never programs, scripts, plugins or passwords, and refuses files that point outside the server's folder.
+
 ## How friends join
 
 Each server picks one way in **Settings → How friends join**. All of them are free.
