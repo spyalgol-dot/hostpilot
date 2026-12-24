@@ -13,6 +13,7 @@ const when = t => new Date(t).toLocaleString();
 export function SharedAlert({ server, goto }) {
   const w = server.shared;
   const [err, setErr] = useState('');
+  if (server.sending?.state === 'asking') return html`<div class="alert"><b>${server.sending.who}</b> wants a copy of this world. <button class="btn small" onClick=${() => goto('world')}>Answer</button></div>`;
   if (!w) return null;
   const stopped = server.state === 'stopped' || server.state === 'crashed' || server.state === 'sleeping';
   const anyway = () => { setErr(''); api('POST', `/servers/${server.id}/shared/start`, { allow: w.ask }).catch(e => setErr(e.message)); };
@@ -112,6 +113,40 @@ export function SharedCard({ server, stopped, onJob }) {
   </div>`;
 }
 
+/** World tab: send a copy straight to a friend's PC, with nothing in between. */
+export function SendCard({ server, stopped, onJob }) {
+  const [name, setName] = useState('');
+  const [err, setErr] = useState('');
+  const [working, setWorking] = useState(false);
+  const s = server.sending;
+  useEffect(() => { api('GET', '/shared').then(r => setName(n => n || r.myName)).catch(() => {}); }, []);
+  const go = async (method, path, body) => { setErr(''); try { return await api(method, `/servers/${server.id}${path}`, body); } catch (e) { setErr(e.message); } };
+  const start = async () => { const j = await go('POST', '/send', { myName: name }); if (j) { setWorking(true); onJob(j, () => setWorking(false)); } };
+  if (server.game && server.game !== 'minecraft') return null;
+  const part = s?.total ? Math.floor(s.done / s.total * 100) : 100;
+  return html`<div class="card"><h3>Send a copy to a friend</h3>
+    ${!s ? html`<p class="sub" style="margin:0 0 10px">Straight from this PC to theirs: free, no account, no size limit. You both need HostPilot and the same network: Tailscale, ZeroTier, Radmin VPN or the same Wi-Fi.</p>
+        <div class="row"><input type="text" class="grow" maxlength="30" aria-label="Your name, as your friend will see it" placeholder="Your name" value=${name} onInput=${e => setName(e.target.value)} />
+          <button class="btn" disabled=${!stopped || working || !name.trim()} title=${stopped ? '' : 'Stop the server first'} onClick=${start}>${working ? 'Reading the world…' : 'Make a code'}</button></div>`
+      : html`
+        ${s.state === 'asking' ? html`<div class="alert" role="alert" style="margin:0 0 12px"><b>${s.who}</b> wants a copy of this world (from ${s.from}). Is that your friend?
+            <button class="btn primary small" onClick=${() => go('POST', '/send/answer', { yes: true })}>Yes, send it</button>
+            <button class="btn ghost small" onClick=${() => go('POST', '/send/answer', { yes: false })}>No</button></div>`
+          : html`<p role="status" style="margin:0 0 10px">${{
+              waiting: 'Send this code to your friend. They paste it under Get a friend\'s world in their HostPilot.',
+              sending: `Sending to ${s.who}: ${part}% of ${fmtSize(s.total)}`,
+              dropped: `The connection to ${s.who} dropped at ${part}%. It goes on by itself when they're back.`,
+              sent: `${s.who} has the world. The code still works for another friend, and you'll be asked again.`,
+            }[s.state]}</p>`}
+        ${s.state === 'sending' && html`<progress max="100" value=${part} style="width:100%" aria-label="Sent"></progress>`}
+        ${(s.state === 'waiting' || s.state === 'sent') && html`<textarea readonly rows="3" aria-label="Code for your friend" style="width:100%" onFocus=${e => e.target.select()}>${s.code}</textarea>
+          <p class="sub">If Windows asks whether HostPilot may use the network, press Allow.</p>`}
+        <div class="row">${(s.state === 'waiting' || s.state === 'sent') && html`<button class="btn" onClick=${() => navigator.clipboard.writeText(s.code)}>Copy the code</button>`}
+          <span class="spacer"></span><span class="sub">The server can't start until you stop this.</span>
+          <button class="btn ghost" onClick=${() => go('DELETE', '/send')}>${s.state === 'sent' ? 'Done' : 'Stop sending'}</button></div>`}
+    ${err && html`<div class="err">${err}</div>`}</div>`;
+}
+
 /** How a friend gets in, and how to keep someone out again. */
 function Invite({ server, world }) {
   const [code, setCode] = useState('');
@@ -162,16 +197,16 @@ export function GetSharedWorld({ onClose, onStarted, system }) {
     try { onStarted(await api('POST', '/shared/join', { ...f, folder: pick.code ? null : pick.folder, code: pick.code })); } catch (e) { setErr(e.message); }
   };
   return html`<${Backdrop} onClose=${onClose}><div class="modal" role="dialog" aria-label="Get a friend's world"><h2>Get a friend's world</h2>
-    <p class="sub">Host a world your friend shares, on this PC. You take turns: HostPilot always starts from the newest version.</p>
+    <p class="sub">${pick?.copy ? 'You get your own copy of this world. Your friend has to say yes on their PC, so tell them you\'re there.' : 'Host a world your friend shares, on this PC. You take turns: HostPilot always starts from the newest version.'}</p>
     ${busy ? html`<p class="sub" role="status">Looking for shared worlds…</p>` : html`
-      ${(found || []).map(w => html`<div class="list-item"><div class="grow"><b>${w.name}</b><div class="sub">Saved by ${w.by}, ${when(w.at)} · ${typeName(w.type)} ${w.mc} · ${fmtSize(w.size)}${w.mods ? ` · ${w.mods} mods` : ''}</div></div>
+      ${(found || []).map(w => html`<div class="list-item"><div class="grow"><b>${w.name}</b><div class="sub">${w.copy ? `From ${w.by}` : `Saved by ${w.by}, ${when(w.at)}`} · ${typeName(w.type)} ${w.mc} · ${fmtSize(w.size)}${w.mods ? ` · ${w.mods} mods` : ''}</div></div>
         <button class=${`btn ${pick === w ? 'primary' : ''}`} onClick=${() => setPick(w)}>${pick === w ? 'Picked' : 'Pick'}</button></div>`)}
       ${err && !pick && html`<div class="err">${err}</div>`}
       <label class="field"><span>Not there? Paste the code your friend sent, or the shared folder</span><div class="row">
-        <input type="text" class="grow" value=${text} placeholder="HPWORLD1-… or G:\\My Drive\\…" onInput=${e => setText(e.target.value)} />
-        <button class="btn" disabled=${!t} onClick=${() => look(t.startsWith('HPWORLD') ? { code: t } : { folder: t })}>Find</button></div></label>`}
+        <input type="text" class="grow" value=${text} placeholder="HPSEND1-… or G:\\My Drive\\…" onInput=${e => setText(e.target.value)} />
+        <button class="btn" disabled=${!t} onClick=${() => look(/^HP(WORLD|SEND)/.test(t) ? { code: t } : { folder: t })}>Find</button></div></label>`}
     ${pick && html`
-      <label class="field"><span>Your name, as the group will see it</span><input type="text" maxlength="30" value=${f.myName} onInput=${e => set('myName', e.target.value)} /></label>
+      <label class="field"><span>Your name, as your friends will see it</span><input type="text" maxlength="30" value=${f.myName} onInput=${e => set('myName', e.target.value)} /></label>
       <div class="row"><label class="field" style="flex:1"><span>Memory</span><select value=${f.ramMb} onChange=${e => set('ramMb', +e.target.value)}>
           ${[2048, 3072, 4096, 6144, 8192].map(m => html`<option value=${m}>${m / 1024} GB</option>`)}</select></label>
         <label class="field" style="flex:1"><span>Port</span><input type="number" min="1024" max="65535" value=${f.port} onInput=${e => set('port', +e.target.value)} /></label></div>

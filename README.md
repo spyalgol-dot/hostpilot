@@ -114,6 +114,17 @@ What it does when things go wrong:
 World files from friends are treated as untrusted: HostPilot takes only the world folder and harmless game settings,
 never programs, scripts, plugins or passwords, and refuses files that point outside the server's folder.
 
+## Sending a world straight to a friend
+
+**World** tab > **Send a copy to a friend** gives you a code. Your friend pastes it under **Get a friend's world**, you
+press **Yes, send it**, and the world goes from your PC to theirs: free, no account, no size limit, nothing stored in
+between. Both PCs need HostPilot and one network they share: Tailscale, ZeroTier, Radmin VPN or the same Wi-Fi.
+
+- The connection is encrypted, and the code names your PC's certificate, so nobody in between can read or change it.
+- HostPilot listens only while the code is showing, and never on an address the internet can reach.
+- Every file is checked against its fingerprint. After a drop it goes on with what's missing.
+- Your friend's copy is their own. To keep playing the same world together, share it instead (above).
+
 ## How friends join
 
 Each server picks one way in **Settings → How friends join**. All of them are free.

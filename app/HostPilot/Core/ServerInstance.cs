@@ -30,6 +30,8 @@ public sealed partial class ServerInstance
     public Snapshots Snapshots { get; }
     /// <summary>The world this server shares with friends who host it on their own PCs; null for most servers.</summary>
     public SharedWorld? Shared { get; internal set; }
+    /// <summary>Set while this server's world can be sent straight to a friend.</summary>
+    public WorldSend? Sending { get; internal set; }
     public long RamMb { get; private set; }
 
     readonly Hub _hub;
@@ -96,7 +98,7 @@ public sealed partial class ServerInstance
         var p = Props();
         return new
         {
-            Id, Shared = Shared is { } w ? new { w.Name, w.Busy, w.Problem, w.Ask, w.Conflict, w.Hosting } : null,
+            Id, Shared = Shared is { } w ? new { w.Name, w.Busy, w.Problem, w.Ask, w.Conflict, w.Hosting } : null, Sending = Sending?.Now,
             Config.Name, Config.McVersion, Config.Loader, Config.LoaderVersion, RamLimitMb = Config.RamMb,
             Game = Game.Id, GameName = Game.Name, TakesCommands, SteamAppId = Game.SteamAppId,
             Ports = Ports.Select(x => new { x.port, x.proto, x.what }),

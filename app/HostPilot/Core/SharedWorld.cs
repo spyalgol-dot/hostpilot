@@ -126,10 +126,16 @@ public sealed partial class SharedWorld
     /// <summary>The name this PC's host typed last time, so it doesn't have to be typed for every world.</summary>
     public static string? MyName => Json.ReadOrSetAside<Me>(MyNameFile)?.Name;
 
-    static Note NewNote(string world, string? myName)
+    internal static string Remember(string? myName)
     {
         myName = Clean(myName, 30) is { Length: > 0 } n ? n : "Someone";
         Json.Write(MyNameFile, new Me(myName));
+        return myName;
+    }
+
+    static Note NewNote(string world, string? myName)
+    {
+        myName = Remember(myName);
         return new Note { Name = world, MyName = myName, MemberId = Convert.ToHexString(RandomNumberGenerator.GetBytes(8)).ToLowerInvariant() };
     }
 
@@ -339,6 +345,23 @@ public sealed partial class SharedWorld
         return v.Mods.Where(m => !here.Contains(m.Sha1)).ToList();
     }
 
+    /// <summary>A server's world as it is now, with what another PC needs to host it the same way.</summary>
+    internal static Version Describe(ServerInstance s, IReadOnlyDictionary<string, WorldFiles.Seen> world, string by, string byId)
+    {
+        var files = world.ToDictionary(f => f.Key, f => new WorldFiles.Entry(f.Value.Hash, f.Value.Size));
+        WorldFiles.Check(files); // what the other PC would refuse, don't send
+        return new Version(Format, $"{DateTime.UtcNow:yyyyMMddHHmmssfff}-{Convert.ToHexString(RandomNumberGenerator.GetBytes(3)).ToLowerInvariant()}", [], by, byId,
+            DateTime.UtcNow, s.Config.McVersion, s.Config.Loader, Cracked(s), GameSettings(s.Props().All()), ModsHere(s), files);
+    }
+
+    internal static void UseSettings(ServerInstance s, Version v)
+    {
+        if (v.Settings.Count == 0) return;
+        var props = s.Props();
+        foreach (var (k, value) in v.Settings) props.Set(k, value);
+        props.Save(Path.Combine(s.Dir, "server.properties"));
+    }
+
     // ---------- getting and sending ----------
 
     async Task FetchAsync(Version v, IReadOnlyDictionary<string, WorldFiles.Seen> have, bool backUp, IProgress<string> log, CancellationToken ct)
@@ -363,12 +386,7 @@ public sealed partial class SharedWorld
         log.Report("Putting the world in place…");
         await Task.Run(() => WorldFiles.Swap(_s, v.Files, have, FetchDir), CancellationToken.None);
         Directory.Delete(FetchDir, true);
-        if (v.Settings.Count > 0)
-        {
-            var props = _s.Props();
-            foreach (var (k, value) in v.Settings) props.Set(k, value);
-            props.Save(Path.Combine(_s.Dir, "server.properties"));
-        }
+        UseSettings(_s, v);
         _note.Base = v.Id;
         _note.Conflict = false;
         Save();
@@ -415,10 +433,8 @@ public sealed partial class SharedWorld
             if (round > 3) throw new IOException($"{_store.Where} didn't keep every file. Check that it isn't full.");
             await EachAsync(send, send.Sum(e => e.Size), "Sending", e => _store.UploadAsync($"files/{e.Hash[..2]}/{e.Hash}", file(source[e.Hash]), e.Hash, ct), log, ct);
         }
-        var props = _s.Props().All();
-        var v = new Version(Format, $"{DateTime.UtcNow:yyyyMMddHHmmssfff}-{Convert.ToHexString(RandomNumberGenerator.GetBytes(3)).ToLowerInvariant()}",
-            on.Select(o => o.Id).Concat(on.SelectMany(o => o.Replaces)).Distinct().OrderDescending().Take(MaxReplaces).ToList(), _note.MyName, _note.MemberId,
-            DateTime.UtcNow, _s.Config.McVersion, _s.Config.Loader, Cracked(_s), GameSettings(props), ModsHere(_s), files);
+        var v = Describe(_s, world, _note.MyName, _note.MemberId) with
+            { Replaces = on.Select(o => o.Id).Concat(on.SelectMany(o => o.Replaces)).Distinct().OrderDescending().Take(MaxReplaces).ToList() };
         var data = JsonSerializer.SerializeToUtf8Bytes(v, new JsonSerializerOptions(JsonSerializerDefaults.Web));
         Directory.CreateDirectory(CacheDir);
         await File.WriteAllBytesAsync(Path.Combine(CacheDir, $"{v.Id}.json"), data, ct);
@@ -864,11 +880,12 @@ public sealed partial class SharedWorld
         await s.Shared.SendNowAsync(log, alone: true); // if this fails the server stays linked, and the host can press Send again
     }
 
-    public sealed record Found(string? Folder, string? Code, string Name, string By, DateTime At, string Mc, string Type, bool Cracked, long Size, int Mods);
+    public sealed record Found(string? Folder, string? Code, string Name, string By, DateTime At, string Mc, string Type, bool Cracked, long Size, int Mods, bool Copy = false);
 
     /// <summary>The shared worlds in a folder, the one an invite code opens, or with neither every one in this PC's cloud folders.</summary>
     public static async Task<List<Found>> LookAsync(string? folder, string? code, CancellationToken ct = default)
     {
+        if (WorldSend.IsCode(code)) return [WorldSend.Look(code!)];
         var found = new List<Found>();
         if (!string.IsNullOrWhiteSpace(code))
             return await PeekAsync(new BucketStorage(ReadCode(code)), null, code.Trim(), ct) is { } f ? [f] : throw new InvalidOperationException("That shared world is empty or gone. Ask your friend for a new code.");
@@ -907,6 +924,7 @@ public sealed partial class SharedWorld
     /// <summary>Makes a server on this PC for a shared world: the same type and version, the mods from Modrinth, then the world.</summary>
     public static async Task<string> JoinAsync(ServerManager mgr, JoinRequest r, IProgress<string> log)
     {
+        if (WorldSend.IsCode(r.Code)) return await WorldSend.ReceiveAsync(mgr, r, log);
         var world = (await LookAsync(r.Folder, r.Code)).FirstOrDefault(f => r.Code != null || f.Folder == r.Folder) ?? throw new InvalidOperationException("That shared world isn't there any more.");
         if (world.Cracked && !r.AllowCracked) throw new InvalidOperationException("This world's server lets TLauncher players in without a Minecraft account. Tick the box to say that's fine.");
         if (mgr.All.Any(s => s.Shared is { } w && w.SameAs(r))) throw new InvalidOperationException("This PC already has a server for that shared world.");
