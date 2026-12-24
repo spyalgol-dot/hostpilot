@@ -77,7 +77,7 @@ public static class WorldImport
 
     static async Task ReplaceAsync(ServerInstance s, IProgress<string> log, Action<string> putWorldAt)
     {
-        if (s.IsRunning) throw new InvalidOperationException("Stop the server first.");
+        using var _ = s.Exclusive("importing a world");
         log.Report("Backing up the current world first…");
         await Backups.CreateAsync(s, "before-import");
         var world = s.WorldDir;

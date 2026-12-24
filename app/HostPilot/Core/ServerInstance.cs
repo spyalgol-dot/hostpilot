@@ -22,7 +22,11 @@ public sealed partial class ServerInstance
     public List<string> Players { get; private set; } = [];
     public double Cpu { get; private set; }
     public LinkSession? Link { get; set; }
-    public DateTime LastBackup { get; set; } = DateTime.Now; // first automatic one comes a full interval after start
+    /// <summary>Carries over app restarts: with "every 12 hours", a PC that's on for 5 hours a day still gets its backups.</summary>
+    public DateTime LastBackup { get; set; }
+    /// <summary>Why the second copy of the last backup didn't work; null when it did.</summary>
+    public string? BackupCopyProblem { get; set; }
+    internal readonly SemaphoreSlim BackupGate = new(1, 1), CopyGate = new(1, 1);
     public Snapshots Snapshots { get; }
     public long RamMb { get; private set; }
 
@@ -46,6 +50,7 @@ public sealed partial class ServerInstance
         Id = Path.GetFileName(dir);
         Config = ServerConfig.Load(dir);
         _hub = hub;
+        LastBackup = Backups.Newest(Id) ?? Directory.GetCreationTime(dir);
         Snapshots = new Snapshots(dir);
         ChatLog = new LineLog(Path.Combine(dir, ".hostpilot", "chat.jsonl"));
         CommandLog = new LineLog(Path.Combine(dir, ".hostpilot", "commands.jsonl"));
@@ -108,6 +113,31 @@ public sealed partial class ServerInstance
         };
     }
 
+    string? _work;
+    /// <summary>What HostPilot is doing to this server's files right now ("restoring a backup"), or null.</summary>
+    public string? Work { get { lock (_gate) return _work; } }
+
+    /// <summary>
+    /// Holds the server still while its files are replaced (a restore, an import): it can't be started, or woken by a
+    /// player joining, until the returned object is disposed. Refuses while the server runs or other such work is on.
+    /// </summary>
+    public IDisposable Exclusive(string what)
+    {
+        lock (_gate)
+        {
+            if (IsRunning || State is ServerState.Starting or ServerState.Running or ServerState.Stopping)
+                throw new InvalidOperationException("Stop the server first.");
+            if (_work != null) throw new InvalidOperationException($"HostPilot is still {_work} here. Try again when that's done.");
+            _work = what;
+        }
+        return new Held(this);
+    }
+
+    sealed class Held(ServerInstance s) : IDisposable
+    {
+        public void Dispose() { lock (s._gate) s._work = null; }
+    }
+
     public void UpdateConfig(Action<ServerConfig> change)
     {
         lock (_gate)
@@ -145,10 +175,21 @@ public sealed partial class ServerInstance
 
     public async Task StartAsync()
     {
+        if (Work is { } work)
+        {
+            AppendLog([$"[HostPilot] Didn't start: HostPilot is still {work}. Start it when that's done."]);
+            // Woken by a player: that used up the listener, so put a fresh one there for their next try.
+            if (StopSleeping())
+            {
+                UpdateConfig(c => c.Asleep = true);
+                Sleep();
+            }
+            return;
+        }
         StopSleeping();
         lock (_gate)
         {
-            if (State is ServerState.Starting or ServerState.Running or ServerState.Stopping) return;
+            if (_work != null || State is ServerState.Starting or ServerState.Running or ServerState.Stopping) return;
             State = ServerState.Starting;
             _stopRequested = false;
             Error = null;

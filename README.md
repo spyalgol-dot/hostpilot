@@ -70,6 +70,21 @@ installed per user from ollama.com, plus a model), Java and SteamCMD (downloaded
 folder. The **assistant** (sidebar, or Ctrl+K → Ask the assistant) answers hosting questions with that local AI and can
 see the selected server's settings, recent console and crash report. Nothing it's asked leaves the PC.
 
+## Backups
+
+Each server's **World** tab makes backups by hand, every few hours while it runs, and before anything risky (a restore,
+an import, a reset). They stay in `%LOCALAPPDATA%\HostPilot\backups`.
+
+**Second copy, somewhere else** also puts every backup in a folder you pick: OneDrive, Google Drive, Dropbox or iCloud's
+folder on this PC, a USB stick, another drive or a shared folder. Each copy is read back and compared before it counts,
+old ones are cleaned up like the ones on this PC, and Restore works from either place. HostPilot only writes to the folder;
+the cloud app uploads it, with its own account and its own space limit.
+
+- A drive that's unplugged never fails a backup: the card says so, and the next backup copies over what was missed.
+- A restore is unpacked and checked before anything is replaced, so a damaged backup leaves the server as it was.
+- On a new PC: take the newest .zip from `HostPilot backups\<old PC>\<server>`, create a server of the same type and
+  version, and use **World → Upload a .zip**.
+
 ## How friends join
 
 Each server picks one way in **Settings → How friends join**. All of them are free.

@@ -146,7 +146,13 @@ public static class WebHost
         }));
 
         var one = api.MapGroup("/servers/{id}");
-        one.MapPost("/start", (string id) => Try(async () => { await mgr.Get(id).StartAsync(); return Results.Ok(); }));
+        one.MapPost("/start", (string id) => Try(async () =>
+        {
+            var s = mgr.Get(id);
+            if (s.Work is { } work) throw new InvalidOperationException($"HostPilot is still {work}. Start the server when that's done.");
+            await s.StartAsync();
+            return Results.Ok();
+        }));
         one.MapPost("/stop", (string id) => Try(async () => { await mgr.Get(id).StopAsync(); return Results.Ok(); }));
         one.MapPost("/restart", (string id) => Try(async () => { await mgr.Get(id).RestartAsync(); return Results.Ok(); }));
         one.MapPost("/command", (string id, CommandRequest req) => Try(async () =>
@@ -396,7 +402,20 @@ public static class WebHost
                 throw new InvalidOperationException("Bad game rule.");
             return Results.Ok(new { output = await mgr.Get(id).SendAsync($"gamerule {rule.Name} {rule.Value}") });
         }));
-        one.MapGet("/backups", (string id) => Try(() => Task.FromResult(Results.Ok(Backups.List(mgr.Get(id))))));
+        one.MapGet("/backups", (string id) => Try(async () => Results.Ok(await Backups.ListAsync(mgr.Get(id)))));
+        // The second place backups are copied to: a cloud folder, another drive, another PC's shared folder.
+        one.MapGet("/backup-copy", (string id) => Try(async () =>
+        {
+            var s = mgr.Get(id);
+            return Results.Ok(new { folder = s.Config.BackupCopyTo, problem = s.BackupCopyProblem, places = await OtherPlaces.FindAsync() });
+        }));
+        one.MapPut("/backup-copy", (string id, FolderRequest req) => Try(() =>
+        {
+            var s = mgr.Get(id);
+            Backups.SetCopyTo(s, req.Folder);
+            return Task.FromResult(Results.Ok(s.Config.BackupCopyTo == null ? null
+                : mgr.RunJob($"Copy backups of {s.Config.Name}", async log => { await Backups.CopyNowAsync(s, log); return s.Id; })));
+        }));
         one.MapPost("/backups", (string id) => Try(() =>
         {
             var s = mgr.Get(id);
@@ -422,8 +441,8 @@ public static class WebHost
             if (s.IsRunning) throw new InvalidOperationException("Stop the server first.");
             return Task.FromResult(Results.Ok(action switch
             {
-                "save" => mgr.RunJob($"Save the map preset of {s.Config.Name}", async log => { await MapPreset.SaveAsync(s, log); return s.Id; }),
-                "reset" => mgr.RunJob($"Fresh map for {s.Config.Name}", async log => { await MapPreset.ResetAsync(s, log); return s.Id; }),
+                "save" => mgr.RunJob($"Save the map preset of {s.Config.Name}", async log => { using var _ = s.Exclusive("saving the map"); await MapPreset.SaveAsync(s, log); return s.Id; }),
+                "reset" => mgr.RunJob($"Fresh map for {s.Config.Name}", async log => { using var _ = s.Exclusive("putting the fresh map back"); await MapPreset.ResetAsync(s, log); return s.Id; }),
                 _ => throw new InvalidOperationException("Save or reset."),
             }));
         }));
@@ -540,6 +559,7 @@ public sealed record ConfigUpdate(string? Name, int? RamMb, bool? AutoRestart, s
     bool? Skins = null, string? SkinsFirst = null, string? MineskinKey = null, bool? HideOwnerCommands = null,
     bool? AllowFastMovement = null, bool? ResetMapOnStart = null,
     string? Connection = null, string? PublicAddress = null, int? GamePort = null, string? GamePassword = null, int? MaxPlayers = null);
+public sealed record FolderRequest(string? Folder);
 public sealed record MigrateRequest(bool ToOffline);
 public sealed record BotSwitch(bool On);
 public sealed record GameRule(string Name, string Value);
