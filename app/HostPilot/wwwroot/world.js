@@ -1,6 +1,7 @@
 import { html, useState, useEffect, useRef } from './vendor/preact-htm.js';
 import { api } from './api.js';
 import { Backdrop } from './ui.js';
+import { BackupCopy, whereIs } from './backups.js';
 
 const fmtSize = b => b > 1 << 30 ? `${(b / (1 << 30)).toFixed(1)} GB` : `${Math.max(1, Math.round(b / (1 << 20)))} MB`;
 const REASONS = { manual: 'Manual', auto: 'Automatic', scheduled: 'Scheduled', 'before-restore': 'Before a restore', 'before-reset-nether': 'Before Nether reset', 'before-reset-end': 'Before End reset', 'before-import': 'Before a world import' };
@@ -48,11 +49,12 @@ export function WorldTab({ server, lines, onJob }) {
           <input type="number" min="1" max="200" value=${config.backupKeep} onChange=${e => saveCfg({ backupKeep: +e.target.value })} /></label>
       </div>
       <p class="sub" style="margin:0 0 10px">Taken while the server runs (saving pauses for a moment). The world, mods and configs; not logs or downloadable libraries.</p>
+      <${BackupCopy} server=${server} backups=${backups} onJob=${onJob} onChanged=${load} />
       ${backups?.length === 0 && html`<p class="sub">No backups yet.</p>`}
       ${backups?.slice(0, 20).map(b => {
-        const reason = b.file.replace(/^\d{8}-\d{6}-/, '').replace(/\.zip$/, '');
+        const reason = b.file.replace(/^\d{8}-\d{6}-/, '').replace(/(-\d+)?\.zip$/, '');
         return html`<div class="list-item">
-          <div class="grow"><b>${new Date(b.time).toLocaleString()}</b><div class="sub">${REASONS[reason] || reason} · ${fmtSize(b.size)}</div></div>
+          <div class="grow"><b>${new Date(b.time).toLocaleString()}</b><div class="sub">${REASONS[reason] || reason} · ${fmtSize(b.size)}${whereIs(b, config.backupCopyTo)}</div></div>
           <button class="btn" disabled=${!stopped} title=${stopped ? '' : 'Stop the server first'}
             onClick=${() => confirm(`Restore the backup from ${new Date(b.time).toLocaleString()}? The world, mods and configs go back to then. The current state is backed up first.`) && job('POST', `/servers/${server.id}/backups/${encodeURIComponent(b.file)}/restore`, undefined, 'Restoring…')}>Restore</button>
         </div>`;

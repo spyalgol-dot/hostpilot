@@ -1,4 +1,5 @@
 import { html, useState, useEffect } from './vendor/preact-htm.js';
+import { BackupCopy, whereIs } from './backups.js';
 import { api } from './api.js';
 import { Icon } from './icons.js';
 import { DangerConfirm } from './world.js';
@@ -119,9 +120,10 @@ export function GameWorldTab({ server, onJob }) {
             <input type="number" min="1" max="200" value=${config.backupKeep} onChange=${e => saveCfg({ backupKeep: +e.target.value })} /></label>
         </div>
         <p class="sub" style="margin:0 0 10px">The save folder only. Taken while the server runs, so a backup can miss the last few minutes before the game's own save.</p>
+        <${BackupCopy} server=${server} backups=${backups} onJob=${onJob} onChanged=${load} />
         ${backups?.length === 0 && html`<p class="sub">No backups yet.</p>`}
         ${backups?.slice(0, 20).map(b => html`<div class="list-item">
-          <div class="grow"><b>${new Date(b.time).toLocaleString()}</b><div class="sub">${fmtSize(b.size)}</div></div>
+          <div class="grow"><b>${new Date(b.time).toLocaleString()}</b><div class="sub">${fmtSize(b.size)}${whereIs(b, config.backupCopyTo)}</div></div>
           <button class="btn" disabled=${!stopped} title=${stopped ? '' : 'Stop the server first'}
             onClick=${() => confirm(`Restore the backup from ${new Date(b.time).toLocaleString()}? The save goes back to then. The current save is backed up first.`)
               && job(`/servers/${server.id}/backups/${encodeURIComponent(b.file)}/restore`, 'Restoring…')}>Restore</button>

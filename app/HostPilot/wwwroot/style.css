@@ -483,7 +483,7 @@ li.on .pal-icon { color: var(--accent); background: var(--accent-soft); }
 .conn-option.on { border-color: var(--accent); background: var(--accent-soft); }
 .conn-option input { margin-top: 3px; }
 .conn-option small { display: block; color: var(--muted); margin-top: 2px; }
-.conn-option small.warn-text { color: var(--warn); }
+small.warn-text, .conn-option small.warn-text { color: var(--warn); }
 .conn-steps { margin: 0 0 10px; padding-left: 20px; color: var(--text-2); display: grid; gap: 6px; }
 .conn-more ul { margin: 6px 0 0; padding-left: 18px; color: var(--text-2); display: grid; gap: 4px; }
 .tune { display: grid; gap: 6px; margin-top: 12px; justify-items: start; }

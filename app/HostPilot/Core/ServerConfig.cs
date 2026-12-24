@@ -51,6 +51,8 @@ public sealed class ServerConfig
     /// <summary>Automatic backup every N hours while running; 0 = off.</summary>
     public int BackupEveryHours { get; set; } = 12;
     public int BackupKeep { get; set; } = 10;
+    /// <summary>A folder that gets a second copy of every backup (a cloud folder, another drive); null = off.</summary>
+    public string? BackupCopyTo { get; set; }
     public List<ScheduledTask> Schedule { get; set; } = [];
     /// <summary>Discord webhook URL for up/down/crash/join/death messages; empty = off.</summary>
     public string? DiscordWebhook { get; set; }
