@@ -4,27 +4,27 @@ import { api } from './api.js';
 const fmtNum = n => n >= 1e6 ? `${(n / 1e6).toFixed(1)}M` : n >= 1e3 ? `${Math.round(n / 1e3)}k` : `${n}`;
 
 /** Modrinth search results with an Install button each (mods or modpacks). */
-export function ModrinthSearch({ mc, type, onPick, picked }) {
+export function ModrinthSearch({ mc, type, loader, what = type === 'mod' ? 'mods' : 'modpacks', onPick, picked }) {
   const [q, setQ] = useState('');
   const [hits, setHits] = useState(null);
   const [err, setErr] = useState('');
   useEffect(() => {
     const t = setTimeout(() => {
       setErr('');
-      api('GET', `/modrinth/search?type=${type}&q=${encodeURIComponent(q)}&mc=${encodeURIComponent(mc || '')}`)
+      api('GET', `/modrinth/search?type=${type}&q=${encodeURIComponent(q)}&mc=${encodeURIComponent(mc || '')}&loader=${loader || ''}`)
         .then(r => setHits(r.hits)).catch(e => setErr(e.message));
     }, 300);
     return () => clearTimeout(t);
-  }, [q, mc, type]);
+  }, [q, mc, type, loader]);
   return html`<div>
-    <input type="text" placeholder=${type === 'mod' ? 'Search Modrinth for mods…' : 'Search Modrinth for modpacks…'} value=${q} onInput=${e => setQ(e.target.value)} />
+    <input type="text" placeholder=${`Search Modrinth for ${what}…`} value=${q} onInput=${e => setQ(e.target.value)} />
     ${err && html`<div class="err">${err}</div>`}
     <div class="hits">
       ${hits?.map(h => html`<div class="hit">
         ${h.icon_url ? html`<img src=${h.icon_url} width="40" height="40" alt="" loading="lazy" />` : html`<span class="avatar">${h.title[0]}</span>`}
         <div class="grow"><b>${h.title}</b> <span class="sub">by ${h.author} · ${fmtNum(h.downloads)} downloads</span>
           <div class="sub clamp">${h.description}</div>
-          ${type === 'mod' && h.client_side === 'required' && html`<span class="badge warn">players need it too</span>`}</div>
+          ${type === 'mod' && what === 'mods' && h.client_side === 'required' && html`<span class="badge warn">players need it too</span>`}</div>
         <button class="btn" disabled=${picked === h.project_id} onClick=${() => onPick(h)}>${picked === h.project_id ? 'Chosen' : type === 'mod' ? 'Install' : 'Choose'}</button>
       </div>`)}
       ${hits?.length === 0 && html`<p class="sub">Nothing found${mc ? ` for ${mc}` : ''}.</p>`}
@@ -54,22 +54,26 @@ export function ModsTab({ server, onJob }) {
     catch (e) { setErr(e.message); }
   };
 
+  const plugins = server.addons === 'plugins';
+  const what = plugins ? 'plugins' : 'mods';
   if (!data) return html`<p class="sub">${err || 'Loading…'}</p>`;
   const running = data.isRunning;
-  const clientOnly = m => m.environment === 'client' || (data.info[m.file]?.serverSide === 'unsupported');
+  const clientOnly = m => !plugins && (m.environment === 'client' || (data.info[m.file]?.serverSide === 'unsupported'));
   return html`
     <div class="row" style="margin-bottom:12px">
-      <button class="btn primary" onClick=${() => setAdding(a => !a)}>${adding ? 'Done adding' : '+ Add mods'}</button>
-      <button class="btn" onClick=${friendPack} title="A .mrpack for the Modrinth app, Prism or CurseForge, and a mods.zip for TLauncher">Make friends' pack</button>
+      <button class="btn primary" onClick=${() => setAdding(a => !a)}>${adding ? 'Done adding' : `+ Add ${what}`}</button>
+      ${plugins
+        ? html`<span class="sub">Friends don't install anything: they join with plain Minecraft.</span>`
+        : html`<button class="btn" onClick=${friendPack} title="A .mrpack for the Modrinth app, Prism or CurseForge, and a mods.zip for TLauncher">Make friends' pack</button>`}
       <span class="spacer"></span>
-      ${running && html`<span class="sub">Stop the server to remove or update mods. New mods apply on the next start.</span>`}
+      ${running && html`<span class="sub">Stop the server to remove or update ${what}. New ${what} apply on the next start.</span>`}
     </div>
     ${err && html`<div class="err">${err}</div>`}
     ${msg && html`<div class="ok" style="margin-bottom:10px">${msg}</div>`}
-    ${adding && html`<div class="card"><${ModrinthSearch} mc=${server.mcVersion} type="mod" onPick=${install} /></div>`}
+    ${adding && html`<div class="card"><${ModrinthSearch} mc=${server.mcVersion} type="mod" loader=${server.loader} what=${what} onPick=${install} /></div>`}
     <div class="card">
       <h3>Installed (${data.mods.length})</h3>
-      ${data.mods.length === 0 && html`<p class="sub">No mods yet.</p>`}
+      ${data.mods.length === 0 && html`<p class="sub">No ${what} yet.</p>`}
       ${data.mods.map(m => {
         const info = data.info[m.file];
         return html`<div class=${`list-item ${m.enabled ? '' : 'off'}`}>

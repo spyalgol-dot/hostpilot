@@ -118,7 +118,8 @@ public static class Backups
         };
         log.Report("Backing up first…");
         await CreateAsync(s, $"before-reset-{dim}", null);
-        foreach (var d in new[] { Path.Combine(s.WorldDir, "dimensions", "minecraft", modern), Path.Combine(s.WorldDir, legacy) })
+        foreach (var d in new[] { Path.Combine(s.WorldDir, "dimensions", "minecraft", modern), Path.Combine(s.WorldDir, legacy) }
+                     .Concat(s.DimensionsBesideWorld().Where(d => d.inside == legacy).Select(d => d.beside)))
             if (Directory.Exists(d)) Directory.Delete(d, true);
         log.Report($"The {dim} will regenerate the next time someone goes there.");
     }
@@ -136,11 +137,14 @@ public static class Backups
             await Task.Run(() =>
             {
                 using var zip = ZipFile.Open(file, ZipArchiveMode.Create);
-                foreach (var f in Directory.EnumerateFiles(s.WorldDir, "*", SearchOption.AllDirectories))
+                var world = Path.GetFileName(s.WorldDir);
+                // Laid out the way plain Minecraft does, so the .zip opens in singleplayer and on any server.
+                foreach (var (from, to) in s.DimensionsBesideWorld().Select(d => (d.beside, $"{world}/{d.inside}")).Prepend((s.WorldDir, world)))
+                foreach (var f in Directory.EnumerateFiles(from, "*", SearchOption.AllDirectories))
                 {
                     if (f.EndsWith("session.lock")) continue;
                     using var src = new FileStream(f, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
-                    using var dst = zip.CreateEntry(Path.GetRelativePath(s.Dir, f).Replace('\\', '/')).Open();
+                    using var dst = zip.CreateEntry($"{to}/{Path.GetRelativePath(from, f).Replace('\\', '/')}").Open();
                     src.CopyTo(dst);
                 }
             });

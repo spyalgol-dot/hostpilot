@@ -82,7 +82,8 @@ public static class WebHost
                 return null;
             }));
         }));
-        api.MapGet("/versions", () => Try(async () => Results.Ok(await Versions.FabricReleasesAsync())));
+        api.MapGet("/server-types", () => ServerTypes.All.Select(t => new { id = t.Id, name = t.Name, about = t.About, addons = t.AddonDir }));
+        api.MapGet("/versions", (string? type) => Try(async () => Results.Ok(await ServerTypes.VersionsAsync(type ?? "fabric"))));
         api.MapGet("/tailscale", async () =>
         {
             var ts = Tailscale.Installed ? await Tailscale.StatusAsync() : null;
@@ -126,7 +127,7 @@ public static class WebHost
 
         api.MapPost("/servers", (CreateRequest req) => Results.Ok(mgr.RunJob($"Create {req.Name}", async log =>
         {
-            var dir = await Creator.CreateFabricAsync(req, log);
+            var dir = await Creator.CreateMinecraftAsync(req with { LoaderVersion = null }, log);
             return mgr.Add(dir).Id;
         })));
         api.MapGet("/import/automcs", () => AutoMcsImport.Scan());

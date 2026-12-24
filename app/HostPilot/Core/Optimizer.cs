@@ -15,17 +15,20 @@ public static class Optimizer
         ("chunky", "pre-generate the world ahead of players"),
     ];
 
-    public static async Task InstallAsync(string mc, string modsDir, IProgress<string> log, CancellationToken ct = default)
+    /// <summary>The ones that also exist for NeoForge and Forge. Big modpacks bring their own; this is for fresh servers.</summary>
+    static readonly string[] OnForge = ["lithium", "ferrite-core", "scalablelux", "spark", "chunky"];
+
+    public static async Task InstallAsync(string mc, string loader, string modsDir, IProgress<string> log, CancellationToken ct = default)
     {
-        if (!Directory.GetFiles(modsDir, "fabric-api*.jar").Any())
+        if (loader == "fabric" && !Directory.GetFiles(modsDir, "fabric-api*.jar").Any())
             await Try("fabric-api", "needed by most mods");
-        foreach (var (slug, why) in Mods) await Try(slug, why);
+        foreach (var (slug, why) in Mods.Where(m => loader == "fabric" || OnForge.Contains(m.Slug))) await Try(slug, why);
 
         async Task Try(string slug, string why)
         {
             try
             {
-                var file = await Modrinth.InstallLatestAsync(slug, mc, "fabric", modsDir, ct);
+                var file = await Modrinth.InstallLatestAsync(slug, mc, loader, modsDir, ct);
                 log.Report($"Added {file} ({why}).");
             }
             catch (Exception e) when (e is InvalidOperationException or HttpRequestException)

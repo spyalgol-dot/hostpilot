@@ -2,11 +2,12 @@ using System.IO.Compression;
 using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
 
 namespace HostPilot.Core;
 
 /// <summary>
-/// A server's mods folder: what's installed (read from each jar's fabric.mod.json), what Modrinth knows about
+/// A server's mods or plugins folder: what's installed (read from each jar's own description), what Modrinth knows about
 /// each file (by hash), updates, installs with dependencies, and the pack friends need to join.
 /// Removed or replaced jars are moved to the server's backup folder, never deleted.
 /// </summary>
@@ -18,12 +19,15 @@ public static class Mods
     public sealed record Installed(string File, bool Enabled, string? Id, string Name, string? Version, string Environment,
         long Size, string Sha1);
 
-    static string ModsDir(ServerInstance s) => Path.Combine(s.Dir, "mods");
+    static string ModsDir(ServerInstance s) => Path.Combine(s.Dir, ServerTypes.AddonDir(s.Config)
+        ?? throw new InvalidOperationException("A Vanilla server takes no mods or plugins. Make a Fabric or Paper server for those."));
 
     public static List<Installed> List(ServerInstance s)
     {
+        if (ServerTypes.AddonDir(s.Config) == null) return [];
         var dir = ModsDir(s);
         if (!Directory.Exists(dir)) return [];
+        var plugins = ServerTypes.AddonDir(s.Config) == "plugins";
         var list = new List<Installed>();
         foreach (var f in Directory.GetFiles(dir).Where(f => f.EndsWith(".jar") || f.EndsWith(".jar.disabled")))
         {
@@ -32,10 +36,12 @@ public static class Mods
             try
             {
                 using var zip = ZipFile.OpenRead(f);
-                if (zip.GetEntry("fabric.mod.json") is { } e)
+                // One jar can be a mod and a plugin at once (Chunky, spark): read the part this server uses.
+                if ((plugins ? DescribePlugin(zip) : DescribeForge(zip)) is { } d)
+                    (id, name, version) = (d.Id, d.Name, d.Version);
+                else if (Text(zip, "fabric.mod.json") is { } text)
                 {
-                    using var r = new StreamReader(e.Open());
-                    var json = JsonNode.Parse(r.ReadToEnd(), documentOptions: Lenient);
+                    var json = JsonNode.Parse(text, documentOptions: Lenient);
                     id = (string?)json?["id"];
                     name = (string?)json?["name"] ?? id ?? name;
                     version = (string?)json?["version"];
@@ -46,6 +52,38 @@ public static class Mods
             list.Add(new Installed(Path.GetFileName(f), f.EndsWith(".jar"), id, name, version, env, new FileInfo(f).Length, Sha1(f)));
         }
         return list.OrderBy(m => m.Name, StringComparer.OrdinalIgnoreCase).ToList();
+    }
+
+    internal sealed record Description(string? Id, string Name, string? Version);
+
+    static string? Text(ZipArchive zip, string entry)
+    {
+        if (zip.GetEntry(entry) is not { } e) return null;
+        using var r = new StreamReader(e.Open());
+        return r.ReadToEnd();
+    }
+
+    /// <summary>A Paper, Spigot or Bukkit plugin's plugin.yml. Only its top-level name and version are needed.</summary>
+    static Description? DescribePlugin(ZipArchive zip)
+    {
+        if ((Text(zip, "paper-plugin.yml") ?? Text(zip, "plugin.yml")) is not { } yml) return null;
+        string? Value(string key) => Regex.Match(yml, $@"^{key}:[ \t]*(['""]?)(.+?)\1[ \t]*(?:#.*)?\r?$", RegexOptions.Multiline) is { Success: true } m ? m.Groups[2].Value : null;
+        return Value("name") is { } name ? new(name.ToLowerInvariant(), name, Value("version")) : null;
+    }
+
+    /// <summary>A NeoForge or Forge mod's mods.toml: the first [[mods]] entry.</summary>
+    static Description? DescribeForge(ZipArchive zip)
+    {
+        if ((Text(zip, "META-INF/neoforge.mods.toml") ?? Text(zip, "META-INF/mods.toml")) is not { } toml) return null;
+        var at = toml.IndexOf("[[mods]]", StringComparison.Ordinal);
+        if (at < 0) return null;
+        string? Value(string key) => Regex.Match(toml[at..], $@"^\s*{key}\s*=\s*([""'])(.*?)\1", RegexOptions.Multiline) is { Success: true } m ? m.Groups[2].Value : null;
+        if (Value("modId") is not { } id) return null;
+        var version = Value("version");
+        // "${file.jarVersion}" means: look in the jar's manifest.
+        if (version?.Contains("${") == true)
+            version = Regex.Match(Text(zip, "META-INF/MANIFEST.MF") ?? "", @"^Implementation-Version:\s*(\S+)", RegexOptions.Multiline) is { Success: true } m ? m.Groups[1].Value : null;
+        return new(id, Value("displayName") ?? id, version);
     }
 
     static string Sha1(string path)
@@ -64,7 +102,7 @@ public static class Mods
         var latest = await PostAsync("/version_files/update", new JsonObject
         {
             ["hashes"] = hashes.DeepClone(), ["algorithm"] = "sha1",
-            ["loaders"] = new JsonArray("fabric"), ["game_versions"] = new JsonArray(s.Config.McVersion),
+            ["loaders"] = Strings(ServerTypes.Loaders(s.Config)), ["game_versions"] = new JsonArray(s.Config.McVersion),
         }, ct);
         var projectIds = current.Select(kv => (string?)kv.Value?["project_id"]).OfType<string>().Distinct().ToList();
         var projects = new Dictionary<string, JsonNode>();
@@ -79,7 +117,9 @@ public static class Mods
             if (current[m.Sha1] is not JsonObject v) continue;
             var pid = (string)v["project_id"]!;
             var p = projects.GetValueOrDefault(pid);
-            var newer = latest[m.Sha1] is JsonObject l && (string?)l["id"] != (string?)v["id"] ? l : null;
+            var newer = latest[m.Sha1] is JsonObject l && (string?)l["id"] != (string?)v["id"]
+                        // a plugin's Paper and Spigot files of one release aren't an update to each other
+                        && (string?)l["version_number"] != (string?)v["version_number"] ? l : null;
             result[m.File] = new JsonObject
             {
                 ["projectId"] = pid,
@@ -94,6 +134,8 @@ public static class Mods
         return result;
     }
 
+    static JsonArray Strings(IEnumerable<string> list) => new(list.Select(x => (JsonNode)x).ToArray());
+
     static async Task<JsonObject> PostAsync(string path, JsonObject body, CancellationToken ct)
     {
         using var res = await Http.Client.PostAsync(Api + path,
@@ -102,11 +144,21 @@ public static class Mods
         return Json.ParseOrNull(await res.Content.ReadAsStringAsync(ct)) as JsonObject ?? [];
     }
 
-    public static async Task<JsonNode?> SearchAsync(string query, string mc, string type, CancellationToken ct = default)
+    /// <summary>Modrinth's filters: inside one list any may match, and every list has to.</summary>
+    internal static List<string[]> Facets(string mc, string type, string loader)
     {
-        var facets = new List<string[]> { new[] { "categories:fabric" }, new[] { $"project_type:{type}" } };
+        var plugins = ServerTypes.Find(loader)?.HasPlugins == true;
+        var loaders = type == "modpack" ? ["fabric", "neoforge", "forge"] : ServerTypes.Loaders(new ServerConfig { Loader = loader });
+        // Modrinth lists plugins as mods too; "plugin" is asked for as well in case that changes.
+        var facets = new List<string[]> { loaders.Select(l => $"categories:{l}").ToArray(), plugins ? ["project_type:mod", "project_type:plugin"] : [$"project_type:{type}"] };
         if (mc.Length > 0) facets.Add([$"versions:{mc}"]);
         if (type == "mod") facets.Add(["server_side:required", "server_side:optional"]);
+        return facets;
+    }
+
+    public static async Task<JsonNode?> SearchAsync(string query, string mc, string type, string loader = "fabric", CancellationToken ct = default)
+    {
+        var facets = Facets(mc, type, loader);
         var url = $"{Api}/search?limit=30&index=relevance&query={Uri.EscapeDataString(query)}&facets={Uri.EscapeDataString(JsonSerializer.Serialize(facets))}";
         return await Http.GetJsonAsync<JsonNode>(url, ct);
     }
@@ -115,21 +167,23 @@ public static class Mods
     public static async Task InstallAsync(ServerInstance s, string project, IProgress<string> log, CancellationToken ct = default)
     {
         var have = (await LookupAsync(s, List(s), ct)).Select(kv => (string?)kv.Value?["projectId"]).OfType<string>().ToHashSet();
+        var loaders = ServerTypes.Loaders(s.Config);
+        Directory.CreateDirectory(ModsDir(s)); // an imported server may not have the folder yet
         var queue = new Queue<string>([project]);
         var seen = new HashSet<string>();
         while (queue.Count > 0)
         {
             var p = queue.Dequeue();
             if (!seen.Add(p)) continue;
-            var v = await Modrinth.LatestVersionAsync(p, s.Config.McVersion, "fabric", ct)
-                    ?? throw new InvalidOperationException($"{p} has no Fabric {s.Config.McVersion} version on Modrinth.");
+            var v = await Modrinth.LatestVersionAsync(p, s.Config.McVersion, loaders, ct)
+                    ?? throw new InvalidOperationException($"{p} has no {ServerTypes.Find(s.Config.Loader)?.Name ?? s.Config.Loader} {s.Config.McVersion} version on Modrinth.");
             var pid = (string)v["project_id"]!;
             if (have.Contains(pid))
             {
                 if (p != project) continue; // dependency already there
-                throw new InvalidOperationException("That mod is already installed.");
+                throw new InvalidOperationException("That's already installed.");
             }
-            var file = await Modrinth.InstallLatestAsync(pid, s.Config.McVersion, "fabric", ModsDir(s), ct);
+            var file = await Modrinth.InstallAsync(v, ModsDir(s), ct);
             have.Add(pid);
             log.Report($"Installed {file}.");
             foreach (var d in v["dependencies"]?.AsArray().OfType<JsonObject>() ?? [])
@@ -142,18 +196,27 @@ public static class Mods
     {
         var mod = List(s).FirstOrDefault(m => m.File == file) ?? throw new InvalidOperationException("No such mod.");
         var info = (await LookupAsync(s, [mod], ct))[file] ?? throw new InvalidOperationException("That mod isn't on Modrinth.");
-        if ((string?)info["updateId"] == null) throw new InvalidOperationException("It's already the newest version.");
-        Retire(s, file);
-        await Modrinth.InstallLatestAsync((string)info["projectId"]!, s.Config.McVersion, "fabric", ModsDir(s), ct);
+        if ((string?)info["updateId"] is not { } updateId) throw new InvalidOperationException("It's already the newest version.");
+        var update = await Modrinth.VersionAsync(updateId, ct);
+        var kept = Retire(s, file);
+        try { await Modrinth.InstallAsync(update, ModsDir(s), ct); }
+        catch
+        {
+            // The download failed: put the old one back, or the server would start without it.
+            File.Copy(kept, Path.Combine(ModsDir(s), file), true);
+            throw;
+        }
     }
 
-    /// <summary>Moves a jar out of mods/ into the server's backups, so removing is undoable.</summary>
-    public static void Retire(ServerInstance s, string file)
+    /// <summary>Moves a jar out of the server into its backups, so removing is undoable. Returns where it went.</summary>
+    public static string Retire(ServerInstance s, string file)
     {
         var src = SafeFile(s, file);
         var dest = Path.Combine(Paths.Backups, s.Id, "removed-mods");
         Directory.CreateDirectory(dest);
-        File.Move(src, Path.Combine(dest, $"{DateTime.Now:yyyyMMdd-HHmmss}-{Path.GetFileName(src)}"), true);
+        var kept = Path.Combine(dest, $"{DateTime.Now:yyyyMMdd-HHmmss}-{Path.GetFileName(src)}");
+        File.Move(src, kept, true);
+        return kept;
     }
 
     public static void SetEnabled(ServerInstance s, string file, bool enabled)
@@ -173,18 +236,29 @@ public static class Mods
 
     // ---------- modpacks ----------
 
-    /// <summary>Makes a new server from a Modrinth .mrpack (Fabric packs): server-side files, then overrides.</summary>
+    /// <summary>Makes a new server from a Modrinth .mrpack (Fabric, NeoForge or Forge): server-side files, then overrides.</summary>
     public static async Task<string> InstallPackAsync(string mrpack, string name, int ramMb, int port, bool cracked, IProgress<string> log, CancellationToken ct = default)
     {
         using var zip = ZipFile.OpenRead(mrpack);
         var index = JsonNode.Parse(zip.GetEntry("modrinth.index.json")?.Open() ?? throw new InvalidOperationException("Not a Modrinth pack (no modrinth.index.json)."))!;
         var deps = index["dependencies"]!.AsObject();
         var mc = (string?)deps["minecraft"] ?? throw new InvalidOperationException("The pack doesn't say its Minecraft version.");
-        if (deps["fabric-loader"] == null)
-            throw new InvalidOperationException("Only Fabric modpacks are supported for now (this one uses " +
-                string.Join(", ", deps.Select(d => d.Key).Where(k => k != "minecraft")) + ").");
+        var (type, build) = ServerTypes.ForPack(deps);
 
-        var dir = await Creator.CreateFabricAsync(new CreateRequest(name, mc, ramMb, port, cracked, true, Optimize: false), log, ct);
+        var dir = await Creator.CreateMinecraftAsync(new CreateRequest(name, mc, ramMb, port, cracked, true, Optimize: false, type, build), log, ct);
+        try { await FillFromPackAsync(zip, index, dir, port, cracked, log, ct); }
+        catch
+        {
+            // Half a pack isn't a server: a retry would otherwise leave a broken folder behind each time.
+            try { Directory.Delete(dir, true); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+            throw;
+        }
+        File.Copy(mrpack, Path.Combine(dir, "modpack.mrpack"), true); // friends import this same file
+        return dir;
+    }
+
+    static async Task FillFromPackAsync(ZipArchive zip, JsonNode index, string dir, int port, bool cracked, IProgress<string> log, CancellationToken ct)
+    {
         var files = index["files"]!.AsArray().OfType<JsonObject>()
             .Where(f => (string?)f["env"]?["server"] != "unsupported").ToList();
         var done = 0;
@@ -194,8 +268,7 @@ public static class Mods
             var dest = Path.GetFullPath(Path.Combine(dir, rel));
             if (!dest.StartsWith(Path.GetFullPath(dir) + Path.DirectorySeparatorChar)) continue; // path escapes the server folder
             Directory.CreateDirectory(Path.GetDirectoryName(dest)!);
-            var url = (string)f["downloads"]!.AsArray()[0]!;
-            await Http.DownloadAsync(url, dest, (string?)f["hashes"]?["sha1"], null, ct);
+            await DownloadAnyAsync(f["downloads"]!.AsArray().Select(u => (string?)u).OfType<string>().ToList(), dest, (string?)f["hashes"]?["sha1"], ct);
             log.Report($"  {++done}/{files.Count} {Path.GetFileName(rel)}");
         }
         foreach (var prefix in new[] { "overrides/", "server-overrides/" })
@@ -206,15 +279,41 @@ public static class Mods
             Directory.CreateDirectory(Path.GetDirectoryName(dest)!);
             e.ExtractToFile(dest, true);
         }
-        File.Copy(mrpack, Path.Combine(dir, "modpack.mrpack"), true); // friends import this same file
+        KeepHostSettings(Path.Combine(dir, "server.properties"), port, cracked);
         log.Report($"Installed {files.Count} files from the pack.");
-        return dir;
+    }
+
+    /// <summary>
+    /// A pack can bring its own server.properties (a skyblock pack needs its world type). The host's own choices stay on
+    /// top: the port, who may join, and never a console password the pack's author knows.
+    /// </summary>
+    internal static void KeepHostSettings(string path, int port, bool cracked)
+    {
+        var props = PropertiesFile.Load(path);
+        props.Set("server-port", port.ToString());
+        props.Set("online-mode", cracked ? "false" : "true");
+        props.Set("enforce-secure-profile", cracked ? "false" : "true");
+        props.Set("white-list", "false");
+        props.Set("rcon.password", ""); // empty: HostPilot makes a random one before the first start
+        props.Save(path);
+    }
+
+    /// <summary>Packs can list several addresses for one file; the next is tried when one is down.</summary>
+    static async Task DownloadAnyAsync(List<string> urls, string dest, string? sha1, CancellationToken ct)
+    {
+        for (var i = 0; ; i++)
+            try
+            {
+                await Http.DownloadAsync(urls.ElementAtOrDefault(i) ?? throw new InvalidOperationException($"The pack has no address for {Path.GetFileName(dest)}."), dest, sha1, null, ct);
+                return;
+            }
+            catch (Exception e) when (i + 1 < urls.Count && (e is HttpRequestException or InvalidOperationException)) { }
     }
 
     public static async Task<string> DownloadPackAsync(string project, string mc, CancellationToken ct = default)
     {
-        var v = await Modrinth.LatestVersionAsync(project, mc, "fabric", ct)
-                ?? throw new InvalidOperationException("That modpack has no Fabric version for this Minecraft version.");
+        var v = await Modrinth.LatestVersionAsync(project, mc, ["fabric", "neoforge", "forge"], ct)
+                ?? throw new InvalidOperationException("That modpack has no Fabric, NeoForge or Forge version.");
         var file = v["files"]!.AsArray().OfType<JsonObject>().First(f => ((string)f["filename"]!).EndsWith(".mrpack"));
         var dest = Path.Combine(Paths.Cache, "packs", (string)file["filename"]!);
         Directory.CreateDirectory(Path.GetDirectoryName(dest)!);
@@ -230,6 +329,9 @@ public static class Mods
     /// </summary>
     public static async Task<string> FriendPackAsync(ServerInstance s, IProgress<string> log, CancellationToken ct = default)
     {
+        var type = ServerTypes.Find(s.Config.Loader);
+        if (ServerTypes.AddonDir(s.Config) != "mods")
+            throw new InvalidOperationException("Friends don't need anything for this server: they join with plain Minecraft.");
         var outDir = Path.Combine(Paths.Root, "friend-packs", s.Id);
         if (Directory.Exists(outDir)) Directory.Delete(outDir, true);
         Directory.CreateDirectory(outDir);
@@ -268,7 +370,7 @@ public static class Mods
             {
                 ["formatVersion"] = 1, ["game"] = "minecraft", ["versionId"] = "1.0.0", ["name"] = s.Config.Name,
                 ["files"] = files,
-                ["dependencies"] = new JsonObject { ["minecraft"] = s.Config.McVersion, ["fabric-loader"] = s.Config.LoaderVersion ?? "*" },
+                ["dependencies"] = new JsonObject { ["minecraft"] = s.Config.McVersion, [type?.Id is "neoforge" or "forge" ? type.Id : "fabric-loader"] = s.Config.LoaderVersion ?? "*" },
             };
             using var pack = ZipFile.Open(Path.Combine(outDir, $"{s.Id}.mrpack"), ZipArchiveMode.Create);
             using (var w = new StreamWriter(pack.CreateEntry("modrinth.index.json").Open()))

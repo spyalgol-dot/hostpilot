@@ -384,7 +384,7 @@ export function Players({ server, live, dispatch }) {
   const player = list?.find(p => p.uuid === selected);
   return html`<div class="players">
     <div class="plist">
-      ${!server.linkSupported && html`<p class="sub">Full player control needs a Fabric 26.3 server. You can still op, ban and whitelist here.</p>`}
+      ${!server.linkSupported && html`<p class="sub">Live inventories and full player control need a Fabric 26.3 server. You can still op, ban and whitelist here.</p>`}
       ${server.linkSupported && !server.linked && server.state === 'running' && html`<p class="sub">Connecting to the server…</p>`}
       ${err && html`<div class="err">${err}</div>`}
       ${list?.length === 0 && html`<p class="sub">Nobody has joined yet.</p>`}

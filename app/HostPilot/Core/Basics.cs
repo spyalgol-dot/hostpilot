@@ -168,8 +168,17 @@ public static class Http
         catch (JsonException) { throw new InvalidOperationException($"{site} sent back something that isn't the data HostPilot expected. Try again in a minute."); }
     }
 
-    /// <summary>Download to dest (via a temp file), checking sha1 when given.</summary>
-    public static async Task DownloadAsync(string url, string dest, string? sha1 = null,
+    /// <summary>The kind of checksum, told by its length: each site publishes its own (Mojang sha1, Paper sha256, Purpur md5).</summary>
+    internal static HashAlgorithmName ChecksumKind(string? checksum) => checksum?.Length switch
+    {
+        32 => HashAlgorithmName.MD5,
+        64 => HashAlgorithmName.SHA256,
+        128 => HashAlgorithmName.SHA512,
+        _ => HashAlgorithmName.SHA1,
+    };
+
+    /// <summary>Download to dest (via a temp file), checking the checksum (md5, sha1, sha256 or sha512) when given.</summary>
+    public static async Task DownloadAsync(string url, string dest, string? checksum = null,
         IProgress<string>? log = null, CancellationToken ct = default, Action<HttpRequestMessage>? configure = null)
     {
         using var req = new HttpRequestMessage(HttpMethod.Get, url);
@@ -178,7 +187,7 @@ public static class Http
         res.EnsureSuccessStatusCode();
         var total = res.Content.Headers.ContentLength;
         var tmp = dest + ".part";
-        using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA1);
+        using var hash = IncrementalHash.CreateHash(ChecksumKind(checksum));
         await using (var src = await res.Content.ReadAsStreamAsync(ct))
         await using (var dst = File.Create(tmp))
         {
@@ -198,7 +207,7 @@ public static class Http
             }
         }
         var got = Convert.ToHexString(hash.GetHashAndReset()).ToLowerInvariant();
-        if (sha1 != null && !string.Equals(got, sha1, StringComparison.OrdinalIgnoreCase))
+        if (checksum != null && !string.Equals(got, checksum, StringComparison.OrdinalIgnoreCase))
         {
             File.Delete(tmp);
             throw new InvalidOperationException($"Download of {Path.GetFileName(dest)} was corrupted (checksum mismatch).");

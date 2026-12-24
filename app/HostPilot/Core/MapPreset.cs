@@ -19,6 +19,8 @@ public static class MapPreset
         var temp = Dir(s) + ".new";
         if (Directory.Exists(temp)) Directory.Delete(temp, true);
         WorldImport.Copy(s.WorldDir, temp);
+        // Paper's separate Nether and End go inside, as in plain Minecraft; Paper moves them out again when it starts.
+        foreach (var (beside, inside) in s.DimensionsBesideWorld()) WorldImport.Copy(beside, Path.Combine(temp, inside));
         if (Directory.Exists(Dir(s))) Directory.Delete(Dir(s), true);
         Directory.Move(temp, Dir(s));
         log.Report("Saved. \"Reset to the preset\" now brings the map back to exactly this.");
@@ -35,6 +37,7 @@ public static class MapPreset
         if (Directory.Exists(temp)) Directory.Delete(temp, true);
         WorldImport.Copy(Dir(s), temp); // copy first: a failed copy never leaves the server without a world
         if (Directory.Exists(world)) Directory.Delete(world, true);
+        foreach (var (beside, _) in s.DimensionsBesideWorld()) Directory.Delete(beside, true);
         Directory.Move(temp, world);
         log.Report("Fresh map ready.");
     });
