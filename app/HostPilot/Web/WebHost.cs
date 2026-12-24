@@ -145,6 +145,26 @@ public static class WebHost
             })));
         }));
 
+        // Moving in from another host: the download arrives as the raw request body, or the panel names a folder on this PC.
+        api.MapPost("/move-in/upload", (HttpContext ctx, CancellationToken ct) => Try(async () => // with only a context, ASP.NET would drop the answer
+        {
+            ctx.Features.Get<Microsoft.AspNetCore.Http.Features.IHttpMaxRequestBodySizeFeature>()!.MaxRequestBodySize = MoveIn.MaxUpload;
+            var file = MoveIn.NewUpload();
+            try
+            {
+                await using (var f = File.Create(file)) await ctx.Request.Body.CopyToAsync(f, ct);
+                return Results.Ok(await MoveIn.LookAsync(file, ct));
+            }
+            finally { File.Delete(file); }
+        }));
+        api.MapPost("/move-in/folder", (HttpContext ctx, PathRequest req) => Try(async () => Results.Ok(await MoveIn.LookAsync(MoveIn.CheckFolder(req.Path), ctx.RequestAborted))));
+        api.MapPost("/move-in/forget", (IdRequest req) => { MoveIn.Forget(req.Id ?? ""); return Results.Ok(); });
+        api.MapPost("/move-in/create", (MoveIn.Request req) => Try(() =>
+        {
+            MoveIn.Check(req);
+            return Task.FromResult(Results.Ok(mgr.RunJob($"Move {req.Name} in", async log => await MoveIn.CreateAsync(mgr, req, log))));
+        }));
+
         var one = api.MapGroup("/servers/{id}");
         one.MapPost("/start", (string id) => Try(async () =>
         {
@@ -553,6 +573,7 @@ public static class WebHost
 }
 
 public sealed record ImportRequest(string Folder);
+public sealed record IdRequest(string? Id);
 public sealed record CommandRequest(string Command);
 public sealed record ConfigUpdate(string? Name, int? RamMb, bool? AutoRestart, string? ExtraJvmArgs, string? JavaPath,
     bool? TailscaleOnly, bool? LockNames, int? SleepAfterMinutes, int? BackupEveryHours, int? BackupKeep,
