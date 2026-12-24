@@ -668,3 +668,6 @@ textarea.code { flex: 1; min-height: 420px; font: 12.5px/1.5 var(--mono); resize
 .qr-row textarea { width: 100%; margin-bottom: 8px; }
 .qr { width: 220px; flex: none; background: #fff; border-radius: var(--radius); }
 .qr path { fill: #000; }
+.invite-steps { max-height: 320px; overflow: auto; }
+.invite-steps li::marker { font-weight: 650; }
+.invite-steps code { display: inline-block; margin-top: 4px; overflow-wrap: anywhere; }

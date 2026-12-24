@@ -355,6 +355,27 @@ public static class Mods
 
     // ---------- what friends need ----------
 
+    /// <summary>Mods that only run on the server, or that let friends without them in.</summary>
+    static readonly string[] FriendsCanSkip = ["hostpilot-link", "fabric-api", "fabric-language-kotlin"];
+
+    /// <summary>
+    /// Whether friends must install mods to join. Modrinth says which side a mod runs on; without an answer (offline, or a
+    /// mod it doesn't know) the jar's own word counts, and one that says nothing counts as needed.
+    /// </summary>
+    public static async Task<bool> FriendsNeedModsAsync(ServerInstance s, CancellationToken ct = default)
+    {
+        if (ServerTypes.AddonDir(s.Config) != "mods") return false;
+        var mods = List(s).Where(m => m.Enabled && !FriendsCanSkip.Contains(m.Id) && m.Environment != "server").ToList();
+        if (mods.Count == 0) return false;
+        JsonObject info;
+        try { info = await ModrinthFacts(s, mods, ct); }
+        catch (Exception e) when (e is HttpRequestException or TaskCanceledException or JsonException or InvalidOperationException && !ct.IsCancellationRequested) { return true; }
+        return mods.Any(m => (string?)info[m.File]?["clientSide"] is not ("optional" or "unsupported"));
+    }
+
+    /// <summary>LookupAsync; tests answer for Modrinth.</summary>
+    internal static Func<ServerInstance, List<Installed>, CancellationToken, Task<JsonObject>> ModrinthFacts = LookupAsync;
+
     /// <summary>
     /// The files friends need to join: the original .mrpack if the server came from one, otherwise a fresh .mrpack
     /// listing every client-side mod that's on Modrinth, plus a mods.zip with the same jars for launchers like TLauncher.
