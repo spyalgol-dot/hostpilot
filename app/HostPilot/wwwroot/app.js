@@ -423,7 +423,7 @@ function NewMinecraftServer({ onClose, onCreated, picker }) {
     </div>
     <${RamSlider} value=${f.ramMb} onChange=${v => set('ramMb', v)} system=${system} />
     <${Check} checked=${f.allowCracked} onChange=${v => set('allowCracked', v)}
-      label="Allow TLauncher (non-premium) players" hint="Turns off Mojang login checks. Keep the server reachable only over Tailscale, ZeroTier or Radmin VPN." />
+      label="Allow TLauncher (non-premium) players" hint=${`Turns off Mojang login checks. Keep the server reachable only over Tailscale, ZeroTier or Radmin VPN.${mode === 'fresh' && f.loader !== 'fabric' ? " This server type can't lock names to accounts, so anyone you let in could join under any name, yours too." : ''}`} />
     ${mode === 'fresh' && type?.addons === 'mods' && html`<${Check} checked=${f.optimize} onChange=${v => set('optimize', v)}
       label="Add performance mods (recommended)" hint=${`${{ fabric: 'Lithium, C2ME, FerriteCore, ScalableLux, Krypton, spark and Chunky', neoforge: 'Lithium, FerriteCore, ScalableLux, spark and Chunky', forge: 'FerriteCore, spark and Chunky' }[f.loader]}, where they exist for this version. Server-side only: players don't need them.`} />`}
     <${Check} checked=${f.acceptEula} onChange=${v => set('acceptEula', v)}
