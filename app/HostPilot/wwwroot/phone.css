@@ -1,0 +1,21 @@
+/* The phone panel: one column, big buttons. Colours and type come from style.css. */
+html, body { height: auto; min-height: 100%; overflow: auto; }
+body { font-size: 16px; }
+#phone { max-width: 640px; margin: 0 auto; padding: max(14px, env(safe-area-inset-top)) 14px calc(24px + env(safe-area-inset-bottom)); }
+#phone header { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; }
+#phone header h1 { flex: 1; min-width: 0; margin: 0; font: 650 20px var(--display); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#phone .btn { min-height: 46px; padding: 8px 16px; font-size: 16px; }
+#phone input { min-height: 46px; font-size: 16px; min-width: 0; width: 100%; }
+#phone form { display: flex; gap: 8px; margin-top: 10px; }
+.p-server { display: flex; align-items: center; gap: 12px; width: 100%; padding: 16px; margin-bottom: 10px; text-align: left; font: inherit; color: inherit;
+  background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-lg); }
+.p-server .grow { min-width: 0; }
+.p-acts { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.p-list { list-style: none; margin: 0; padding: 0; overflow-wrap: anywhere; }
+.p-list li { padding: 6px 0; }
+.p-list li.player { display: flex; align-items: center; gap: 8px; }
+.p-list li.player span { flex: 1; }
+.p-chat { max-height: 45vh; overflow: auto; }
+.p-log { max-height: 45vh; overflow: auto; margin: 0; padding: 10px; font: 12px/1.5 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; background: var(--console-bg); color: var(--console-text); border-radius: var(--radius); }
+.p-note { padding: 12px 14px; margin-bottom: 12px; border-radius: var(--radius); background: var(--info-soft); border: 1px solid var(--info-line); }
+.p-note.bad { background: var(--danger-soft); border-color: var(--danger-line); }

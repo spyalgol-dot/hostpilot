@@ -4,6 +4,7 @@ import { Players } from './players.js';
 import { ModsTab, ModrinthSearch } from './mods.js';
 import { WorldTab, CrashBox, DiscordCard } from './world.js';
 import { SharedAlert, GetSharedWorld } from './shared.js';
+import { PeopleDialog } from './people.js';
 import { Overview, GameOverview, health } from './overview.js';
 import { HowFriendsJoin, GameWorldTab, CopyAddress } from './games.js';
 import { FilesTab } from './files.js';
@@ -1086,6 +1087,7 @@ const Sidebar = memo(function Sidebar({ servers, selected, page, live, system, m
         <button class="side-tool" onClick=${() => onOpen('assist')} title="Help with setting up and fixing servers"><${Icon} name="sparkle" size=${15} /><span class="grow">Assistant</span></button>
         <button class=${`side-tool ${page === 'setup' ? 'on' : ''}`} onClick=${onSetup} title="Free AI, the Bot, ways for friends to join">
           <${Icon} name="toolbox" size=${15} /><span class="grow">Setup & extras</span>${missing > 0 && html`<span class="side-badge" title=${`${missing} to set up`}>${missing}</span>`}</button>
+        <button class="side-tool" onClick=${() => onOpen('people')} title="Use HostPilot from your phone, or let a friend help"><${Icon} name="players" size=${15} /><span class="grow">Phone and helpers</span></button>
         <button class="side-tool" onClick=${() => system?.botInstalled ? onOpen('bot') : onSetup()} title="The AI player that plays with everyone">
           <${Icon} name="user" size=${15} /><span class="grow">Bot player</span><span class="sub">${botNote}</span></button>
       </div>
@@ -1172,6 +1174,7 @@ function App() {
       { label: 'Setup & extras', icon: 'toolbox', run: openSetup, keywords: 'install free ai ollama bot tailscale java steamcmd missing' },
       { label: 'New server', icon: 'plus', run: () => setDialog('new'), keywords: 'create make modpack custom game' },
       { label: 'Import from Auto-MCS', icon: 'download', run: () => setDialog('import') },
+      { label: 'Phone and helpers', icon: 'players', run: () => setDialog('people'), keywords: 'mobile remote access admin moderator role share qr' },
       { label: "Get a friend's world", icon: 'user', run: () => setDialog('shared'), keywords: 'shared world host join code sync drive' },
       { label: 'Check for updates', icon: 'download', run: () => dispatchEvent(new Event('hp-check-update')), keywords: 'version upgrade' },
       ...THEMES.filter(t => t.id !== getTheme()).map(t => ({ label: `Theme: ${t.name}`, hint: t.note, icon: 'palette',
@@ -1202,6 +1205,7 @@ function App() {
     ${dialog === 'new' && html`<${NewServer} onClose=${() => setDialog(null)} onCreated=${started} />`}
     ${dialog === 'import' && html`<${ImportAutoMcs} onClose=${() => setDialog(null)} onStarted=${started} />`}
     ${dialog === 'shared' && html`<${GetSharedWorld} system=${system} onClose=${() => setDialog(null)} onStarted=${started} />`}
+    ${dialog === 'people' && html`<${PeopleDialog} servers=${servers} onClose=${() => setDialog(null)} />`}
     ${dialog === 'bot' && html`<${BotDialog} servers=${servers} onClose=${() => setDialog(null)} />`}
     ${palette && html`<${Palette} commands=${commands()} onClose=${() => setPalette(false)} />`}
     ${assist && html`<${Assistant} server=${page ? null : selected} about=${assist.about} onClose=${() => setAssist(null)} onSetup=${openSetup} />`}
