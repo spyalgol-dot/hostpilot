@@ -166,7 +166,8 @@ public sealed class LobbyTests : IDisposable
             var status = JsonNode.Parse(await StatusAsync(port))!;
             Assert.Equal(37, (int)status["players"]!["max"]!);
             Assert.Contains("Hub", status["description"]!.ToJsonString());
-            Assert.Equal(wrote, Read(lobby, "velocity.toml")); // it took the settings as they are
+            // It took the settings as they are: it writes the file again itself, with Windows' line ends there.
+            Assert.Equal(wrote.ReplaceLineEndings("\n"), Read(lobby, "velocity.toml").ReplaceLineEndings("\n"));
         }
         finally
         {
