@@ -102,7 +102,7 @@ public static class Mods
         var result = new JsonObject();
         if (mods.Count == 0) return result;
         var (current, latest) = await VersionsOfAsync(s, mods, s.Config.McVersion, ct);
-        var projectIds = current.Select(kv => (string?)kv.Value?["project_id"]).OfType<string>().Distinct().ToList();
+        var projectIds = current.Select(kv => (string?)kv.Value?["project_id"]).OfType<string>().Where(id => !Hangar.Is(id)).Distinct().ToList();
         var projects = new Dictionary<string, JsonNode>();
         if (projectIds.Count > 0)
         {
@@ -121,6 +121,7 @@ public static class Mods
             result[m.File] = new JsonObject
             {
                 ["projectId"] = pid,
+                ["source"] = Hangar.Is(pid) ? "Hangar" : "Modrinth",
                 ["slug"] = (string?)p?["slug"],
                 ["icon"] = (string?)p?["icon_url"],
                 ["clientSide"] = (string?)p?["client_side"],
@@ -142,6 +143,7 @@ public static class Mods
             ["hashes"] = hashes.DeepClone(), ["algorithm"] = "sha1",
             ["loaders"] = Strings(ServerTypes.Loaders(s.Config)), ["game_versions"] = new JsonArray(mc),
         }, ct);
+        if (ServerTypes.AddonDir(s.Config) == "plugins") await Hangar.AddVersionsAsync(mods.Select(m => m.Sha1), mc, current, latest, ct);
         return (current, latest);
     }
 
@@ -180,10 +182,19 @@ public static class Mods
         return await Http.GetJsonAsync<JsonNode>(url, ct);
     }
 
+    // A project or version id says which site it's from: Hangar's start with "hangar:".
+    internal static Task<JsonObject?> LatestAsync(string project, string mc, string[] loaders, CancellationToken ct) =>
+        Hangar.Is(project) ? Hangar.LatestAsync(project, mc, ct) : Modrinth.LatestVersionAsync(project, mc, loaders, ct);
+    internal static Task<JsonObject> VersionAsync(string id, CancellationToken ct) => Hangar.Is(id) ? Hangar.VersionAsync(id, ct) : Modrinth.VersionAsync(id, ct);
+    internal static Task<string> DownloadAsync(JsonObject version, string dir, CancellationToken ct) =>
+        Hangar.Is((string?)version["project_id"]) ? Hangar.InstallAsync(version, dir, ct) : Modrinth.InstallAsync(version, dir, ct);
+
     /// <summary>Installs the newest fitting version of a project and, recursively, its required dependencies.</summary>
     public static async Task InstallAsync(ServerInstance s, string project, IProgress<string> log, CancellationToken ct = default)
     {
-        var have = (await LookupAsync(s, List(s), ct)).Select(kv => (string?)kv.Value?["projectId"]).OfType<string>().ToHashSet();
+        var installed = List(s);
+        var names = installed.SelectMany(m => new[] { m.Name, m.Id }).OfType<string>().ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var have = (await LookupAsync(s, installed, ct)).Select(kv => (string?)kv.Value?["projectId"]).OfType<string>().ToHashSet();
         var loaders = ServerTypes.Loaders(s.Config);
         Directory.CreateDirectory(ModsDir(s)); // an imported server may not have the folder yet
         var queue = new Queue<string>([project]);
@@ -194,8 +205,20 @@ public static class Mods
         {
             var p = queue.Dequeue();
             if (!seen.Add(p)) continue;
-            var v = await Modrinth.LatestVersionAsync(p, s.Config.McVersion, loaders, ct)
-                    ?? throw new InvalidOperationException($"{p} has no {ServerTypes.Find(s.Config.Loader)?.Name ?? s.Config.Loader} {s.Config.McVersion} version on Modrinth.");
+            if (Hangar.Is(p) && names.Contains(Hangar.Slug(p))) // the same plugin, perhaps from Modrinth
+            {
+                if (p != project) continue;
+                throw new InvalidOperationException("That's already installed.");
+            }
+            JsonObject? v;
+            try { v = await LatestAsync(p, s.Config.McVersion, loaders, ct); }
+            catch (HttpRequestException e) when (Hangar.Is(p) && p != project && e.StatusCode == System.Net.HttpStatusCode.NotFound) { v = null; }
+            if (v == null && Hangar.Is(p) && p != project)
+            {
+                log.Report($"It also needs {Hangar.Slug(p)}, which isn't on Hangar for {s.Config.McVersion}. Look for it on Modrinth or its maker's site.");
+                continue;
+            }
+            if (v == null) throw new InvalidOperationException($"{(Hangar.Is(p) ? Hangar.Slug(p) : p)} has no {ServerTypes.Find(s.Config.Loader)?.Name ?? s.Config.Loader} {s.Config.McVersion} version on {(Hangar.Is(p) ? "Hangar" : "Modrinth")}.");
             var pid = (string)v["project_id"]!;
             if (have.Contains(pid))
             {
@@ -209,17 +232,17 @@ public static class Mods
                     queue.Enqueue(dep);
         }
         get.Reverse(); // what a mod needs goes in before the mod
-        foreach (var v in get) log.Report($"Installed {await Modrinth.InstallAsync(v, ModsDir(s), ct)}.");
+        foreach (var v in get) log.Report($"Installed {await DownloadAsync(v, ModsDir(s), ct)}.");
     }
 
     public static async Task UpdateAsync(ServerInstance s, string file, CancellationToken ct = default)
     {
         var mod = List(s).FirstOrDefault(m => m.File == file) ?? throw new InvalidOperationException("No such mod.");
-        var info = (await LookupAsync(s, [mod], ct))[file] ?? throw new InvalidOperationException("That mod isn't on Modrinth.");
+        var info = (await LookupAsync(s, [mod], ct))[file] ?? throw new InvalidOperationException("No site HostPilot knows has that file, so there's no update to get.");
         if ((string?)info["updateId"] is not { } updateId) throw new InvalidOperationException("It's already the newest version.");
-        var update = await Modrinth.VersionAsync(updateId, ct);
+        var update = await VersionAsync(updateId, ct);
         var kept = Retire(s, file);
-        try { await Modrinth.InstallAsync(update, ModsDir(s), ct); }
+        try { await DownloadAsync(update, ModsDir(s), ct); }
         catch
         {
             // The download failed: put the old one back, or the server would start without it.
@@ -379,7 +402,7 @@ public static class Mods
     // ---------- what friends need ----------
 
     /// <summary>Mods that only run on the server, or that let friends without them in.</summary>
-    static readonly string[] FriendsCanSkip = ["hostpilot-link", "fabric-api", "fabric-language-kotlin", "voicechat"];
+    static readonly string[] FriendsCanSkip = ["hostpilot-link", "fabric-api", "fabric-language-kotlin", "voicechat", ModSync.Id];
 
     /// <summary>
     /// Whether friends must install mods to join. Modrinth says which side a mod runs on; without an answer (offline, or a
@@ -400,62 +423,103 @@ public static class Mods
     internal static Func<ServerInstance, List<Installed>, CancellationToken, Task<JsonObject>> ModrinthFacts = LookupAsync;
 
     /// <summary>
-    /// The files friends need to join: the original .mrpack if the server came from one, otherwise a fresh .mrpack
-    /// listing every client-side mod that's on Modrinth, plus a mods.zip with the same jars for launchers like TLauncher.
+    /// The files friends need to join: a .mrpack with every client-side mod the server has now, plus a mods.zip with the
+    /// same jars for launchers like TLauncher. A server that came from a modpack keeps that pack's settings and
+    /// client-only mods in it.
     /// </summary>
     public static async Task<string> FriendPackAsync(ServerInstance s, IProgress<string> log, CancellationToken ct = default)
     {
-        var type = ServerTypes.Find(s.Config.Loader);
         if (ServerTypes.AddonDir(s.Config) != "mods")
             throw new InvalidOperationException("Friends don't need anything for this server: they join with plain Minecraft.");
         var outDir = Path.Combine(Paths.Root, "friend-packs", s.Id);
         if (Directory.Exists(outDir)) Directory.Delete(outDir, true);
         Directory.CreateDirectory(outDir);
-        var original = Path.Combine(s.Dir, "modpack.mrpack");
-        if (File.Exists(original)) File.Copy(original, Path.Combine(outDir, $"{s.Id}.mrpack"));
 
         var mods = List(s).Where(m => m.Enabled).ToList();
-        var info = await LookupAsync(s, mods, ct);
-        var current = await PostAsync("/version_files", new JsonObject
-        {
-            ["hashes"] = new JsonArray(mods.Select(m => (JsonNode)m.Sha1).ToArray()), ["algorithm"] = "sha1",
-        }, ct);
+        var info = await ModrinthFacts(s, mods, ct);
+        var current = mods.Count == 0 ? [] : await PublishedFiles(mods.Select(m => m.Sha1).ToArray(), ct);
         var client = mods.Where(m =>
                 info[m.File] is JsonObject i ? (string?)i["clientSide"] != "unsupported" : m.Environment != "server")
             .Where(m => m.Id != "hostpilot-link") // server-only
             .ToList();
-        var files = new JsonArray();
         using (var zip = ZipFile.Open(Path.Combine(outDir, "mods.zip"), ZipArchiveMode.Create))
-            foreach (var m in client)
-            {
-                zip.CreateEntryFromFile(Path.Combine(ModsDir(s), m.File), m.File);
-                if (current[m.Sha1] is not JsonObject v) continue;
-                var f = v["files"]!.AsArray().OfType<JsonObject>().First(x => (string?)x["hashes"]?["sha1"] == m.Sha1);
-                files.Add(new JsonObject
-                {
-                    ["path"] = $"mods/{m.File}",
-                    ["hashes"] = new JsonObject { ["sha1"] = m.Sha1, ["sha512"] = (string?)f["hashes"]?["sha512"] },
-                    ["env"] = new JsonObject { ["client"] = "required", ["server"] = "required" },
-                    ["downloads"] = new JsonArray((string)f["url"]!),
-                    ["fileSize"] = m.Size,
-                });
-            }
-        if (!File.Exists(original))
-        {
-            var index = new JsonObject
-            {
-                ["formatVersion"] = 1, ["game"] = "minecraft", ["versionId"] = "1.0.0", ["name"] = s.Config.Name,
-                ["files"] = files,
-                ["dependencies"] = new JsonObject { ["minecraft"] = s.Config.McVersion, [type?.Id is "neoforge" or "forge" ? type.Id : "fabric-loader"] = s.Config.LoaderVersion ?? "*" },
-            };
-            using var pack = ZipFile.Open(Path.Combine(outDir, $"{s.Id}.mrpack"), ZipArchiveMode.Create);
-            using (var w = new StreamWriter(pack.CreateEntry("modrinth.index.json").Open()))
-                w.Write(index.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
-            // Mods that aren't on Modrinth travel inside the pack as overrides.
-            foreach (var m in client.Where(m => current[m.Sha1] is not JsonObject))
-                pack.CreateEntryFromFile(Path.Combine(ModsDir(s), m.File), $"overrides/mods/{m.File}");
-        }
+            foreach (var m in client) zip.CreateEntryFromFile(Path.Combine(ModsDir(s), m.File), m.File);
+
+        var original = Path.Combine(s.Dir, "modpack.mrpack");
+        WritePack(s, Path.Combine(outDir, $"{s.Id}.mrpack"), File.Exists(original) ? original : null, mods, client, current, log);
         log.Report($"{client.Count} client mods packed.");
         return outDir;
+    }
+
+    /// <summary>Modrinth's version for each file it knows (by SHA-1); tests answer for it.</summary>
+    internal static Func<string[], CancellationToken, Task<JsonObject>> PublishedFiles = (sha1, ct) =>
+        PostAsync("/version_files", new JsonObject { ["hashes"] = Strings(sha1), ["algorithm"] = "sha1" }, ct);
+
+    static void WritePack(ServerInstance s, string dest, string? original, List<Installed> mods, List<Installed> client, JsonObject current, IProgress<string> log)
+    {
+        var files = new JsonArray();
+        var listed = new HashSet<string>(); // SHA-1 of what's in the pack already
+        var here = mods.Select(m => m.Sha1).ToHashSet();
+        using var from = original == null ? null : ZipFile.OpenRead(original);
+        var was = from?.GetEntry("modrinth.index.json") is { } entry && Read(entry) is { } text ? Json.ParseOrNull(text) as JsonObject : null;
+        // Mods only friends have were made for the pack's own Minecraft version.
+        var sameVersion = (string?)was?["dependencies"]?["minecraft"] == s.Config.McVersion;
+        var left = 0;
+        foreach (var f in (was?["files"] as JsonArray)?.OfType<JsonObject>() ?? [])
+        {
+            var mod = ((string?)f["path"])?.StartsWith("mods/", StringComparison.Ordinal) == true;
+            var sha = (string?)f["hashes"]?["sha1"] ?? "";
+            var clientOnly = (string?)f["env"]?["server"] == "unsupported";
+            if (mod && !(clientOnly ? sameVersion : here.Contains(sha))) { if (clientOnly) left++; continue; }
+            files.Add(f.DeepClone());
+            listed.Add(sha);
+        }
+        if (left > 0) log.Report($"Left out {left} mods that only friends had: they were for Minecraft {(string?)was?["dependencies"]?["minecraft"]}.");
+        foreach (var m in client)
+        {
+            if (current[m.Sha1] is not JsonObject v || !listed.Add(m.Sha1)) continue;
+            var f = v["files"]!.AsArray().OfType<JsonObject>().First(x => (string?)x["hashes"]?["sha1"] == m.Sha1);
+            files.Add(new JsonObject
+            {
+                ["path"] = $"mods/{m.File}",
+                ["hashes"] = new JsonObject { ["sha1"] = m.Sha1, ["sha512"] = (string?)f["hashes"]?["sha512"] },
+                ["env"] = new JsonObject { ["client"] = "required", ["server"] = "required" },
+                ["downloads"] = new JsonArray((string)f["url"]!),
+                ["fileSize"] = m.Size,
+            });
+        }
+        var type = ServerTypes.Find(s.Config.Loader)?.Id;
+        var index = new JsonObject
+        {
+            ["formatVersion"] = 1, ["game"] = "minecraft", ["versionId"] = DateTime.Now.ToString("yyyy.MM.dd-HHmm"), ["name"] = s.Config.Name,
+            ["files"] = files,
+            ["dependencies"] = new JsonObject { ["minecraft"] = s.Config.McVersion, [type is "neoforge" or "forge" ? type : "fabric-loader"] = s.Config.LoaderVersion ?? "*" },
+        };
+        using var pack = ZipFile.Open(dest, ZipArchiveMode.Create);
+        using (var w = new StreamWriter(pack.CreateEntry("modrinth.index.json").Open()))
+            w.Write(index.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
+        var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "modrinth.index.json" };
+        foreach (var e in from?.Entries.Where(e => !e.FullName.EndsWith('/') && (e.FullName.StartsWith("overrides/") || e.FullName.StartsWith("client-overrides/"))) ?? [])
+        {
+            if (e.FullName.StartsWith("overrides/mods/", StringComparison.Ordinal) && e.FullName.EndsWith(".jar", StringComparison.OrdinalIgnoreCase))
+            {
+                using var jar = e.Open();
+                var sha = Convert.ToHexString(SHA1.HashData(jar)).ToLowerInvariant();
+                if (!here.Contains(sha) || !listed.Add(sha)) continue; // the host took it out, or it's listed already
+            }
+            if (!names.Add(e.FullName)) continue;
+            using var src = e.Open();
+            using var dst = pack.CreateEntry(e.FullName).Open();
+            src.CopyTo(dst);
+        }
+        // Mods that aren't on Modrinth travel inside the pack as overrides.
+        foreach (var m in client.Where(m => !listed.Contains(m.Sha1)))
+            if (names.Add($"overrides/mods/{m.File}")) pack.CreateEntryFromFile(Path.Combine(ModsDir(s), m.File), $"overrides/mods/{m.File}");
+
+        static string Read(ZipArchiveEntry e)
+        {
+            using var r = new StreamReader(e.Open());
+            return r.ReadToEnd();
+        }
     }
 }

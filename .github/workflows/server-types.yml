@@ -11,6 +11,8 @@ on:
       - app/HostPilot/Core/Java.cs
       - app/HostPilot/Core/Templates.cs
       - app/HostPilot/Core/Extras.cs
+      - app/HostPilot/Core/Hangar.cs
+      - app/HostPilot/Core/ModSync.cs
       - app/HostPilot.Tests/LiveServerTypeTests.cs
       - .github/workflows/server-types.yml
 

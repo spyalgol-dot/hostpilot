@@ -1,29 +1,34 @@
 import { html, useState, useEffect } from './vendor/preact-htm.js';
 import { api } from './api.js';
+import { ModSettingsCard, ModSyncCard } from './modsettings.js';
 
 const fmtNum = n => n >= 1e6 ? `${(n / 1e6).toFixed(1)}M` : n >= 1e3 ? `${Math.round(n / 1e3)}k` : `${n}`;
 
 /** Modrinth search results with an Install button each (mods or modpacks). */
 const NAMES = { mod: 'mods', modpack: 'modpacks', datapack: 'data packs', resourcepack: 'resource packs' };
-export function ModrinthSearch({ mc, type, loader, what = NAMES[type], onPick, picked }) {
+export function ModrinthSearch({ mc, type, loader, what = NAMES[type], onPick, picked, hangar = false }) {
+  const [site, setSite] = useState('Modrinth');
   const [q, setQ] = useState('');
   const [hits, setHits] = useState(null);
   const [err, setErr] = useState('');
   useEffect(() => {
+    let gone = false; // an answer to an older search must not replace a newer one
     const t = setTimeout(() => {
       setErr('');
-      api('GET', `/modrinth/search?type=${type}&q=${encodeURIComponent(q)}&mc=${encodeURIComponent(mc || '')}&loader=${loader || ''}`)
-        .then(r => setHits(r.hits)).catch(e => setErr(e.message));
+      api('GET', site === 'Hangar' ? `/hangar/search?q=${encodeURIComponent(q)}&mc=${encodeURIComponent(mc || '')}`
+        : `/modrinth/search?type=${type}&q=${encodeURIComponent(q)}&mc=${encodeURIComponent(mc || '')}&loader=${loader || ''}`)
+        .then(r => { if (!gone) setHits(r.hits); }).catch(e => { if (!gone) { setErr(e.message); setHits(null); } });
     }, 300);
-    return () => clearTimeout(t);
-  }, [q, mc, type, loader]);
+    return () => { gone = true; clearTimeout(t); };
+  }, [q, mc, type, loader, site]);
   return html`<div>
-    <input type="text" placeholder=${`Search Modrinth for ${what}…`} value=${q} onInput=${e => setQ(e.target.value)} />
+    ${hangar && html`<div class="seg" style="margin-bottom:8px">${['Modrinth', 'Hangar'].map(x => html`<button class=${site === x ? 'on' : ''} onClick=${() => { setSite(x); setHits(null); }}>${x}</button>`)}</div>`}
+    <input type="text" placeholder=${`Search ${site} for ${what}…`} value=${q} onInput=${e => setQ(e.target.value)} />
     ${err && html`<div class="err" key="err">${err}</div>`}
     <div class="hits">
       ${hits?.map(h => html`<div class="hit">
         ${h.icon_url ? html`<img src=${h.icon_url} width="40" height="40" alt="" loading="lazy" />` : html`<span class="avatar">${h.title[0]}</span>`}
-        <div class="grow"><b>${h.title}</b> <span class="sub">by ${h.author} · ${fmtNum(h.downloads)} downloads</span>
+        <div class="grow"><b>${h.title}</b> <span class="sub">by ${h.author} · ${fmtNum(h.downloads)} downloads${h.page && html` · <a href=${h.page} target="_blank" rel="noreferrer">page</a>`}</span>
           <div class="sub clamp">${h.description}</div>
           ${type === 'mod' && what === 'mods' && h.client_side === 'required' && html`<span class="badge warn">players need it too</span>`}</div>
         <button class="btn" disabled=${picked === h.project_id} onClick=${() => onPick(h)}>${picked === h.project_id ? 'Chosen' : type === 'modpack' ? 'Choose' : type === 'resourcepack' ? 'Use' : 'Install'}</button>
@@ -135,7 +140,7 @@ export function ModsTab({ server, onJob }) {
     </div>
     ${err && html`<div class="err" key="err">${err}</div>`}
     ${msg && html`<div class="ok" key="ok" style="margin-bottom:10px">${msg}</div>`}
-    ${adding && html`<div class="card"><${ModrinthSearch} mc=${server.mcVersion} type="mod" loader=${server.loader} what=${what} onPick=${install} /></div>`}
+    ${adding && html`<div class="card"><${ModrinthSearch} mc=${server.mcVersion} type="mod" loader=${server.loader} what=${what} hangar=${plugins} onPick=${install} /></div>`}
     <div class="card">
       <div class="row"><h3 class="grow">Installed (${data.mods.length})</h3>
         ${updates > 0 && html`<button class="btn primary" onClick=${() => everything(false)}>Update all (${updates})</button>`}</div>
@@ -150,7 +155,8 @@ export function ModsTab({ server, onJob }) {
             <div class="sub">${m.file}</div>
             ${clientOnly(m) && html`<span class="badge warn" title="It only changes the game screen, so on a server it just uses memory.">client-only: does nothing on a server</span>`}
             ${m.id === 'hostpilot-link' && html`<span class="badge">HostPilot's own: keeps the Players tab live</span>`}
-            ${!info && m.id !== 'hostpilot-link' && html`<span class="badge">not on Modrinth</span>`}</div>
+            ${!info && m.id !== 'hostpilot-link' && html`<span class="badge" title="HostPilot can't look for updates of this one">added by hand</span>`}
+            ${info?.source === 'Hangar' && html`<span class="badge">from Hangar</span>`}</div>
           ${info?.update && html`<button class="btn" disabled=${running} onClick=${() => act(() => api('POST', `/servers/${server.id}/mods/${encodeURIComponent(m.file)}/update`), `Updated ${m.name}.`)}>Update to ${info.update}</button>`}
           ${m.id !== 'hostpilot-link' && html`
             <button class="btn" disabled=${running} onClick=${() => act(() => api('POST', `/servers/${server.id}/mods/${encodeURIComponent(m.file)}/enabled`, { enabled: !m.enabled }), m.enabled ? 'Disabled.' : 'Enabled.')}>${m.enabled ? 'Disable' : 'Enable'}</button>
@@ -158,5 +164,7 @@ export function ModsTab({ server, onJob }) {
         </div>`;
       })}
     </div>
+    <${ModSyncCard} server=${server} onJob=${onJob} />
+    <${ModSettingsCard} server=${server} />
     <${PacksCard} server=${server} onJob=${onJob} />`;
 }
