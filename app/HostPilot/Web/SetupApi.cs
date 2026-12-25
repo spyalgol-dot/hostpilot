@@ -9,9 +9,9 @@ namespace HostPilot;
 /// <summary>The Setup page (free AI, the Bot, Java, SteamCMD, Tailscale), the assistant, and custom servers.</summary>
 public static class SetupApi
 {
-    public sealed record ThisPcRequest(bool? ComeBack, string? KeepAwake);
+    public sealed record ThisPcRequest(bool? ComeBack, string? KeepAwake, bool? Notify);
 
-    static object ThisPcNow() => new { AppSettings.Now.ComeBack, AppSettings.Now.KeepAwake, blocked = AppSettings.Now.ComeBack && ThisPc.BlockedByWindows() };
+    static object ThisPcNow() => new { AppSettings.Now.ComeBack, AppSettings.Now.KeepAwake, AppSettings.Now.Notify, blocked = AppSettings.Now.ComeBack && ThisPc.BlockedByWindows() };
 
     public static void Map(RouteGroupBuilder api, RouteGroupBuilder one, ServerManager mgr)
     {
@@ -26,6 +26,7 @@ public static class SetupApi
                 AppSettings.Change(s => s.ComeBack = back);
             }
             if (r.KeepAwake is { } awake) AppSettings.Change(s => s.KeepAwake = awake);
+            if (r.Notify is { } notify) AppSettings.Change(s => s.Notify = notify);
             return Task.FromResult(Results.Ok(ThisPcNow()));
         }));
         api.MapPost("/setup/ai/install", () => Results.Ok(mgr.RunJob("Set up the free AI", async log =>

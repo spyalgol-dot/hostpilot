@@ -39,13 +39,22 @@ public static partial class Upkeep
             catch (Exception e) when (e is InvalidOperationException or IOException or UnauthorizedAccessException)
             {
                 s.AppendLog([$"[HostPilot] Scheduled {t.Action} failed: {e.Message}"]);
+                if (t.Action == "backup") Notices.BackupFailed(s, e.Message);
             }
         }
         if (s.Config.BackupEveryHours > 0 && now - s.LastBackup > TimeSpan.FromHours(s.Config.BackupEveryHours))
         {
             s.LastBackup = now;
-            try { await Backups.CreateAsync(s, "auto"); }
-            catch (Exception e) when (e is InvalidOperationException or IOException or UnauthorizedAccessException) { s.AppendLog([$"[HostPilot] Automatic backup failed: {e.Message}"]); }
+            try
+            {
+                await Backups.CreateAsync(s, "auto");
+                Notices.Over($"backup:{s.Id}");
+            }
+            catch (Exception e) when (e is InvalidOperationException or IOException or UnauthorizedAccessException)
+            {
+                s.AppendLog([$"[HostPilot] Automatic backup failed: {e.Message}"]);
+                Notices.BackupFailed(s, e.Message);
+            }
         }
     }
 
