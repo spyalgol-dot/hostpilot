@@ -13,7 +13,13 @@ public sealed class LobbyTests : IDisposable
     readonly Dictionary<string, ServerInstance> _all = [];
     readonly Progress<string> _log = new();
 
-    public void Dispose() => Directory.Delete(_root, true);
+    public void Dispose()
+    {
+        // Windows can keep a stopped program's log open for a moment longer.
+        for (var tries = 0; ; tries++)
+            try { Directory.Delete(_root, true); return; }
+            catch (IOException) when (tries < 40) { Thread.Sleep(250); }
+    }
 
     ServerInstance Server(string name, string loader = "paper", string props = "online-mode=true\nserver-port=25570\n", Action<ServerConfig>? set = null)
     {
@@ -166,8 +172,9 @@ public sealed class LobbyTests : IDisposable
             var status = JsonNode.Parse(await StatusAsync(port))!;
             Assert.Equal(37, (int)status["players"]!["max"]!);
             Assert.Contains("Hub", status["description"]!.ToJsonString());
-            // It took the settings as they are: it writes the file again itself, with Windows' line ends there.
-            Assert.Equal(wrote.ReplaceLineEndings("\n"), Read(lobby, "velocity.toml").ReplaceLineEndings("\n"));
+            // It took the settings as they are. It writes the file again itself: a newer version number, what that version added, Windows' line ends.
+            var after = Read(lobby, "velocity.toml").ReplaceLineEndings("\n").Split('\n');
+            foreach (var line in wrote.Split('\n').Where(l => !l.StartsWith("config-version"))) Assert.Contains(line, after);
         }
         finally
         {
