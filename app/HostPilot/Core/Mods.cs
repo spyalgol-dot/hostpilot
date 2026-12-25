@@ -379,7 +379,7 @@ public static class Mods
     // ---------- what friends need ----------
 
     /// <summary>Mods that only run on the server, or that let friends without them in.</summary>
-    static readonly string[] FriendsCanSkip = ["hostpilot-link", "fabric-api", "fabric-language-kotlin"];
+    static readonly string[] FriendsCanSkip = ["hostpilot-link", "fabric-api", "fabric-language-kotlin", "voicechat"];
 
     /// <summary>
     /// Whether friends must install mods to join. Modrinth says which side a mod runs on; without an answer (offline, or a
