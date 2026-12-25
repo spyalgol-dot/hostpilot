@@ -15,6 +15,7 @@ import { ChatTab } from './chat.js';
 import { ScriptsTab } from './scripts.js';
 import { BotDialog } from './bot.js';
 import { InviteDialog } from './invite.js';
+import { VersionCard, CopyCard } from './version.js';
 import { Backdrop, THEMES, useTheme, setTheme, getTheme, memo } from './ui.js';
 import { SetupPage } from './setup.js';
 import { Assistant } from './assistant.js';
@@ -675,7 +676,7 @@ function GameRules({ server }) {
   </div>`;
 }
 
-function Settings({ server, system }) {
+function Settings({ server, system, onJob }) {
   const [props, setProps] = useState(null);
   const [config, setConfig] = useState(null);
   const [edits, setEdits] = useState({});
@@ -789,7 +790,9 @@ Move everyone's save files to their new IDs now? (A backup is made first. The se
       <span class="sub">${msg}</span>
       <span class="spacer"></span>
       <span class="sub">Deleting a server: World & backups → Danger zone.</span>
-    </div>`;
+    </div>
+    <${VersionCard} server=${server} onJob=${onJob} />
+    <${CopyCard} server=${server} onJob=${onJob} />`;
 }
 
 
@@ -841,7 +844,8 @@ function GameSettings({ server, onJob }) {
       <span class="sub">${msg}</span>
       <span class="spacer"></span>
       <span class="sub">Deleting a server: Backups → Danger zone.</span>
-    </div>`;
+    </div>
+    <${CopyCard} server=${server} onJob=${onJob} />`;
 }
 
 let tailscale = null;
@@ -928,7 +932,7 @@ function ServerView({ server, lines, logBase, system, live, hist, chat, pcmds, u
       ${tab === 'players' && html`<${Players} server=${server} live=${live} dispatch=${dispatch} />`}
       ${tab === 'mods' && html`<${ModsTab} server=${server} onJob=${onJob} />`}
       ${tab === 'world' && (mc ? html`<${WorldTab} server=${server} lines=${lines} onJob=${onJob} />` : html`<${GameWorldTab} server=${server} onJob=${onJob} />`)}
-      ${tab === 'settings' && (mc ? html`<${Settings} server=${server} system=${system} />` : html`<${GameSettings} server=${server} onJob=${onJob} />`)}
+      ${tab === 'settings' && (mc ? html`<${Settings} server=${server} system=${system} onJob=${onJob} />` : html`<${GameSettings} server=${server} onJob=${onJob} />`)}
     <//></div>
   </main>`;
 }

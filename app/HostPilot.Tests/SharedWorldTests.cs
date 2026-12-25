@@ -7,6 +7,7 @@ using HostPilot.Core;
 namespace HostPilot.Tests;
 
 /// <summary>One world and two pretend PCs that take turns hosting it, with everything that can go wrong in between.</summary>
+[Collection("SafeChange.TryStart")] // the classes that stand in for Java take turns
 public sealed class SharedWorldTests : IDisposable
 {
     readonly string _root = Directory.CreateTempSubdirectory("hp-shared-").FullName;
@@ -101,6 +102,32 @@ public sealed class SharedWorldTests : IDisposable
         Assert.False(Has(ana, "world/region/r.0.1.mca")); // gone there, so gone here
         Assert.False(Directory.Exists(Path.Combine(ana.Dir, ".hostpilot", "shared-files")));
         Assert.True(ana.Shared.Hosting);
+    }
+
+    /// <summary>Updating mods starts the server to try them: what a crash does to the world there is nobody else's business.</summary>
+    [Fact]
+    public async Task AChangeThatCrashesNeverReachesTheGroup()
+    {
+        var (ana, ben) = await GroupAsync();
+        await PlayAsync(ben, "world/region/r.0.0.mca", "ben built a house");
+        var tryStart = SafeChange.TryStart;
+        try
+        {
+            var stored = Stored("versions").Length;
+            SafeChange.TryStart = (s, _) =>
+            {
+                Assert.True(s.Changing && s.Shared!.Hosting);
+                Assert.Equal("ben built a house", Read(s, "world/region/r.0.0.mca"));
+                Write(s, "world/region/r.0.0.mca", "broken");
+                return Task.FromResult(SafeChange.Outcome.Crashed);
+            };
+            await Assert.ThrowsAsync<InvalidOperationException>(() => SafeChange.RunAsync(ana, "updating the mods", "before-update", () => { }, null, _log));
+            for (var i = 0; i < 100 && ana.Shared!.Hosting; i++) await Task.Delay(50); // it lets go in the background
+            Assert.False(ana.Shared!.Hosting);
+            Assert.Equal(stored, Stored("versions").Length);
+            Assert.Equal("ben built a house", Read(ana, "world/region/r.0.0.mca"));
+        }
+        finally { SafeChange.TryStart = tryStart; }
     }
 
     [Fact]
