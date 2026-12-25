@@ -103,6 +103,12 @@ installed per user from ollama.com, plus a model), Java and SteamCMD (downloaded
 folder. The **assistant** (sidebar, or Ctrl+K → Ask the assistant) answers hosting questions with that local AI and can
 see the selected server's settings, recent console and crash report. Nothing it's asked leaves the PC.
 
+It can also **do things on the open server**: "restart the server", "make a backup", "set the difficulty to hard", "give it
+6 GB of memory", "back up every 6 hours", "add Simple Voice Chat". It shows what it would do, and nothing happens until you
+press the button. Plain sentences like those work even without the AI. The AI can only pick from HostPilot's own fixed
+list, which leaves out anything that hands out power, such as making someone an operator or letting unverified names in,
+because the console it reads also holds what players typed.
+
 ## Backups
 
 Each server's **World** tab makes backups by hand, every few hours while it runs, and before anything risky (a restore,

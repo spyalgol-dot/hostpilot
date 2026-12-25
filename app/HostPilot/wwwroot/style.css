@@ -657,12 +657,17 @@ textarea.code { flex: 1; min-height: 420px; font: 12.5px/1.5 var(--mono); resize
 .drawer-log { flex: 1; min-height: 0; overflow: auto; padding: 16px; display: flex; flex-direction: column; gap: 10px; }
 .drawer-intro .chip { cursor: pointer; text-align: left; color: var(--text-2); }
 .drawer-intro .chip:hover { border-color: var(--accent-line); color: var(--text); }
-.ask { display: flex; }
-.ask.user { justify-content: flex-end; }
+.turn { display: flex; }
+.turn.user { justify-content: flex-end; }
 .ask-bubble { max-width: 88%; padding: 8px 12px; border-radius: 14px; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.5;
   background: var(--surface-2); border: 1px solid var(--line); }
-.ask.user .ask-bubble { background: var(--accent-soft); border-color: var(--accent-line); }
+.turn.user .ask-bubble { background: var(--accent-soft); border-color: var(--accent-line); }
 .ask-bubble .spin { vertical-align: -2px; margin-right: 6px; }
+.offer { max-width: 88%; padding: 12px 14px; border-radius: 14px; border: 1px solid var(--accent-line); background: var(--surface); display: grid; gap: 6px; }
+.offer p { margin: 0; overflow-wrap: anywhere; }
+.offer small { color: var(--muted); }
+.offer .row { margin-top: 4px; }
+.offer.done, .offer.no { border-color: var(--line); }
 .drawer-foot { border-top: 1px solid var(--line); padding: 12px 16px 14px; display: grid; gap: 8px; }
 .drawer-foot textarea { resize: none; }
 .drawer-foot .row.tight { align-items: stretch; }

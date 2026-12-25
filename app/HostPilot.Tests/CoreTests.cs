@@ -1340,7 +1340,7 @@ public class LocalAiTests
             Assert.False(LocalAi.Has(status, "qwen2.5:3b"));
 
             Assistant.Model = LocalAi.AssistantDefault;
-            var reply = await Assistant.AskAsync([new("user", "Which ports does Project Zomboid need?")], null, false);
+            var reply = (await Assistant.AskAsync([new("user", "Which ports does Project Zomboid need?")], null, false)).Reply;
             Assert.Equal("Open UDP 16261 and 16262.", reply);
             var sent = JsonNode.Parse(posts.Single())!;
             Assert.Equal("qwen2.5:1.5b", (string?)sent["model"]);

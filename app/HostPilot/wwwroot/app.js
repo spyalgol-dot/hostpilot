@@ -1162,13 +1162,14 @@ function App() {
 
   const started = job => { setDialog(null); setPage(null); setWaitJob(job.id); };
   const [watched, setWatched] = useState({});
-  const watchJob = (job, onDone, onResult) => setWatched(w => ({ ...w, [job.id]: { onDone, onResult } }));
+  const watchJob = (job, onDone, onResult, onEnd) => setWatched(w => ({ ...w, [job.id]: { onDone, onResult, onEnd } }));
   useEffect(() => {
     for (const [id, w] of Object.entries(watched)) {
       const j = state.jobs[id];
       if (!j?.done) continue;
       setWatched(x => { const y = { ...x }; delete y[id]; return y; });
       w.onDone?.();
+      w.onEnd?.(j);
       if (!j.error && j.result) w.onResult?.(j.result);
     }
   }, [state.jobs]);
@@ -1225,7 +1226,7 @@ function App() {
     ${dialog === 'invite' && selected && html`<${InviteDialog} server=${selected} onJob=${watchJob} onClose=${() => setDialog(null)} />`}
     ${dialog === 'bot' && html`<${BotDialog} servers=${servers} onClose=${() => setDialog(null)} />`}
     ${palette && html`<${Palette} commands=${commands()} onClose=${() => setPalette(false)} />`}
-    ${assist && html`<${Assistant} server=${page ? null : selected} about=${assist.about} onClose=${() => setAssist(null)} onSetup=${openSetup} />`}
+    ${assist && html`<${Assistant} server=${page ? null : selected} about=${assist.about} onJob=${watchJob} onClose=${() => setAssist(null)} onSetup=${openSetup} />`}
     <${Jobs} jobs=${state.jobs} dispatch=${dispatch} />`;
 }
 
