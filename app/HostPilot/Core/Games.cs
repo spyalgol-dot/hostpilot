@@ -56,7 +56,7 @@ public static class Games
         new(Minecraft, "Minecraft (Java)", 0, 25565, [new(0, "tcp", "game")])
         {
             PlayitTunnel = "Minecraft Java",
-            Notes = "Fabric, Paper, Purpur, NeoForge, Forge and Vanilla servers. Fabric has everything HostPilot can do: live inventories, mods, chat, scripts and the Bot.",
+            Notes = "Fabric, Paper, Purpur, NeoForge, Forge and Vanilla servers. Players, items, chat and performance work on all of them; the Bot and scripts that touch blocks need Fabric 26.3.",
         },
         new("valheim", "Valheim", 896660, 2456, [new(0, "udp", "game"), new(1, "udp", "query")])
         {

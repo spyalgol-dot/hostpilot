@@ -5,6 +5,7 @@ using HostPilot.Core;
 namespace HostPilot.Tests;
 
 /// <summary>The invite a host sends a friend: the right steps for each way of joining, and a page that can't be turned against the friend.</summary>
+[Collection("modrinth")]
 public sealed class InviteTests : IDisposable
 {
     readonly string _dir = Directory.CreateTempSubdirectory("hp-invite-").FullName;

@@ -228,8 +228,8 @@ public static class WebHost
         {
             if (!PlayerLines.IsName(player)) throw new InvalidOperationException("That isn't a player name.");
             if (BotPlayer.ServerId is not { } id || mgr.All.FirstOrDefault(o => o.Id == id) is not { } s) return Results.NotFound();
-            if (BotPlayer.Locate(s, player) is { } at) return Results.Ok(at);
-            if (s.Link != null || !s.Players.Contains(player, StringComparer.OrdinalIgnoreCase)) return Results.NotFound();
+            if (s.Link is not ConsoleLink && BotPlayer.Locate(s, player) is { } at) return Results.Ok(at);
+            if (s.Link is not (null or ConsoleLink) || !s.Players.Contains(player, StringComparer.OrdinalIgnoreCase)) return Results.NotFound();
             return await BotPlayer.LocateByConsoleAsync(s, player) is { } found ? Results.Ok(found) : Results.NotFound();
         }));
         api.MapPut("/bot/settings", (BotPlayer.Settings u) => Try(async () =>

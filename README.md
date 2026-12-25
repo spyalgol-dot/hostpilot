@@ -22,7 +22,7 @@ download against the project's checksum where it publishes one.
 
 | Type | Add-ons | Notes |
 | --- | --- | --- |
-| Fabric | Mods | The only type with the HostPilot Link mod (Fabric 26.3), so the one with every feature. |
+| Fabric | Mods | The only type with the HostPilot Link mod (Fabric 26.3), so the one with the Bot, scripts that touch blocks and each friend's ping. |
 | Paper, Purpur | Plugins | Friends join with the normal game. Newest stable Paper build. |
 | NeoForge, Forge | Mods | Friends need the same mods. The installer runs on this PC and takes a few minutes. |
 | Vanilla | None | Mojang's own server. |
@@ -32,9 +32,14 @@ own plugin site. Only files with a fingerprint on Hangar itself are installed; a
 or Forge, and HostPilot installs the one the pack was made for. A pack can't change the server's port, whitelist or
 who may join.
 
-Without the Link mod, HostPilot reads joins, leaves and chat from the server's log. Inventories, scripts' block and
-player data, the Bot and the performance checkup need Fabric, and so do name locks and "only players on Tailscale":
-on the other types, allowing TLauncher players lets anyone who can reach the server join under any name.
+Without the Link mod, HostPilot asks the server itself, through its console, every few seconds while someone is looking
+(Minecraft 1.13 and later). That covers players' health, place and items (seeing, moving, giving and removing them),
+saved copies of what they carried, ticks and lag. Joins, chat and deaths come from the server's log. An item that
+holds a lot, like a full shulker box, can be moved but not copied. With the server off, items of people who are away can be
+changed too, straight in their save file. The Bot, scripts that touch blocks and each friend's ping still need the mod.
+
+Name locks and "only players on Tailscale" work on every type. With the mod a wrong name is stopped at the door; on
+the others HostPilot removes them right after they join, so they're in the world for a second or two.
 
 Minecraft versions older than 1.17 are offered only where the project fixed Log4Shell, the 2021 hole that let a chat
 message take over the PC: Paper and Forge 1.12.2 and later (the last patch of each version), and Purpur 1.16.5.
@@ -243,7 +248,8 @@ While a Minecraft server runs, the top of **Overview** says whether it keeps up.
 - **One friend's connection:** slow, or taking a detour through a relay.
 
 The likeliest reason is first, with a button where HostPilot can fix it. Fabric 26.3 servers are measured all the time; on the
-others HostPilot reads the "Can't keep up!" lines in the server's log, so it sees freezes but not each friend's ping.
+others HostPilot asks the server how its ticks are doing and reads the "Can't keep up!" lines in its log, so it sees
+freezes but not each friend's ping.
 
 ## How friends join
 

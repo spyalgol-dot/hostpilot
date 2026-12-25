@@ -13,6 +13,9 @@ public sealed class Hub
     readonly ConcurrentDictionary<Guid, Channel<byte[]>> _clients = new();
     static readonly JsonSerializerOptions Compact = new(JsonSerializerDefaults.Web); // Json.Opts indents (for files on disk)
 
+    /// <summary>A panel is open somewhere, so live numbers are worth collecting.</summary>
+    public bool Watched => !_clients.IsEmpty;
+
     public void Broadcast(object message)
     {
         if (_clients.IsEmpty) return;
