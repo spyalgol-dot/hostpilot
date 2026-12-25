@@ -80,6 +80,8 @@ public sealed partial class ServerInstance
     string OnMark => Path.Combine(Dir, ".hostpilot", "was-on");
     /// <summary>HostPilot started it only to see whether it works (SafeChange), and handles a crash itself.</summary>
     internal bool Trying { get; set; }
+    /// <summary>In the middle of a <see cref="SafeChange"/>: a shared world stays with this PC until that's over.</summary>
+    internal bool Changing { get; set; }
     /// <summary>Windows is shutting down: servers that stop now were on, and none restarts.</summary>
     internal static volatile bool PcEnding;
 
@@ -257,7 +259,7 @@ public sealed partial class ServerInstance
                 await shared.BeforeStartAsync();
                 if (State != ServerState.Starting) // Stop was pressed while the world was on its way
                 {
-                    _ = shared.AfterStopAsync();
+                    if (!Changing) _ = shared.AfterStopAsync();
                     return;
                 }
             }
@@ -308,7 +310,7 @@ public sealed partial class ServerInstance
             }
             AppendLog([$"[HostPilot] Could not start: {e.Message}"]);
             Push();
-            if (Shared is { } shared) _ = shared.AfterStopAsync(); // it may have taken the world already: let the others have it
+            if (!Changing && Shared is { } shared) _ = shared.AfterStopAsync(); // it may have taken the world already: let the others have it
         }
     }
 
@@ -480,7 +482,7 @@ public sealed partial class ServerInstance
         Push();
         Scripts.Fire("stop", r => [r.Wrap(State == ServerState.Crashed)]);
         bookkept.TrySetResult();
-        if (!restart && !restarting && Shared is { } shared) _ = shared.AfterStopAsync();
+        if (!restart && !restarting && !Changing && Shared is { } shared) _ = shared.AfterStopAsync();
         if (restart)
         {
             AppendLog(["[HostPilot] Restarting in 5 s…"]);

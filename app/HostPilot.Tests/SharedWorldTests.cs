@@ -103,6 +103,32 @@ public sealed class SharedWorldTests : IDisposable
         Assert.True(ana.Shared.Hosting);
     }
 
+    /// <summary>Updating mods starts the server to try them: what a crash does to the world there is nobody else's business.</summary>
+    [Fact]
+    public async Task AChangeThatCrashesNeverReachesTheGroup()
+    {
+        var (ana, ben) = await GroupAsync();
+        await PlayAsync(ben, "world/region/r.0.0.mca", "ben built a house");
+        var tryStart = SafeChange.TryStart;
+        try
+        {
+            var stored = Stored("versions").Length;
+            SafeChange.TryStart = (s, _) =>
+            {
+                Assert.True(s.Changing && s.Shared!.Hosting);
+                Assert.Equal("ben built a house", Read(s, "world/region/r.0.0.mca"));
+                Write(s, "world/region/r.0.0.mca", "broken");
+                return Task.FromResult(SafeChange.Outcome.Crashed);
+            };
+            await Assert.ThrowsAsync<InvalidOperationException>(() => SafeChange.RunAsync(ana, "updating the mods", "before-update", () => { }, null, _log));
+            for (var i = 0; i < 100 && ana.Shared!.Hosting; i++) await Task.Delay(50); // it lets go in the background
+            Assert.False(ana.Shared!.Hosting);
+            Assert.Equal(stored, Stored("versions").Length);
+            Assert.Equal("ben built a house", Read(ana, "world/region/r.0.0.mca"));
+        }
+        finally { SafeChange.TryStart = tryStart; }
+    }
+
     [Fact]
     public async Task OnlyOnePcHostsAtATime()
     {
