@@ -280,6 +280,11 @@ public static class WebHost
             var h = mgr.Get(id).History;
             lock (h) return Task.FromResult(Results.Ok(h.ToArray()));
         }));
+        one.MapGet("/performance", (string id, int? hours) => Try(() =>
+        {
+            var (minutes, points, summary) = mgr.Get(id).Performance.Read(hours ?? 24, DateTimeOffset.UtcNow);
+            return Task.FromResult(Results.Ok(new { hours = Math.Clamp(hours ?? 24, 1, PerfHistory.KeepDays * 24), now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), minutes, points, summary }));
+        }));
         one.MapGet("/log", (string id) => Try(() => Task.FromResult(Results.Ok(mgr.Get(id).Log()))));
         one.MapGet("/properties", (string id) => Try(() => Task.FromResult(Results.Ok(mgr.Get(id).Props().All()))));
         one.MapPut("/properties", (string id, Dictionary<string, string> changes) => Try(async () =>

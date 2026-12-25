@@ -3,6 +3,7 @@ import { api } from './api.js';
 import { Icon } from './icons.js';
 import { HowFriendsJoin } from './games.js';
 import { ExtrasCard, JoinRule } from './friends.js';
+import { Performance } from './performance.js';
 
 const fmtGb = mb => `${(mb / 1024).toFixed(mb % 1024 ? 1 : 0)} GB`;
 const ago = t => {
@@ -110,6 +111,7 @@ export function Overview({ server, live, hist, onJob, goto }) {
         sub=${hp ? hp.note : !up ? 'Shown while the server runs' : !server.linkSupported ? 'This version doesn\'t report it' : server.linked && server.fromConsole ? 'This server doesn\'t report its ticks' : 'Asking the server…'}>
         <${Spark} points=${h.filter(p => p.tps != null).map(p => p.tps)} max=${perf?.sprinting ? 0 : perf?.target || 20} color=${LEVEL_COLOR[hp?.level] || 'var(--good)'} /><//>
     </div>
+    <${Performance} key=${`perf-${server.id}`} server=${server} />
 
     <div class="ov-grid">
       <div class="ov-col">
@@ -188,6 +190,7 @@ export function GameOverview({ server, hist, onJob, goto }) {
       <${Stat} icon="memory" label="Memory" value=${up ? fmtGb(server.ramMb) : '–'} sub="Used by the server">
         <${Spark} points=${h.map(p => p.ram)} max=${0} color="var(--violet)" /><//>
     </div>
+    <${Performance} key=${`perf-${server.id}`} server=${server} />
     <div class="ov-grid">
       <div class="ov-col">
         <${HowFriendsJoin} server=${server} />

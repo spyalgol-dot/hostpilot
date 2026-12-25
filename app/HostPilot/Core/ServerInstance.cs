@@ -28,6 +28,7 @@ public sealed partial class ServerInstance
     public string? BackupCopyProblem { get; set; }
     internal readonly SemaphoreSlim BackupGate = new(1, 1), CopyGate = new(1, 1);
     public Snapshots Snapshots { get; }
+    public PerfHistory Performance { get; }
     /// <summary>The world this server shares with friends who host it on their own PCs; null for most servers.</summary>
     public SharedWorld? Shared { get; internal set; }
     /// <summary>Set while this server's world can be sent straight to a friend.</summary>
@@ -57,6 +58,7 @@ public sealed partial class ServerInstance
         _hub = hub;
         LastBackup = Backups.Newest(Id) ?? Directory.GetCreationTime(dir);
         Snapshots = new Snapshots(dir);
+        Performance = new PerfHistory(dir);
         ChatLog = new LineLog(Path.Combine(dir, ".hostpilot", "chat.jsonl"));
         CommandLog = new LineLog(Path.Combine(dir, ".hostpilot", "commands.jsonl"));
         WorldFiles.Recover(this); // the PC was switched off while a world was being swapped
@@ -895,6 +897,7 @@ public sealed partial class ServerInstance
         {
             Cpu = 0;
             RamMb = 0;
+            Performance.Flush();
             _lastSample = default; // the next run's process starts its CPU time from zero
             return;
         }
@@ -908,6 +911,7 @@ public sealed partial class ServerInstance
             _lastCpu = cpu;
             _lastSample = now;
             RamMb = p.WorkingSet64 >> 20;
+            Performance.Add(PerfHistory.From(Cpu, RamMb, Players.Count, Link?.Perf as System.Text.Json.Nodes.JsonObject), DateTimeOffset.UtcNow);
             // The Overview graphs: kept here so they're full when the window (re)opens from the tray.
             lock (History)
             {

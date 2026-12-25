@@ -251,6 +251,12 @@ The likeliest reason is first, with a button where HostPilot can fix it. Fabric 
 others HostPilot asks the server how its ticks are doing and reads the "Can't keep up!" lines in its log, so it sees
 freezes but not each friend's ping.
 
+## Performance over time
+
+The Overview tab draws players, ticks, CPU and memory for the last hour, day, week or month, with the time the server
+was off left blank. HostPilot writes one line a minute to `.hostpilot/performance` in the server's folder, about 60 KB
+for a full day, and keeps five weeks.
+
 ## How friends join
 
 Each server picks one way in **Settings → How friends join**. All of them are free.
