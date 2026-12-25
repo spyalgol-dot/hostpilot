@@ -13,7 +13,7 @@ namespace HostPilot.Core;
 public sealed class RconClient : IDisposable
 {
     const int TypeCommand = 2, TypeLogin = 3, ChunkChars = 4096;
-    const int MaxRequestBytes = 1446; // vanilla closes the connection beyond this
+    internal const int MaxRequestBytes = 1446; // vanilla closes the connection beyond this
 
     readonly TcpClient _tcp;
     readonly NetworkStream _stream;

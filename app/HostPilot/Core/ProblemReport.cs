@@ -61,6 +61,7 @@ public static partial class ProblemReport
     static List<Private> Hidden(ServerInstance? s)
     {
         var list = new List<Private> { new(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "<your folder>"), new(Environment.UserName, "<you>"), new(Environment.MachineName, "<this PC>") };
+        if (DiscordBot.Settings.Token is { Length: > 0 } bot) list.Add(new(bot, "<key>"));
         if (s == null) return list;
         var c = s.Config;
         foreach (var secret in new[] { c.LinkToken, c.GamePassword, c.DiscordWebhook, c.MineskinKey }.Concat(c.InviteKeys.Values)) if (secret is { Length: > 0 }) list.Add(new(secret, "<key>"));

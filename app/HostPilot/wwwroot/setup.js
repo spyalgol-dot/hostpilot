@@ -2,6 +2,7 @@ import { html, useState, useEffect } from './vendor/preact-htm.js';
 import { api } from './api.js';
 import { Icon } from './icons.js';
 import { ThisPcCard } from './thispc.js';
+import { DiscordBotCard } from './discord.js';
 
 /**
  * Setup & extras: everything optional HostPilot can use, whether this PC has it, and one button to get it.
@@ -37,6 +38,7 @@ export function SetupPage({ onJob, onAsk, onChanged }) {
         <${AiCard} ai=${info.ai} busy=${busy} job=${job} act=${act} onAsk=${onAsk} />
         <${BotCard} bot=${info.bot} busy=${busy} act=${act} />
         <${FriendsCard} ts=${info.tailscale} />
+        <${DiscordBotCard} />
         <${DownloadsCard} java=${info.java} steamCmd=${info.steamCmd} />`}
     </div>
   </main>`;
@@ -127,6 +129,5 @@ function DownloadsCard({ java, steamCmd }) {
     <h3><${Icon} name="download" /> Downloads HostPilot handles for you</h3>
     <${Step} done=${java.length > 0}>Java for Minecraft${java.length ? `: version ${java.join(', ')} downloaded` : ''}. The right version comes down when a server needs it.</${Step}>
     <${Step} done=${steamCmd}>SteamCMD, Valve's free server downloader, for Valheim, Palworld and the other games. No Steam account needed.</${Step}>
-    <p class="sub" style="margin-top:8px">Server alerts in Discord: add a webhook under a server's Settings.</p>
   </section>`;
 }
