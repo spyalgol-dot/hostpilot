@@ -50,6 +50,8 @@ public static class Games
 {
     public const string Minecraft = "minecraft";
     public const string Custom = "custom";
+    /// <summary>One address for several Minecraft servers: <see cref="Core.Lobby"/>.</summary>
+    public const string Lobby = "lobby";
 
     static readonly GameDef[] _all =
     [
@@ -124,6 +126,13 @@ public static class Games
             Prepare = PrepareSevenDays,
             Notes = "The Console tab sends commands to the game (say, kick, saveworld…). World settings are in hostpilot-serverconfig.xml (Files tab).",
         },
+        new(Lobby, "Lobby", 0, 25565, [new(0, "tcp", "game")])
+        {
+            LogFile = @"logs\latest.log",
+            ReadyText = "Done (",
+            PlayitTunnel = "Minecraft Java",
+            Notes = "One address for several of your Minecraft servers. Friends join the lobby, arrive on your first server and type /server to go to another one.",
+        },
         new(Custom, "Custom server", 0, 27015, [new(0, "udp", "game")])
         {
             LogFile = CustomServers.OutputLog,
@@ -135,7 +144,8 @@ public static class Games
 
     /// <summary>The game a server's settings describe: a custom server's own definition, else the built-in game.</summary>
     public static GameDef For(ServerConfig c) =>
-        string.Equals(c.Game, Custom, StringComparison.OrdinalIgnoreCase)
+        string.Equals(c.Game, Lobby, StringComparison.OrdinalIgnoreCase) ? Core.Lobby.Def(Get(Lobby), c)
+        : string.Equals(c.Game, Custom, StringComparison.OrdinalIgnoreCase)
             ? CustomServers.Def(Get(Custom), c.Custom ?? new CustomServer())
             : Get(c.Game);
 

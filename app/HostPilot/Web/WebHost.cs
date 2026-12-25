@@ -291,6 +291,8 @@ public static class WebHost
         {
             var s = mgr.Get(id);
             var props = s.Props();
+            if (s.Config.Lobby != null && changes.Any(c => c.Key is "online-mode" or "server-ip" && props.Get(c.Key) != c.Value))
+                throw new InvalidOperationException("This server is in a lobby, which checks everyone's Minecraft account. Take it out of the lobby first.");
             // Same rule as picking the connection: no account checks on a public address.
             if (changes.TryGetValue("online-mode", out var mode) && mode == "false" && props.Get("online-mode") != "false"
                 && Connections.IsPublic(s.Config.Connection))
@@ -353,7 +355,8 @@ public static class WebHost
             if (!server.IsMinecraft)
             {
                 if (u.GamePort is < 1024 or > 65000) throw new InvalidOperationException("Pick a port between 1024 and 65000.");
-                if (u.MaxPlayers is < 1 or > 64) throw new InvalidOperationException("Players must be between 1 and 64.");
+                var most = server.Game.Id switch { Games.Lobby => 500, "custom" => 256, _ => 64 }; // the same as when it was made
+                if (u.MaxPlayers is { } many && (many < 1 || many > most)) throw new InvalidOperationException($"Players must be between 1 and {most}.");
                 if (!Games.SafeText(u.GamePassword) || !Games.SafeText(u.Name)) throw new InvalidOperationException("Names and passwords can't contain quotes and must be 64 characters or fewer.");
                 var next = new GameSetup(server.Dir, u.Name?.Trim() ?? server.Config.Name, u.GamePort ?? server.Config.GamePort,
                     u.GamePassword ?? server.Config.GamePassword, u.MaxPlayers ?? server.Config.MaxPlayers, server.Config.ConsolePort);
@@ -570,6 +573,7 @@ public static class WebHost
         {
             var s = mgr.Get(id);
             if (s.IsRunning) throw new InvalidOperationException("Stop the server first.");
+            if (s.Config.Lobby != null) throw new InvalidOperationException("Take this server out of its lobby first.");
             return Task.FromResult(Results.Ok(mgr.RunJob($"Move player IDs on {s.Config.Name}", log => UuidMigration.RunAsync(s, req.ToOffline, log)!)));
         }));
         PlayerApi.MapPlayers(one, mgr);
@@ -577,6 +581,7 @@ public static class WebHost
         SharedApi.Map(app, one, mgr);
         InviteApi.Map(one, mgr);
         FriendsApi.Map(one, mgr);
+        CommunityApi.Map(one, mgr);
         FilesApi.Map(one, mgr);
         SetupApi.Map(api, one, mgr);
         ScriptsApi.Map(api, one, mgr);

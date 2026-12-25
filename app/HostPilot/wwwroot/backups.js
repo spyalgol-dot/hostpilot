@@ -51,7 +51,7 @@ export function BackupCopy({ server, backups, onJob, onChanged }) {
 }
 
 const fmtSize = b => b > 1 << 30 ? `${(b / (1 << 30)).toFixed(1)} GB` : b < 1 << 20 ? `${Math.max(1, Math.round(b / 1024))} KB` : `${Math.round(b / (1 << 20))} MB`;
-const REASONS = { manual: 'Manual', auto: 'Automatic', scheduled: 'Scheduled', 'before-restore': 'Before a restore', 'before-area': 'Before bringing back an area',
+const REASONS = { manual: 'Manual', auto: 'Automatic', scheduled: 'Scheduled', 'before-restore': 'Before a restore', 'before-undo': 'Before an undo', 'before-area': 'Before bringing back an area',
   'before-version': 'Before a version change', 'before-reset-nether': 'Before Nether reset', 'before-reset-end': 'Before End reset', 'before-import': 'Before a world import', 'before-update': 'Before a mod update', 'before-fix': 'Before fixing a crash', 'before-shared': 'Before getting the shared world' };
 const why = b => { const r = b.file.replace(/^\d{8}-\d{6}-/, '').replace(/(-\d+)?\.(zip|hpb)$/, ''); return REASONS[r] || r; };
 const when = b => new Date(b.time).toLocaleString();

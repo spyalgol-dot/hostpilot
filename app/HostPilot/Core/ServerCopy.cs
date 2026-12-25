@@ -48,6 +48,7 @@ public static class ServerCopy
             }
         }
         var copy = mgr.Add(dir);
+        Lobby.Leave(copy); // the lobby has the first one, and the copy gets a door of its own
         log.Report($"{name} is ready, on port {copy.Ports[0].port}. It's off, and {s.Config.Name} stays as it was.");
         return copy.Id;
     }
@@ -73,6 +74,7 @@ public static class ServerCopy
         (c.LinkToken, c.ImportedFrom, c.Asleep, c.Bot) = (null, null, false, false);
         // Two servers telling one channel the same things, or both running the same timetable, is never what a copy is for.
         if (twin != null) (c.DiscordWebhook, c.Schedule) = (null, []);
+        c.LobbyServers = [];
         if (c.Game == Games.Minecraft)
         {
             var file = Path.Combine(dir, "server.properties");

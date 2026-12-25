@@ -127,6 +127,13 @@ public sealed partial class ServerInstance
 
     public GameDef Game => Games.For(Config);
     public bool IsMinecraft => Game.Id == Games.Minecraft;
+    /// <summary>Another server here, by ID.</summary>
+    internal Func<string, ServerInstance?> Sibling { get; set; } = _ => null;
+    /// <summary>
+    /// Players without a Minecraft account can join, under any name they type. A server in a lobby says online-mode=false
+    /// too, but the lobby has checked everyone's account before they get here.
+    /// </summary>
+    public bool Cracked => IsMinecraft && Config.Lobby == null && Props().Get("online-mode") == "false";
     /// <summary>The port friends connect to.</summary>
     public int Port => IsMinecraft ? Props().GetInt("server-port", 25565) : Config.GamePort;
     /// <summary>Every port the server listens on, with its protocol: what the router and tunnels need.</summary>
@@ -153,7 +160,8 @@ public sealed partial class ServerInstance
             Asks = Asks.Now, AsksFirst = JoinAsks.AsksFirst(this),
             Port,
             MaxPlayers = IsMinecraft ? p.GetInt("max-players", 20) : Config.MaxPlayers,
-            Cracked = p.Get("online-mode") == "false",
+            Cracked,
+            Lobby = Config.Lobby is { } lobby && Sibling(lobby) is { } door ? new { door.Id, door.Config.Name } : null,
             Players, Cpu = Math.Round(Cpu, 1), RamMb,
             LinkSupported = LinkSetup.Supported(Config) || IsMinecraft && ConsoleLink.Works(Config),
             FromConsole = !LinkSetup.Supported(Config), // the same view, read from the server's console: no ping
@@ -256,6 +264,11 @@ public sealed partial class ServerInstance
         {
             if (!IsMinecraft)
             {
+                if (Game.Id == Games.Lobby)
+                {
+                    await Lobby.PrepareAsync(this, new Progress<string>(m => AppendLog([$"[HostPilot] {m}"])));
+                    if (State != ServerState.Starting) return; // Stop was pressed meanwhile
+                }
                 StartGame();
                 return;
             }
@@ -270,6 +283,7 @@ public sealed partial class ServerInstance
                     return;
                 }
             }
+            await Lobby.PrepareServerAsync(this, new Progress<string>(m => AppendLog([$"[HostPilot] {m}"])));
             var props = Props();
             var port = props.GetInt("server-port", 25565);
             if (!Net.PortFree(port))
@@ -286,6 +300,8 @@ public sealed partial class ServerInstance
             foreach (var a in Config.ExtraJvmArgs.Split(' ', StringSplitOptions.RemoveEmptyEntries)) psi.ArgumentList.Add(a);
             foreach (var a in Config.LaunchArgs) psi.ArgumentList.Add(a);
 
+            foreach (var (k, v) in Lobby.Env(this)) psi.Environment[k] = v;
+
             // Xms is committed the moment Java starts; running out of commit crashes OTHER running servers too.
             var (_, _, freeCommit) = SystemInfo.Memory();
             var need = Config.RamMb / 2 + 400;
@@ -296,6 +312,7 @@ public sealed partial class ServerInstance
 
             var setupLog = new Progress<string>(m => AppendLog([$"[HostPilot] {m}"]));
             Extras.Prepare(this, setupLog);
+            Ranks.Prepare(this);
             await LinkSetup.PrepareAsync(this, setupLog);
             await Skins.PrepareAsync(this, setupLog);
             AppendLog([$"[HostPilot] Starting with Java {major}, {Config.RamMb / 1024.0:0.#} GB RAM…"]);
@@ -599,6 +616,9 @@ public sealed partial class ServerInstance
                     // An imported or reset world brings its own game rules; only touch them when the setting is on.
                     if (Config.AllowFastMovement) _ = ApplyMovementRulesAsync();
                     _ = LearnModSyncAsync();
+                    Ranks.Forget(this);
+                    Leaderboards.Forget(this);
+                    _ = Community.TendAsync(this);
                 }
                 // No mod for this kind of server: the same live view, asked from its console. Before the player list, which it takes over.
                 if (Link == null && !p.HasExited && !LinkSetup.Supported(Config) && ConsoleLink.Works(Config)) { Link = ConsoleLink.Start(this, _hub); Push(); }
@@ -870,7 +890,7 @@ public sealed partial class ServerInstance
                 // "!name" commands: the mod would hold them back from chat, here they show in it. With TLauncher players
                 // allowed anyone can take an owner's name on these servers, and !restart is for owners, so not then.
                 if ((string?)e["kind"] == "chat" && (string)e["text"]! is ['!', _, ..] said
-                    && Scripts.Aliases().Contains(said[1..].Split(' ')[0].ToLowerInvariant()) && Props().Get("online-mode") != "false")
+                    && Scripts.Aliases().Contains(said[1..].Split(' ')[0].ToLowerInvariant()) && !Cracked)
                     _ = Task.Run(() => Scripts.Alias((string)e["name"]!, said));
                 if ((string?)e["kind"] is "join" or "leave" or "death") _hub.Broadcast(new { t = "event", id = Id, ev = e }); // chat has its own tab
             }

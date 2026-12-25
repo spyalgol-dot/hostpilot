@@ -163,7 +163,7 @@ public static class BotPlayer
     }
 
     /// <summary>Offline mode only: the Bot has no Minecraft account.</summary>
-    public static bool CanJoin(ServerInstance s) => s.Props().Get("online-mode") == "false";
+    public static bool CanJoin(ServerInstance s) => s.Cracked;
 
     /// <summary>After an app restart, keep track of a Bot that's still playing.</summary>
     public static void Reattach(ServerManager mgr)

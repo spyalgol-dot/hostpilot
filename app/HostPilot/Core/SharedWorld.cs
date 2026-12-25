@@ -321,7 +321,7 @@ public sealed partial class SharedWorld
     internal static Dictionary<string, string> GameSettings(IReadOnlyDictionary<string, string>? from) =>
         Allowed.Where(a => from != null && from.TryGetValue(a.Key, out var v) && v != null && a.Value.Split('|').Contains(v)).ToDictionary(a => a.Key, a => from![a.Key]);
 
-    static bool Cracked(ServerInstance s) => s.Props().Get("online-mode") == "false";
+    static bool Cracked(ServerInstance s) => s.Cracked;
 
     static List<ModFile> ModsHere(ServerInstance s) => Mods.List(s).Where(m => m.Enabled && !m.File.StartsWith("hostpilot-link-"))
         .Select(m => new ModFile(m.File, m.Name, m.Sha1)).ToList();
