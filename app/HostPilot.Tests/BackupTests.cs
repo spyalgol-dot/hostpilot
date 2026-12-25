@@ -80,6 +80,7 @@ public sealed class BackupTests : IDisposable
     [Fact]
     public async Task ADamagedBackupChangesNothing()
     {
+        _s.UpdateConfig(c => c.SmallBackups = false);
         var backup = await Backups.CreateAsync(_s, "manual");
         // Same length, one byte different in the middle of the stored data: only the checksum can tell.
         using (var zip = ZipFile.Open(backup, ZipArchiveMode.Update)) zip.Entries.ToList().ForEach(e => e.Delete());

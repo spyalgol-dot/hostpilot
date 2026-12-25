@@ -53,6 +53,10 @@ public sealed class ServerConfig
     /// <summary>Automatic backup every N hours while running; 0 = off.</summary>
     public int BackupEveryHours { get; set; } = 12;
     public int BackupKeep { get; set; } = 10;
+    /// <summary>Backups only add what changed (see <see cref="BackupStore"/>). Off: every backup is a whole .zip.</summary>
+    public bool SmallBackups { get; set; } = true;
+    /// <summary>New backups are locked with the password in <see cref="BackupLock"/>.</summary>
+    public bool BackupLocked { get; set; }
     /// <summary>A folder that gets a second copy of every backup (a cloud folder, another drive); null = off.</summary>
     public string? BackupCopyTo { get; set; }
     public List<ScheduledTask> Schedule { get; set; } = [];

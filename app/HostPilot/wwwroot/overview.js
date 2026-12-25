@@ -94,7 +94,7 @@ export function Overview({ server, live, hist, onJob, goto }) {
   };
 
   return html`
-    ${err && html`<div class="err">${err}</div>`}
+    ${err && html`<div class="err" key="err">${err}</div>`}
     ${server.state === 'running' && html`<${Lag} key=${server.id} server=${server} level=${hp?.level} onJob=${onJob} goto=${goto} />`}
     <div class="stats">
       <${Stat} icon="players" label="Players" value=${html`${server.players.length}<small> / ${server.maxPlayers}</small>`}
@@ -177,7 +177,7 @@ export function GameOverview({ server, hist, onJob, goto }) {
   const h = hist || [];
   const run = async f => { setErr(''); try { await f(); } catch (e) { setErr(e.message); } };
   return html`
-    ${err && html`<div class="err">${err}</div>`}
+    ${err && html`<div class="err" key="err">${err}</div>`}
     <div class="stats">
       <${Stat} icon="players" label="Players" value=${html`–<small> / ${server.maxPlayers}</small>`} sub=${`${server.gameName} doesn't tell HostPilot who's online`} />
       <${Stat} icon="cpu" label="CPU" value=${up ? `${server.cpu}%` : '–'} sub="Of the whole PC">
@@ -248,7 +248,7 @@ function Lag({ server, level, onJob, goto }) {
       <div class="grow"><b>${c.title}</b> <span class="lag-where">${c.where}</span><div class="sub">${c.text}</div></div>
       ${c.fix && html`<button class="btn small" disabled=${!!busy} onClick=${() => act(c)}>${busy === c.id ? (c.fix.id === 'direct' ? 'Trying… up to 30 s' : 'Working…') : c.fix.label}</button>`}
     </div>`)}
-    ${err && html`<div class="err">${err}</div>`}
+    ${err && html`<div class="err" key="err">${err}</div>`}
     ${said.length > 0 && html`<ul class="tune-list">${said.map(d => html`<li>${d}</li>`)}</ul>`}
     ${restart && html`<div class="tune"><button class="btn" disabled=${restart === 'soon'} onClick=${go}><${Icon} name="restart" /> ${restart === 'soon' ? 'Restarting in 30 s…' : 'Restart with a 30 s warning'}</button>
       <span class="sub">Everyone online sees a countdown in chat first.</span></div>`}
@@ -280,7 +280,7 @@ function Checkup({ server }) {
       <div class="grow"><b>${f.title}</b><div class="sub">${f.text}</div></div>
       ${f.fixLabel && html`<button class="btn small" onClick=${() => fix(f.id)}>${f.fixLabel}</button>`}
     </div>`)}
-    ${err && html`<div class="err">${err}</div>`}
+    ${err && html`<div class="err" key="err">${err}</div>`}
     ${done.length > 0 && html`<div class="tune">
       <ul class="tune-list">${done.map(d => html`<li>${d}</li>`)}</ul>
       ${server.state === 'running' && html`<button class="btn" disabled=${restarting} onClick=${restart}><${Icon} name="restart" /> ${restarting ? 'Restarting in 30 s…' : 'Restart with a 30 s warning'}</button>

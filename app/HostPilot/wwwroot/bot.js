@@ -54,7 +54,7 @@ export function BotDialog({ servers, onClose }) {
         ${current && current.state === 'running' && !current.botPlaying && html`<button class="btn small" disabled=${!!busy} onClick=${() => pick(current.id)}><${Icon} name="enter" size=${14} /> Bring it back</button>`}
         ${servers.some(s => !s.cracked) && html`<p class="sub" style="font-size:12.5px">Servers that check Minecraft accounts can't have the Bot: it has no account. Turning on "Allow TLauncher players" in a server's Settings fixes that.</p>`}
         ${current && info?.conflict && html`<div class="conn-verdict warn" style="margin-top:8px">A script on ${current.name} also answers "@bot", so everyone gets two answers. Switch it off on that server's Scripts tab.</div>`}`}
-      ${err && html`<div class="err">${err}</div>`}
+      ${err && html`<div class="err" key="err">${err}</div>`}
       ${info?.installed && html`
         <details class="conn-more"><summary>What to say to it</summary>
           <p class="sub" style="margin:6px 0">Start with "bot" or "@bot", like <code>bot mine iron</code>. Anything else gets an answer from the AI.</p>

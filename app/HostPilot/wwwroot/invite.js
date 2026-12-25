@@ -39,7 +39,7 @@ export function InviteDialog({ server, onClose, onJob }) {
         ${s.copy && html`<code>${s.copy}</code>`}${s.link && html`<code>${s.link}</code>`}</li>`)}</ol>
       ${(inv.hasPassword || inv.key) && html`<p class="sub">Whoever has this invite can get in, so send it only to people you want on the server.</p>`}
       ${inv.needsMods && html`<p class="sub">Friends need the server's mods. The page comes with the file for them.</p>`}`}
-    ${err && html`<div class="err">${err}</div>`}
+    ${err && html`<div class="err" key="err">${err}</div>`}
     ${note && html`<div class="ok" role="status">${note}</div>`}
     <div class="foot"><button class="btn ghost" onClick=${onClose}>Close</button>
       <button class="btn" disabled=${!inv || !!inv.missing || unsaved} onClick=${copy}><${Icon} name="copy" size=${14} /> Copy as a message</button>

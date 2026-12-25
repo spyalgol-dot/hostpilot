@@ -63,7 +63,7 @@ function ChangeDialog({ server, look, to, onJob, onClose }) {
             <span>Keep ${a.name} on<small>${SAYS[a.state](a)}</small></span></label>`)}</div>`}
         ${fine.length > 0 && html`<details><summary>What's ready</summary>${fine.map(a => html`<div class="sub">${a.name}: ${SAYS[a.state](a)}</div>`)}</details>`}
         ${to !== look.now && html`<p class="sub">Friends need Minecraft ${to} too${server.addons === 'mods' ? ', with the same mods' : ''}. ${server.state === 'running' ? 'The server restarts for this.' : ''}</p>`}`}
-      ${err && html`<div class="err">${err}</div>`}
+      ${err && html`<div class="err" key="err">${err}</div>`}
       <div class="foot"><button class="btn ghost" onClick=${onClose}>Cancel</button>
         <button class="btn primary" disabled=${!addons} onClick=${go}>${to === look.now ? 'Get it' : `Change to ${to}`}</button></div>
     </div><//>`;
@@ -84,6 +84,6 @@ export function CopyCard({ server, onJob }) {
     <div class="row"><input type="text" style="width:260px" aria-label="Name of the copy" value=${name} maxlength="64" onInput=${e => setName(e.target.value)} />
       <button class="btn" disabled=${on || !name.trim()} onClick=${go}>Copy</button>
       ${on && html`<span class="sub">Stop the server first.</span>`}</div>
-    ${err && html`<div class="err">${err}</div>`}
+    ${err && html`<div class="err" key="err">${err}</div>`}
   </div>`;
 }

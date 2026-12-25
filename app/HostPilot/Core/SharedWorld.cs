@@ -499,10 +499,10 @@ public sealed partial class SharedWorld
         try
         {
             if (_s.State != ServerState.Running) return;
-            await _s.SendAsync("save-off");
-            await _s.SendAsync("save-all flush");
             try
             {
+                await _s.SendAsync("save-off");
+                await _s.SendAsync("save-all flush");
                 world = await Task.Run(() =>
                 {
                     if (Directory.Exists(temp)) Directory.Delete(temp, true);
@@ -515,7 +515,7 @@ public sealed partial class SharedWorld
                     return now;
                 }, ct);
             }
-            finally { await _s.SendAsync("save-on"); }
+            finally { await Backups.SaveOnAsync(_s); }
         }
         finally { _s.BackupGate.Release(); }
         try
