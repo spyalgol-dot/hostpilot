@@ -19,7 +19,7 @@ export function ModrinthSearch({ mc, type, loader, what = NAMES[type], onPick, p
   }, [q, mc, type, loader]);
   return html`<div>
     <input type="text" placeholder=${`Search Modrinth for ${what}…`} value=${q} onInput=${e => setQ(e.target.value)} />
-    ${err && html`<div class="err">${err}</div>`}
+    ${err && html`<div class="err" key="err">${err}</div>`}
     <div class="hits">
       ${hits?.map(h => html`<div class="hit">
         ${h.icon_url ? html`<img src=${h.icon_url} width="40" height="40" alt="" loading="lazy" />` : html`<span class="avatar">${h.title[0]}</span>`}
@@ -61,8 +61,8 @@ export function PacksCard({ server, onJob }) {
         <label class="btn small">Add a .zip<input type="file" accept=".zip" hidden onChange=${e => { upload(e.target.files[0]); e.target.value = ''; }} /></label>
         <button class="btn small" onClick=${() => setAdding(a => a === 'data' ? '' : 'data')}>${adding === 'data' ? 'Done' : 'Find on Modrinth'}</button></div>
       <p class="sub">New land, dungeons, recipes and rules, kept inside the world. Friends don't install anything.</p>
-      ${err && html`<div class="err">${err}</div>`}
-      ${msg && html`<div class="ok">${msg}</div>`}
+      ${err && html`<div class="err" key="err">${err}</div>`}
+      ${msg && html`<div class="ok" key="ok">${msg}</div>`}
       ${adding === 'data' && html`<div class="warn-note sub">New land only shows where nobody has been yet, so add land packs before you explore.</div>
         <${ModrinthSearch} mc=${server.mcVersion} type="datapack" onPick=${h => job('packs/install', { project: h.project_id }, `Adding ${h.title}…${again}`)} />`}
       ${data.packs.map(p => html`<div class=${`list-item ${p.enabled ? '' : 'off'}`}>
@@ -133,8 +133,8 @@ export function ModsTab({ server, onJob }) {
       <span class="spacer"></span>
       ${running && html`<span class="sub">Stop the server to remove or change a single one. New ${what} apply on the next start.</span>`}
     </div>
-    ${err && html`<div class="err">${err}</div>`}
-    ${msg && html`<div class="ok" style="margin-bottom:10px">${msg}</div>`}
+    ${err && html`<div class="err" key="err">${err}</div>`}
+    ${msg && html`<div class="ok" key="ok" style="margin-bottom:10px">${msg}</div>`}
     ${adding && html`<div class="card"><${ModrinthSearch} mc=${server.mcVersion} type="mod" loader=${server.loader} what=${what} onPick=${install} /></div>`}
     <div class="card">
       <div class="row"><h3 class="grow">Installed (${data.mods.length})</h3>

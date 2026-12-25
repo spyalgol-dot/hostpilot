@@ -376,6 +376,7 @@ public static class WebHost
                 if (u.LockNames is { } l) c.LockNames = l;
                 if (u.SleepAfterMinutes is { } sl) c.SleepAfterMinutes = Math.Clamp(sl, 0, 24 * 60);
                 if (u.BackupEveryHours is { } bh) c.BackupEveryHours = Math.Clamp(bh, 0, 24 * 7);
+                if (u.SmallBackups is { } sb) c.SmallBackups = sb;
                 if (u.BackupKeep is { } bk) c.BackupKeep = Math.Clamp(bk, 1, 200);
                 if (u.Schedule != null) c.Schedule = u.Schedule;
                 if (u.DiscordJoins is { } dj) c.DiscordJoins = dj;
@@ -448,6 +449,56 @@ public static class WebHost
         {
             var s = mgr.Get(id);
             return Task.FromResult(Results.Ok(mgr.RunJob($"Back up {s.Config.Name}", log => Backups.CreateAsync(s, "manual", log)!)));
+        }));
+        one.MapGet("/backup-room", (string id) => Try(async () =>
+        {
+            var s = mgr.Get(id);
+            return Results.Ok(new { bytes = await Task.Run(() => Backups.Room(s)), locked = s.Config.BackupLocked, small = s.Config.SmallBackups });
+        }));
+        one.MapPut("/backup-lock", (string id, PasswordRequest req) => Try(async () =>
+        {
+            var s = mgr.Get(id);
+            await Task.Run(() => Backups.SetLock(s, req.Password)); // stretching the password takes a moment
+            return Results.Ok();
+        }));
+        one.MapPost("/backups/{file}/test", (string id, string file) => Try(() =>
+        {
+            var s = mgr.Get(id);
+            return Task.FromResult(Results.Ok(mgr.RunJob($"Test a backup of {s.Config.Name}", async log =>
+                await BackupTools.TestAsync(s, file, log) is { } problem ? throw new InvalidOperationException(problem) : s.Id)));
+        }));
+        one.MapPost("/backups/{file}/zip", (string id, string file) => Try(() =>
+        {
+            var s = mgr.Get(id);
+            var path = Backups.Find(s, file);
+            return Task.FromResult(Results.Ok(mgr.RunJob($"Save a backup of {s.Config.Name} as a .zip", async log =>
+                (string?)await BackupTools.ToZipAsync(path, Backups.KeyFor(s, path), s.Id, log))));
+        }));
+        one.MapPost("/backups/{file}/server", (string id, string file, NameRequest req) => Try(() =>
+        {
+            var s = mgr.Get(id);
+            var path = Backups.Find(s, file);
+            return Task.FromResult(Results.Ok(mgr.RunJob($"Open a backup as {req.Name}", async log =>
+                (string?)await BackupTools.ToServerAsync(mgr, path, Backups.KeyFor(s, path), req.Name ?? "", log))));
+        }));
+        one.MapPost("/backups/{file}/area", (string id, string file, AreaRequest req) => Try(() =>
+        {
+            var s = mgr.Get(id);
+            if (s.IsRunning) throw new InvalidOperationException("Stop the server first.");
+            return Task.FromResult(Results.Ok(mgr.RunJob($"Bring back part of {s.Config.Name}", async log =>
+            {
+                await AreaRestore.RunAsync(s, file, req.Dimension, req.X, req.Z, req.Radius, log);
+                return s.Id;
+            })));
+        }));
+        // Backups another PC made, or a server that isn't here any more.
+        app.MapPost("/api/found-backups", (FolderRequest req) => Try(async () => Results.Ok(await BackupTools.FindAsync(req.Folder))));
+        app.MapPost("/api/found-backups/use", (FoundRequest req) => Try(async () =>
+        {
+            var (path, key) = await Task.Run(() => BackupTools.Open(req.Dir, req.File, req.Password));
+            return Results.Ok(req.Zip
+                ? mgr.RunJob("Save a backup as a .zip", async log => (string?)await BackupTools.ToZipAsync(path, key, Path.GetFileName(req.Dir), log))
+                : mgr.RunJob($"Bring back {req.Name}", async log => (string?)await BackupTools.ToServerAsync(mgr, path, key, req.Name ?? "", log)));
         }));
         one.MapPost("/backups/{file}/restore", (string id, string file) => Try(() =>
         {
@@ -585,12 +636,16 @@ public sealed record ImportRequest(string Folder);
 public sealed record IdRequest(string? Id);
 public sealed record CommandRequest(string Command);
 public sealed record ConfigUpdate(string? Name, int? RamMb, bool? AutoRestart, string? ExtraJvmArgs, string? JavaPath,
-    bool? TailscaleOnly, bool? LockNames, int? SleepAfterMinutes, int? BackupEveryHours, int? BackupKeep,
+    bool? TailscaleOnly, bool? LockNames, int? SleepAfterMinutes, int? BackupEveryHours, int? BackupKeep, bool? SmallBackups,
     List<ScheduledTask>? Schedule, string? DiscordWebhook, bool? DiscordJoins,
     bool? Skins = null, string? SkinsFirst = null, string? MineskinKey = null, bool? HideOwnerCommands = null,
     bool? AllowFastMovement = null, bool? ResetMapOnStart = null,
     string? Connection = null, string? PublicAddress = null, int? GamePort = null, string? GamePassword = null, int? MaxPlayers = null);
 public sealed record FolderRequest(string? Folder);
+public sealed record PasswordRequest(string? Password);
+public sealed record NameRequest(string? Name);
+public sealed record AreaRequest(string Dimension, int X, int Z, int Radius);
+public sealed record FoundRequest(string Dir, string File, string? Password, string? Name, bool Zip);
 public sealed record MigrateRequest(bool ToOffline);
 public sealed record BotSwitch(bool On);
 public sealed record GameRule(string Name, string Value);

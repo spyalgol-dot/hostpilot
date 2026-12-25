@@ -1,6 +1,7 @@
 import { html, useState, useEffect, useRef } from './vendor/preact-htm.js';
 import { api, parse } from './api.js';
 import { Backdrop } from './ui.js';
+import { FromBackups } from './backups.js';
 
 const fmtSize = b => b > 1 << 30 ? `${(b / (1 << 30)).toFixed(1)} GB` : `${Math.max(1, Math.round(b / (1 << 20)))} MB`;
 const TYPES = { fabric: 'Fabric', paper: 'Paper', purpur: 'Purpur', neoforge: 'NeoForge', forge: 'Forge', vanilla: 'Vanilla' };
@@ -16,6 +17,7 @@ const HOSTS = [
     note: 'No download button? Copy the server\'s files to this PC with FTP (FileZilla) and pick "A folder" instead.' },
   { id: 'realms', name: 'Realms or singleplayer', from: 'save', steps: ['For a Realm: in Minecraft, configure your Realm, then World Backups and Download Latest. It joins your singleplayer worlds.', 'Pick the world below.'] },
   { id: 'folder', name: 'A folder', from: 'folder', steps: ['Paste the full path of the folder with the server or world in it. HostPilot copies it, so the original stays as it is.'] },
+  { id: 'backups', name: 'A HostPilot backup', from: 'backups', steps: [], note: 'From a USB drive or cloud folder, also when another PC made it: the way back after a broken disk or on a new PC.' },
   { id: 'automcs', name: 'Auto-MCS', from: 'automcs', steps: [] },
 ];
 
@@ -57,8 +59,8 @@ export function MoveIn({ onClose, onStarted, system, RamSlider }) {
         : h.from === 'file' ? html`<label class="field"><span>The file you downloaded</span>
             <input type="file" accept=".zip,.gz,.tgz,.tar" onChange=${e => { const f = e.target.files[0]; e.target.value = ''; if (f) fromFile(f); }} /></label>`
         : h.from === 'folder' ? html`<${FolderBox} onGo=${fromFolder} />`
-        : h.from === 'save' ? html`<${Saves} onPick=${fromFolder} />` : html`<${AutoMcs} onStarted=${onStarted} onErr=${setErr} />`}
-      ${err && html`<div class="err">${err}</div>`}
+        : h.from === 'save' ? html`<${Saves} onPick=${fromFolder} />` : h.from === 'backups' ? html`<${FromBackups} onStarted=${onStarted} onErr=${setErr} />` : html`<${AutoMcs} onStarted=${onStarted} onErr=${setErr} />`}
+      ${err && html`<div class="err" key="err">${err}</div>`}
       <div class="foot"><button class="btn ghost" onClick=${close}>Cancel</button></div>`}
   </div><//>`;
 }
@@ -163,7 +165,7 @@ function Confirm({ found, system, onBack, onStarted, RamSlider }) {
     ${found.left.length > 0 && html`<p class="sub">Stays behind: ${found.left.join(', ')}. You can add what you need in the Files tab.</p>`}
     <label class="check"><input type="checkbox" checked=${f.acceptEula} onChange=${e => set('acceptEula', e.target.checked)} />
       <span>I accept the <a href="https://aka.ms/MinecraftEULA" target="_blank" rel="noreferrer">Minecraft EULA</a></span></label>
-    ${err && html`<div class="err">${err}</div>`}
+    ${err && html`<div class="err" key="err">${err}</div>`}
     <div class="foot"><button class="btn ghost" disabled=${busy} onClick=${onBack}>Back</button>
       <button class="btn primary" disabled=${busy || !f.name.trim() || !f.acceptEula || !versions || !f.mcVersion} onClick=${create}>${busy ? 'Moving…' : 'Move it in'}</button></div>`;
 }

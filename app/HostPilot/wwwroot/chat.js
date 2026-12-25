@@ -93,7 +93,7 @@ export function ChatTab({ server, chat, commands, dispatch }) {
       </div>
       ${unseen > 0 && html`<button class="jump-latest" onClick=${toBottom}><${Icon} name="download" size=${14} /> ${unseen} new message${unseen === 1 ? '' : 's'}</button>`}
     </div>
-    ${err && html`<div class="err">${err}</div>`}
+    ${err && html`<div class="err" key="err">${err}</div>`}
     <form class="composer" onSubmit=${send}>
       <select value=${to} onChange=${e => setTo(e.target.value)} aria-label="Send to" disabled=${!up}>
         <option value="">Everyone</option>
