@@ -357,14 +357,9 @@ public static class BotPlayer
     /// <summary>The whitelist holds offline IDs here; "whitelist add Bot" would store the Minecraft account's.</summary>
     static async Task WhitelistAsync(ServerInstance s)
     {
-        var file = Path.Combine(s.Dir, "whitelist.json");
-        var text = File.Exists(file) ? File.ReadAllText(file) : "";
-        if (!string.IsNullOrWhiteSpace(text) && Json.ParseOrNull(text) == null) return; // damaged: never overwrite the friends list
-        var list = Json.ParseOrNull(text) as JsonArray ?? [];
         var name = Name();
-        if (list.Any(e => string.Equals((string?)e?["name"], name, StringComparison.OrdinalIgnoreCase))) return;
-        list.Add(new JsonObject { ["uuid"] = UuidMigration.OfflineUuid(name), ["name"] = name });
-        Files.WriteAtomic(file, list.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
+        try { if (JoinAsks.AddToList(s, [(UuidMigration.OfflineUuid(name), name)]) == 0) return; }
+        catch (InvalidOperationException) { return; } // the list is damaged: leave it alone
         await s.SendAsync("whitelist reload");
     }
 

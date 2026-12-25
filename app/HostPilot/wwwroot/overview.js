@@ -2,6 +2,7 @@ import { html, useState, useRef, useEffect } from './vendor/preact-htm.js';
 import { api } from './api.js';
 import { Icon } from './icons.js';
 import { HowFriendsJoin } from './games.js';
+import { ExtrasCard, JoinRule } from './friends.js';
 
 const fmtGb = mb => `${(mb / 1024).toFixed(mb % 1024 ? 1 : 0)} GB`;
 const ago = t => {
@@ -152,6 +153,8 @@ export function Overview({ server, live, hist, onJob, goto }) {
           </div>
         </section>
         ${!server.connection || server.connection === 'tailscale' ? html`<${Connection} server=${server} />` : html`<${HowFriendsJoin} server=${server} />`}
+        <${JoinRule} key=${`rule-${server.id}`} server=${server} />
+        <${ExtrasCard} key=${`extras-${server.id}`} server=${server} onJob=${onJob} />
         <section class="card">
           <h3><${Icon} name="user" /> Server icon</h3>
           <div class="row">

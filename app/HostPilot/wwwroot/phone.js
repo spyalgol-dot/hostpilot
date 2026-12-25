@@ -94,6 +94,9 @@ function Server({ s, role, lost, onSignedOut, onBack, refresh }) {
           : html`<button class="btn" disabled=${!!busy || !up(s)} onClick=${() => ask(`Restart ${s.name}?${online}`, 'restart')}>${busy === 'restart' ? 'Restarting…' : 'Restart'}</button>`}
         ${(!off || s.state === 'sleeping') && html`<button class="btn danger" disabled=${!!busy} onClick=${() => ask(`Stop ${s.name}?${online}`, 'stop')}>${busy === 'stop' ? 'Stopping…' : 'Stop'}</button>`}
         ${s.canBackup && html`<button class="btn" disabled=${!!busy} onClick=${() => act('backup', null, 'Backing up on the PC now.')}>Back up</button>`}</div>`}</div>
+    ${helper && s.asks.map(name => html`<div class="card" key=${`ask-${name}`} role="status"><b>${name}</b> wants to join.
+      <div class="p-acts" style="margin-top:10px"><button class="btn primary" disabled=${!!busy} onClick=${() => act('let-in', name, `${name} can join now, on their next try.`)}>Let in</button>
+        <button class="btn" disabled=${!!busy} onClick=${() => act('say-no', name)}>No</button></div></div>`)}
     <div class="card"><h3>Players ${up(s) ? `${s.players.length}/${s.maxPlayers}` : ''}</h3>
       ${s.players.length === 0 && html`<p class="sub" style="margin:0">Nobody is online.</p>`}
       <ul class="p-list">${s.players.map(p => html`<li class="player" key=${p}><span>${p}</span>

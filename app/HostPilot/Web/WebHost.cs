@@ -226,7 +226,7 @@ public static class WebHost
         // only on this PC (Guard), and never logged: the Bot is told never to share coordinates.
         api.MapGet("/bot/where", (string player) => Try(async () =>
         {
-            if (!System.Text.RegularExpressions.Regex.IsMatch(player, "^[A-Za-z0-9_]{1,16}$")) throw new InvalidOperationException("That isn't a player name.");
+            if (!PlayerLines.IsName(player)) throw new InvalidOperationException("That isn't a player name.");
             if (BotPlayer.ServerId is not { } id || mgr.All.FirstOrDefault(o => o.Id == id) is not { } s) return Results.NotFound();
             if (BotPlayer.Locate(s, player) is { } at) return Results.Ok(at);
             if (s.Link != null || !s.Players.Contains(player, StringComparer.OrdinalIgnoreCase)) return Results.NotFound();
@@ -571,6 +571,7 @@ public static class WebHost
         ModsApi.Map(app, one, mgr);
         SharedApi.Map(app, one, mgr);
         InviteApi.Map(one, mgr);
+        FriendsApi.Map(one, mgr);
         FilesApi.Map(one, mgr);
         SetupApi.Map(api, one, mgr);
         ScriptsApi.Map(api, one, mgr);
