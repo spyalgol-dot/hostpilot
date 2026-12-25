@@ -4,7 +4,8 @@ import { api } from './api.js';
 const fmtNum = n => n >= 1e6 ? `${(n / 1e6).toFixed(1)}M` : n >= 1e3 ? `${Math.round(n / 1e3)}k` : `${n}`;
 
 /** Modrinth search results with an Install button each (mods or modpacks). */
-export function ModrinthSearch({ mc, type, loader, what = type === 'mod' ? 'mods' : 'modpacks', onPick, picked }) {
+const NAMES = { mod: 'mods', modpack: 'modpacks', datapack: 'data packs', resourcepack: 'resource packs' };
+export function ModrinthSearch({ mc, type, loader, what = NAMES[type], onPick, picked }) {
   const [q, setQ] = useState('');
   const [hits, setHits] = useState(null);
   const [err, setErr] = useState('');
@@ -25,11 +26,66 @@ export function ModrinthSearch({ mc, type, loader, what = type === 'mod' ? 'mods
         <div class="grow"><b>${h.title}</b> <span class="sub">by ${h.author} · ${fmtNum(h.downloads)} downloads</span>
           <div class="sub clamp">${h.description}</div>
           ${type === 'mod' && what === 'mods' && h.client_side === 'required' && html`<span class="badge warn">players need it too</span>`}</div>
-        <button class="btn" disabled=${picked === h.project_id} onClick=${() => onPick(h)}>${picked === h.project_id ? 'Chosen' : type === 'mod' ? 'Install' : 'Choose'}</button>
+        <button class="btn" disabled=${picked === h.project_id} onClick=${() => onPick(h)}>${picked === h.project_id ? 'Chosen' : type === 'modpack' ? 'Choose' : type === 'resourcepack' ? 'Use' : 'Install'}</button>
       </div>`)}
       ${hits?.length === 0 && html`<p class="sub">Nothing found${mc ? ` for ${mc}` : ''}.</p>`}
     </div>
   </div>`;
+}
+
+/** Data packs and the resource pack: they work on every kind of server, and friends install nothing. */
+export function PacksCard({ server, onJob }) {
+  const [data, setData] = useState(null);
+  const [err, setErr] = useState('');
+  const [msg, setMsg] = useState('');
+  const [adding, setAdding] = useState('');
+  const [look, setLook] = useState({ url: '', required: false, prompt: '' });
+  const load = () => api('GET', `/servers/${server.id}/packs`).then(d => {
+    setData(d); setLook({ url: d.look.url || '', required: d.look.required, prompt: d.look.prompt || '' });
+  }).catch(e => setErr(e.message));
+  useEffect(() => { load(); }, [server.id, server.state]);
+  const act = async (fn, done) => {
+    setErr(''); setMsg('');
+    try { await fn(); setMsg(done); load(); } catch (e) { setErr(e.message); }
+  };
+  const job = (path, body, done) => act(async () => onJob(await api('POST', `/servers/${server.id}/${path}`, body), load), done);
+  const upload = file => file && act(async () => {
+    const r = await fetch(`/api/servers/${server.id}/packs/upload?name=${encodeURIComponent(file.name)}`, { method: 'POST', headers: { 'X-HostPilot': '1', 'Content-Type': 'application/octet-stream' }, body: file });
+    if (!r.ok) throw new Error((await r.json().catch(() => null))?.error || `Couldn't add it (${r.status}).`);
+  }, `Added ${file.name}.`);
+  if (!data) return err ? html`<div class="card"><h3>Data packs</h3><div class="err">${err}</div></div>` : null;
+  const running = data.isRunning;
+  const again = running ? ' It works from the next start.' : '';
+  return html`<div class="card">
+      <div class="row"><h3 class="grow">Data packs (${data.packs.length})</h3>
+        <label class="btn small">Add a .zip<input type="file" accept=".zip" hidden onChange=${e => { upload(e.target.files[0]); e.target.value = ''; }} /></label>
+        <button class="btn small" onClick=${() => setAdding(a => a === 'data' ? '' : 'data')}>${adding === 'data' ? 'Done' : 'Find on Modrinth'}</button></div>
+      <p class="sub">New land, dungeons, recipes and rules, kept inside the world. Friends don't install anything.</p>
+      ${err && html`<div class="err">${err}</div>`}
+      ${msg && html`<div class="ok">${msg}</div>`}
+      ${adding === 'data' && html`<div class="warn-note sub">New land only shows where nobody has been yet, so add land packs before you explore.</div>
+        <${ModrinthSearch} mc=${server.mcVersion} type="datapack" onPick=${h => job('packs/install', { project: h.project_id }, `Adding ${h.title}…${again}`)} />`}
+      ${data.packs.map(p => html`<div class=${`list-item ${p.enabled ? '' : 'off'}`}>
+        <div class="grow"><b>${p.name}</b>${p.about && html`<div class="sub">${p.about}</div>`}</div>
+        <button class="btn" disabled=${running} title=${running ? 'Stop the server first' : ''} onClick=${() => act(() => api('POST', `/servers/${server.id}/packs/${encodeURIComponent(p.file)}/enabled`, { enabled: !p.enabled }), p.enabled ? 'Switched off.' : 'Switched on.')}>${p.enabled ? 'Switch off' : 'Switch on'}</button>
+        <button class="btn danger" disabled=${running} title=${running ? 'Stop the server first' : ''} onClick=${() => confirm(`Remove ${p.name}? Things it added to the world can disappear. It's kept with the server's backups.`)
+          && act(() => api('DELETE', `/servers/${server.id}/packs/${encodeURIComponent(p.file)}`), 'Removed (kept in backups).')}>Remove</button>
+      </div>`)}
+    </div>
+    <div class="card">
+      <div class="row"><h3 class="grow">Resource pack</h3>
+        <button class="btn small" onClick=${() => setAdding(a => a === 'look' ? '' : 'look')}>${adding === 'look' ? 'Done' : 'Find on Modrinth'}</button></div>
+      <p class="sub">Your server's own look and sounds. Minecraft offers it to everyone who joins and downloads it for them.</p>
+      ${adding === 'look' && html`<${ModrinthSearch} mc=${server.mcVersion} type="resourcepack" onPick=${h => job('resource-pack', { project: h.project_id, required: look.required, prompt: look.prompt }, `Setting ${h.title}…`)} />`}
+      <label class="field"><span>Download address of the .zip</span>
+        <input type="text" placeholder="https://…" value=${look.url} onInput=${e => setLook(l => ({ ...l, url: e.target.value }))} /></label>
+      <label class="field"><span>Message when Minecraft asks (optional)</span>
+        <input type="text" maxlength="200" placeholder="This gives the server its own look" value=${look.prompt} onInput=${e => setLook(l => ({ ...l, prompt: e.target.value }))} /></label>
+      <label class="check"><input type="checkbox" checked=${look.required} onChange=${e => setLook(l => ({ ...l, required: e.target.checked }))} />
+        <span>Players need it to join<small>Without this, they can say no and still play.</small></span></label>
+      <div class="row"><button class="btn primary" disabled=${!look.url.trim()} onClick=${() => job('resource-pack', look, `Checking the pack…${again}`)}>Save</button>
+        ${data.look.url && html`<button class="btn" onClick=${() => act(() => api('DELETE', `/servers/${server.id}/resource-pack`), 'No resource pack from the next start.')}>Stop offering it</button>`}</div>
+    </div>`;
 }
 
 export function ModsTab({ server, onJob }) {
@@ -64,6 +120,7 @@ export function ModsTab({ server, onJob }) {
   const plugins = server.addons === 'plugins';
   const what = plugins ? 'plugins' : 'mods';
   if (!data) return html`<p class="sub">${err || 'Loading…'}</p>`;
+  if (!server.addons) return html`<${PacksCard} server=${server} onJob=${onJob} />`;
   const running = data.isRunning;
   const updates = data.mods.filter(m => data.info[m.file]?.update).length;
   const clientOnly = m => !plugins && (m.environment === 'client' || (data.info[m.file]?.serverSide === 'unsupported'));
@@ -100,5 +157,6 @@ export function ModsTab({ server, onJob }) {
             <button class="btn danger" disabled=${running} onClick=${() => confirm(`Remove ${m.name}? It's kept in the server's backups.`) && act(() => api('DELETE', `/servers/${server.id}/mods/${encodeURIComponent(m.file)}`), 'Removed (kept in backups).')}>Remove</button>`}
         </div>`;
       })}
-    </div>`;
+    </div>
+    <${PacksCard} server=${server} onJob=${onJob} />`;
 }
