@@ -27,7 +27,8 @@ download against the project's checksum where it publishes one.
 | NeoForge, Forge | Mods | Friends need the same mods. The installer runs on this PC and takes a few minutes. |
 | Vanilla | None | Mojang's own server. |
 
-The Mods tab (Plugins on Paper and Purpur) searches Modrinth for what fits the server. Modpacks can be Fabric, NeoForge
+The Mods tab (Plugins on Paper and Purpur) searches Modrinth for what fits the server, and for plugins also Hangar, PaperMC's
+own plugin site. Only files with a fingerprint on Hangar itself are installed; a plugin kept on its maker's site has a link. Modpacks can be Fabric, NeoForge
 or Forge, and HostPilot installs the one the pack was made for. A pack can't change the server's port, whitelist or
 who may join.
 
@@ -192,6 +193,18 @@ the old versions back later too, and leaves the world alone.
 
 When a server crashes, its page says which mod is the likely cause and offers a button: switch that mod off and start, or
 download the library it asks for. Blocks and items from a mod that is off disappear from the world, so a backup is made first.
+
+## Settings of mods and plugins, and friends' mods
+
+**Settings of your mods** on the Mods tab shows the settings files (properties, TOML, YAML, HOCON and JSON) as switches,
+numbers and texts, with the maker's explanation and limits beside each. Saving changes that one value in the file and
+nothing else; lists and anything else that doesn't fit a form are left out. The version from before the last save is kept
+for **Undo**. The server has to be stopped, because many mods write their settings again as they close.
+
+**Keep friends' mods current** adds the mod AutoModpack to the server. Friends add that one mod too, join with the address
+from the invite and press Install; after that every change to the server's mods reaches them when they join. The address ends
+in the server's fingerprint, so their game knows it's the right server. Friends without the mod can still join, if the
+server's other mods allow it. The pack from **Make friends' pack** is made from the mods the server has at that moment.
 
 ## Another Minecraft version, and copying a server
 

@@ -26,6 +26,8 @@ public static partial class Invite
         public bool Sleeps { get; init; }
         /// <summary>Friends need the server's mods on their own PC.</summary>
         public bool NeedsMods { get; init; }
+        /// <summary>The address with the server's fingerprint, when friends' mods come by themselves (<see cref="ModSync"/>).</summary>
+        public string? SyncAddress { get; init; }
         /// <summary>Tailscale's share link, ZeroTier's network ID or Radmin VPN's network name.</summary>
         public string? Key { get; init; }
         public string? Password { get; init; }
@@ -44,13 +46,14 @@ public static partial class Invite
         var address = await Connections.AddressAsync(s);
         if (s.IsMinecraft && address?.EndsWith(":25565") == true) address = address[..^6]; // Minecraft's own port needn't be typed
         var p = s.Props();
+        var needsMods = s.IsMinecraft && await Mods.FriendsNeedModsAsync(s, ct);
         var extras = Extras.StatusOf(s, address, Extras.HomeAddress());
         var phones = extras.FirstOrDefault(e => e is { Id: Extras.Bedrock, On: true, Address: not null });
         return new(c.Name, s.Game.Id, s.Game.Name, c.Connection, address)
         {
             Mc = c.McVersion, Loader = ServerTypes.Find(c.Loader)?.Name ?? c.Loader,
             Cracked = s.IsMinecraft && p.Get("online-mode") == "false", Whitelist = s.IsMinecraft && p.Get("white-list") == "true",
-            Sleeps = c.SleepAfterMinutes > 0, NeedsMods = s.IsMinecraft && await Mods.FriendsNeedModsAsync(s, ct),
+            Sleeps = c.SleepAfterMinutes > 0, NeedsMods = needsMods, SyncAddress = needsMods ? ModSync.Address(s, address) : null,
             Key = c.InviteKeys.GetValueOrDefault(c.Connection), Password = s.IsMinecraft ? null : c.GamePassword,
             BedrockPort = phones?.Port, HomeAddress = phones?.Local,
             Voice = extras.Any(e => e is { Id: Extras.Voice, On: true, Problem: null }),
@@ -106,7 +109,10 @@ public static partial class Invite
         if (mc)
         {
             var launcher = f.Cracked ? " TLauncher works too." : "";
-            steps.Add(f.NeedsMods
+            steps.Add(f.SyncAddress != null
+                ? new("Add one mod: AutoModpack", $"In the free Modrinth App, make a new instance with Minecraft {f.Mc} and {f.Loader}, add the mod AutoModpack to it and start it.{(f.Cracked ? $" On TLauncher, install {f.Loader} {f.Mc} and put the mod's .jar in its mods folder." : "")} It brings all the other mods by itself.",
+                    LinkName: "See AutoModpack", Link: "https://modrinth.com/mod/automodpack")
+                : f.NeedsMods
                 ? new($"Add the mods for Minecraft {f.Mc}", $"The host sends a file ending in .mrpack with this. Install the free Modrinth App, add an instance from that file and start it.{(f.Cracked ? " On TLauncher, install " + f.Loader + " " + f.Mc + " and put the jars from the host's mods.zip in its mods folder." : "")}",
                     LinkName: "Get the Modrinth App", Link: "https://modrinth.com/app")
                 : new($"Start Minecraft {f.Mc}", $"Java Edition, exactly this version. In the Minecraft Launcher: Installations, New installation, pick {f.Mc}, Create, Play.{launcher}"));
@@ -114,8 +120,8 @@ public static partial class Invite
                 LinkName: "Get Simple Voice Chat", Link: "https://modrinth.com/plugin/simple-voice-chat"));
             if (f.Whitelist) steps.Add(new("Knock first", "The server only lets in people the host said yes to. Your first try is turned away and the host gets a question with your name. After their yes, join again."));
         }
-        steps.Add(new(mc ? "Join the server" : $"Join in {f.GameName}", Join(f) + (f.Sleeps && mc ? " If it says the server is waking up, wait a minute and join again." : ""),
-            f.Address));
+        steps.Add(new(mc ? "Join the server" : $"Join in {f.GameName}", Join(f) + (f.Sleeps && mc ? " If it says the server is waking up, wait a minute and join again." : "")
+            + (f.SyncAddress != null ? " It asks to install the server's mods: press Install, then Close game, start it again and join. After that, changes come by themselves." : ""), f.SyncAddress ?? f.Address));
         if (f.Map != null) steps.Add(new("See the world in your browser", "A live map of the world with everyone on it, while the server is on.", LinkName: "Open the map", Link: f.Map));
         if (f.Password is { Length: > 0 } pw) steps.Add(new("Type the password", "The server asks for it when you join.", pw));
         return steps;
@@ -158,7 +164,8 @@ public static partial class Invite
         };
         if (f.Game != Games.Minecraft) return list;
         list.Add(new("Outdated server, Outdated client or Incompatible", $"You started another Minecraft version. Pick {f.Mc}."));
-        if (f.NeedsMods) list.Add(new("Missing or mismatched mods", "Ask the host for a new mod file and add it again."));
+        if (f.SyncAddress != null) list.Add(new("Missing or mismatched mods", "Close the game, start it again and join: the new mods come by themselves."));
+        else if (f.NeedsMods) list.Add(new("Missing or mismatched mods", "Ask the host for a new mod file and add it again."));
         if (f.Whitelist) list.Add(new("You are not whitelisted", "The host has a question with your name now. Once they say yes, join again."));
         if (!f.Cracked) list.Add(new("Failed to verify username, or Invalid session", "Close the game and the launcher, open the launcher again and sign in."));
         return list;
@@ -255,11 +262,13 @@ public static partial class Invite
         var f = await FactsAsync(s, ct);
         if (Missing(f) is { } missing) throw new InvalidOperationException(missing);
         // The mods go first: that step clears and fills the folder.
-        var dir = f.NeedsMods ? await Mods.FriendPackAsync(s, log, ct) : Path.Combine(Paths.Root, "friend-packs", s.Id);
+        var pack = f.NeedsMods && f.SyncAddress == null;
+        var dir = pack ? await Mods.FriendPackAsync(s, log, ct) : Path.Combine(Paths.Root, "friend-packs", s.Id);
         Directory.CreateDirectory(dir);
         foreach (var old in Directory.GetFiles(dir, "Join *.html")) File.Delete(old); // the server may have been renamed
+        if (!pack) foreach (var old in Directory.GetFiles(dir, "*.mrpack").Append(Path.Combine(dir, "mods.zip"))) File.Delete(old); // from when friends still needed it
         await File.WriteAllTextAsync(Path.Combine(dir, FileName(f.Name)), Page(f), new UTF8Encoding(false), ct);
-        log.Report(f.NeedsMods ? "Send your friend the page and the .mrpack file. mods.zip is only for TLauncher." : "Send your friend this page.");
+        log.Report(pack ? "Send your friend the page and the .mrpack file. mods.zip is only for TLauncher." : "Send your friend this page.");
         return dir;
     }
 
