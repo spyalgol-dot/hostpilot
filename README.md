@@ -156,6 +156,18 @@ Add helpers the same way and pick what each may do and on which servers.
 - Phones get a small panel of their own. Files, scripts, server settings and adding people exist only on this PC.
 - HostPilot has to be running on the PC. On your home network the traffic isn't encrypted; over the VPNs it is.
 
+## When the PC restarts or falls asleep
+
+**Setup & extras** > **This PC** has two switches:
+
+- **Bring servers back when this PC restarts** (off until you turn it on): HostPilot opens with Windows as a tray icon and
+  starts the servers that were on. Windows opens programs only after you sign in, so a PC that waits at the
+  password screen after a power cut has no servers until someone does. A server you stopped yourself stays off.
+- **Keep this PC awake**: while friends play (the start setting), while any server is on, or never. It only stops Windows
+  from falling asleep by itself; the screen still turns off, and closing the lid or pressing Sleep still works.
+
+When you shut Windows down, HostPilot saves and stops the servers first. Windows may show "Saving your servers" for a moment.
+
 ## When it lags
 
 While a Minecraft server runs, the top of **Overview** says whether it keeps up. When it doesn't, it says whose side it's on:

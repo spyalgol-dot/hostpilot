@@ -31,11 +31,45 @@ public sealed class ServerManager
                     var s = Add(dir);
                     s.TryReattach();
                     if (s.Config.Asleep && !s.IsRunning) s.Sleep();
+                    if (s.TakeWasOn() && !s.Asleep) _wasOn.Add(s);
                 }
                 catch (Exception e) { NoteProblem($"Left out {Path.GetFileName(dir)}: {e.Message}"); }
             }
         BotPlayer.Reattach(this);
         _ = SampleLoop();
+    }
+
+    readonly List<ServerInstance> _wasOn = [];
+
+    /// <summary>
+    /// Starts the servers that were on when the PC went down, one after the other: each needs the processor to itself
+    /// for a moment. One that can't start yet (a drive or the network still waking up) gets a second try.
+    /// </summary>
+    public async Task StartAgainAsync(TimeSpan wait)
+    {
+        List<ServerInstance> all = [.. _wasOn];
+        _wasOn.Clear();
+        if (all.Count == 0) return;
+        await Task.Delay(wait);
+        foreach (var second in new[] { false, true })
+        {
+            foreach (var s in all.Where(s => !s.IsRunning && !s.Asleep && _servers.ContainsKey(s.Id)).ToList())
+            {
+                s.AppendLog(["[HostPilot] This server was on when the PC went down: starting it again."]);
+                await s.StartAsync();
+                for (var i = 0; i < 90 && s.State == ServerState.Starting; i++) await Task.Delay(2000);
+            }
+            all.RemoveAll(s => s.IsRunning || s.Error == null); // no error: started, or someone stopped it meanwhile
+            if (all.Count == 0 || second) return;
+            await Task.Delay(TimeSpan.FromSeconds(30));
+        }
+    }
+
+    /// <summary>Windows is shutting down: every server saves and stops now, and is remembered as on.</summary>
+    public Task PcShutsDownAsync()
+    {
+        ServerInstance.PcEnding = true;
+        return Task.WhenAll(_servers.Values.Where(s => s.IsRunning).Select(s => s.StopAsync()));
     }
 
     /// <summary>problems.log in HostPilot's folder: what was skipped so the rest could keep going.</summary>
@@ -106,6 +140,7 @@ public sealed class ServerManager
             await Task.Delay(2000);
             tick++;
             SystemInfo.SampleCpu();
+            if (tick % 15 == 0 && ThisPc.ShouldStayAwake(AppSettings.Now.KeepAwake, _servers.Values)) ThisPc.StayAwake();
             if (tick % 30 == 0)
                 foreach (var s in _servers.Values)
                 {

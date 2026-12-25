@@ -9,9 +9,25 @@ namespace HostPilot;
 /// <summary>The Setup page (free AI, the Bot, Java, SteamCMD, Tailscale), the assistant, and custom servers.</summary>
 public static class SetupApi
 {
+    public sealed record ThisPcRequest(bool? ComeBack, string? KeepAwake);
+
+    static object ThisPcNow() => new { AppSettings.Now.ComeBack, AppSettings.Now.KeepAwake, blocked = AppSettings.Now.ComeBack && ThisPc.BlockedByWindows() };
+
     public static void Map(RouteGroupBuilder api, RouteGroupBuilder one, ServerManager mgr)
     {
         api.MapGet("/setup", () => Try(async () => Results.Ok(await Setup.OverviewAsync())));
+        api.MapGet("/this-pc", () => Try(() => Task.FromResult(Results.Ok(ThisPcNow()))));
+        api.MapPut("/this-pc", (ThisPcRequest r) => Try(() =>
+        {
+            if (r.KeepAwake is not (null or "players" or "on" or "off")) throw new InvalidOperationException("Pick when the PC stays awake.");
+            if (r.ComeBack is { } back)
+            {
+                ThisPc.OpenWithWindows(back);
+                AppSettings.Change(s => s.ComeBack = back);
+            }
+            if (r.KeepAwake is { } awake) AppSettings.Change(s => s.KeepAwake = awake);
+            return Task.FromResult(Results.Ok(ThisPcNow()));
+        }));
         api.MapPost("/setup/ai/install", () => Results.Ok(mgr.RunJob("Set up the free AI", async log =>
         {
             await LocalAi.InstallAsync(log);
