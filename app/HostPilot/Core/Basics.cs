@@ -247,9 +247,41 @@ public static class SystemInfo
     /// <summary>MB of RAM total/free, and free commit (what Java heaps actually need on Windows).</summary>
     public static (long totalMb, long freeMb, long freeCommitMb) Memory()
     {
+        if (!OperatingSystem.IsWindows()) return LinuxMemory();
         var s = new MemoryStatusEx { Length = (uint)Marshal.SizeOf<MemoryStatusEx>() };
         GlobalMemoryStatusEx(ref s);
         return ((long)(s.TotalPhys >> 20), (long)(s.AvailPhys >> 20), (long)(s.AvailPageFile >> 20));
+    }
+
+    /// <summary>Linux: what the kernel says is free for a program, caches included.</summary>
+    static (long totalMb, long freeMb, long freeCommitMb) LinuxMemory()
+    {
+        long total = 0, free = 0, swap = 0;
+        try
+        {
+            foreach (var line in File.ReadLines("/proc/meminfo"))
+            {
+                long Mb() => long.Parse(line.Split(' ', StringSplitOptions.RemoveEmptyEntries)[1]) >> 10;
+                if (line.StartsWith("MemTotal:")) total = Mb();
+                else if (line.StartsWith("MemAvailable:")) free = Mb();
+                else if (line.StartsWith("SwapFree:")) swap = Mb();
+            }
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or FormatException) { }
+        return (total, free, free + swap);
+    }
+
+    /// <summary>Linux: idle and total time of all cores since it started (the first line of /proc/stat).</summary>
+    static bool LinuxTimes(out long idle, out long total)
+    {
+        idle = total = 0;
+        try
+        {
+            var n = File.ReadLines("/proc/stat").First().Split(' ', StringSplitOptions.RemoveEmptyEntries).Skip(1).Take(8).Select(long.Parse).ToArray();
+            (idle, total) = (n[3] + n[4], n.Sum());
+            return true;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or FormatException or IndexOutOfRangeException or InvalidOperationException) { return false; }
     }
 
     [DllImport("kernel32.dll", SetLastError = true)]
@@ -261,8 +293,13 @@ public static class SystemInfo
     /// <summary>Called every 2 seconds: how busy the whole PC is, smoothed over about 10 seconds so one blip isn't "busy".</summary>
     public static void SampleCpu()
     {
-        if (!OperatingSystem.IsWindows() || !GetSystemTimes(out var idle, out var kernel, out var user)) return;
-        var total = kernel + user; // kernel time includes idle time
+        long idle, total;
+        if (OperatingSystem.IsWindows())
+        {
+            if (!GetSystemTimes(out idle, out var kernel, out var user)) return;
+            total = kernel + user; // kernel time includes idle time
+        }
+        else if (!LinuxTimes(out idle, out total)) return;
         if (_total != 0 && total > _total)
         {
             var now = CpuPercent(idle - _idle, total - _total);
@@ -276,7 +313,6 @@ public static class SystemInfo
     /// <summary>How busy the PC is (percent, null until measured) and its free memory (MB, null when unknown).</summary>
     public static (double? cpu, long? freeMb) Load()
     {
-        if (!OperatingSystem.IsWindows()) return (null, null);
         var (total, free, _) = Memory();
         return (_cpu, total > 0 ? free : null);
     }

@@ -21,6 +21,7 @@ import { VersionCard, CopyCard } from './version.js';
 import { Backdrop, THEMES, useTheme, setTheme, getTheme, memo } from './ui.js';
 import { SetupPage } from './setup.js';
 import { Assistant } from './assistant.js';
+import { ReportDialog } from './report.js';
 
 const LOG_MAX = 2000;
 const CHAT_MAX = 300;
@@ -991,7 +992,7 @@ class TabGuard extends Component {
 // ---------- app ----------
 
 /** Version line, and an "update available" card when GitHub has a newer release. */
-function UpdateBox() {
+function UpdateBox({ onJob, onReport }) {
   const [u, setU] = useState(null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
@@ -1012,7 +1013,7 @@ function UpdateBox() {
   if (!u) return null;
   const install = async () => {
     setBusy(true); setErr('');
-    try { await api('POST', '/update/install'); } catch (e) { setErr(e.message); setBusy(false); }
+    try { onJob(await api('POST', '/update/install'), null, null, j => { if (j.error) { setErr(j.error); setBusy(false); } }); } catch (e) { setErr(e.message); setBusy(false); }
   };
   return html`<div class="update">
     ${u.available && html`<div class="update-card">
@@ -1024,6 +1025,7 @@ function UpdateBox() {
     <div class="update-check">
       <span class="ver">v${u.current}${status === 'latest' ? ' · up to date' : status === 'offline' ? ' · offline' : ''}</span>
       ${!u.available && html`<button class="btn ghost small" disabled=${status === 'checking'} onClick=${() => check(true)}>${status === 'checking' ? 'Checking…' : 'Check for updates'}</button>`}
+      <button class="btn ghost small" onClick=${onReport}>Report a problem</button>
     </div>
   </div>`;
 }
@@ -1087,7 +1089,7 @@ const ServerItem = memo(function ServerItem({ s, active, perf, onPick }) {
  * so console lines, chat and stats for the open server (which redraw the main view many times a second on a busy
  * server) leave the sidebar alone. It draws again when a server's details or health change, or a page is picked.
  */
-const Sidebar = memo(function Sidebar({ servers, selected, page, live, system, missing, onPick, onOpen, onSetup, onPalette }) {
+const Sidebar = memo(function Sidebar({ servers, selected, page, live, system, missing, onPick, onOpen, onSetup, onPalette, onJob }) {
   const botNote = !system?.botInstalled ? 'set up' : (servers.find(s => s.bot)?.name || 'off');
   return html`<aside class="side">
     <div class="brand"><img class="brand-mark" src="icon.png" alt="" /><span>HostPilot</span></div>
@@ -1110,7 +1112,7 @@ const Sidebar = memo(function Sidebar({ servers, selected, page, live, system, m
           <${Icon} name="user" size=${15} /><span class="grow">Bot player</span><span class="sub">${botNote}</span></button>
       </div>
       <${ThemePicker} />
-      <${UpdateBox} />
+      <${UpdateBox} onJob=${onJob} onReport=${() => onOpen('report')} />
     </div>
   </aside>`;
 });
@@ -1165,7 +1167,7 @@ function App() {
 
   const started = job => { setDialog(null); setPage(null); setWaitJob(job.id); };
   const [watched, setWatched] = useState({});
-  const watchJob = (job, onDone, onResult, onEnd) => setWatched(w => ({ ...w, [job.id]: { onDone, onResult, onEnd } }));
+  const watchJob = useCallback((job, onDone, onResult, onEnd) => setWatched(w => ({ ...w, [job.id]: { onDone, onResult, onEnd } })), []);
   useEffect(() => {
     for (const [id, w] of Object.entries(watched)) {
       const j = state.jobs[id];
@@ -1196,6 +1198,7 @@ function App() {
       { label: 'Move a server in', icon: 'download', run: () => setDialog('import'), keywords: 'import transfer migrate aternos realms host auto-mcs world backup zip' },
       { label: 'Phone and helpers', icon: 'players', run: () => setDialog('people'), keywords: 'mobile remote access admin moderator role share qr' },
       { label: "Get a friend's world", icon: 'user', run: () => setDialog('shared'), keywords: 'shared world host join code sync drive' },
+      { label: 'Report a problem', icon: 'chat', run: () => setDialog('report'), keywords: 'bug error broken feedback github log' },
       { label: 'Check for updates', icon: 'download', run: () => dispatchEvent(new Event('hp-check-update')), keywords: 'version upgrade' },
       ...THEMES.filter(t => t.id !== getTheme()).map(t => ({ label: `Theme: ${t.name}`, hint: t.note, icon: 'palette',
         run: () => setTheme(t.id), keywords: `colour color look appearance ${t.dark == null ? 'dark light windows system automatic follow' : t.dark ? 'dark' : 'light'}` })),
@@ -1206,7 +1209,7 @@ function App() {
     ${!state.online && html`<div class="offline" role="status">Connecting to HostPilot…</div>`}
     <div class="shell">
       <${Sidebar} servers=${servers} selected=${state.selected} page=${page} live=${state.live} system=${system} missing=${missing}
-        onPick=${pick} onOpen=${openSide} onSetup=${openSetup} onPalette=${openPalette} />
+        onPick=${pick} onOpen=${openSide} onSetup=${openSetup} onPalette=${openPalette} onJob=${watchJob} />
       ${page === 'setup'
         ? html`<${SetupPage} onJob=${watchJob} onAsk=${() => setAssist({ about: null })} onChanged=${n => { setMissing(n); api('GET', '/system').then(setSystem).catch(() => {}); }} />`
         : selected
@@ -1227,6 +1230,7 @@ function App() {
     ${dialog === 'shared' && html`<${GetSharedWorld} system=${system} onClose=${() => setDialog(null)} onStarted=${started} />`}
     ${dialog === 'people' && html`<${PeopleDialog} servers=${servers} onClose=${() => setDialog(null)} />`}
     ${dialog === 'invite' && selected && html`<${InviteDialog} server=${selected} onJob=${watchJob} onClose=${() => setDialog(null)} />`}
+    ${dialog === 'report' && html`<${ReportDialog} server=${page ? null : selected} onClose=${() => setDialog(null)} />`}
     ${dialog === 'bot' && html`<${BotDialog} servers=${servers} onClose=${() => setDialog(null)} />`}
     ${palette && html`<${Palette} commands=${commands()} onClose=${() => setPalette(false)} />`}
     ${assist && html`<${Assistant} server=${page ? null : selected} about=${assist.about} onJob=${watchJob} onClose=${() => setAssist(null)} onSetup=${openSetup} />`}

@@ -82,6 +82,12 @@ public static class WebHost
                 return null;
             }));
         }));
+        // Only writes the text. The user reads it, and copies it or opens GitHub's form themselves.
+        api.MapPost("/report", (ReportRequest r) => Try(() => Task.FromResult(Results.Ok(new
+        {
+            text = ProblemReport.Write(r.What is { Length: > 4000 } w ? w[..4000] : r.What ?? "", AppVersion, mgr.All.FirstOrDefault(s => s.Id == r.Server)),
+            link = ProblemReport.Link(r.What ?? ""),
+        }))));
         api.MapGet("/server-types", () => ServerTypes.All.Select(t => new { id = t.Id, name = t.Name, about = t.About, addons = t.AddonDir }));
         api.MapGet("/versions", (string? type) => Try(async () => Results.Ok(await ServerTypes.VersionsAsync(type ?? "fabric"))));
         api.MapGet("/tailscale", async () =>
@@ -653,6 +659,7 @@ public sealed record ConfigUpdate(string? Name, int? RamMb, bool? AutoRestart, s
     bool? AllowFastMovement = null, bool? ResetMapOnStart = null,
     string? Connection = null, string? PublicAddress = null, int? GamePort = null, string? GamePassword = null, int? MaxPlayers = null);
 public sealed record FolderRequest(string? Folder);
+public sealed record ReportRequest(string? What, string? Server);
 public sealed record PasswordRequest(string? Password);
 public sealed record NameRequest(string? Name);
 public sealed record AreaRequest(string Dimension, int X, int Z, int Radius);
