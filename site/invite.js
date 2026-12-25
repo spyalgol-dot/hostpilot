@@ -3,7 +3,7 @@
 // can only fill in names, addresses and keys, so nobody can make this site say something else.
 // The steps are the same as Invite.cs in the app; SiteTests compares the two.
 var HostPilotInvite = (() => {
-  const GAMES = { minecraft: 'Minecraft', valheim: 'Valheim', palworld: 'Palworld', satisfactory: 'Satisfactory', enshrouded: 'Enshrouded', '7dtd': '7 Days to Die' };
+  const GAMES = { minecraft: 'Minecraft', valheim: 'Valheim', palworld: 'Palworld', satisfactory: 'Satisfactory', enshrouded: 'Enshrouded', terraria: 'Terraria', zomboid: 'Project Zomboid', rust: 'Rust', '7dtd': '7 Days to Die' };
   const VPN = { tailscale: 'Tailscale', zerotier: 'ZeroTier', radmin: 'Radmin VPN' };
 
   const text = (v, max = 80) => typeof v === 'string' ? v.replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2066-\u2069]/g, '').trim().slice(0, max) : '';
@@ -70,6 +70,9 @@ var HostPilotInvite = (() => {
     palworld: 'Choose Join Multiplayer Game, paste this in the address box at the bottom and connect.',
     satisfactory: 'Open Server Manager, choose Add Server and fill in this address. The number after the colon is the port.',
     enshrouded: `Choose Play, then Join, and look for "${f.name}", or add it by this address.`,
+    terraria: 'Choose Multiplayer, then Join via IP, pick your character, type this address, then the port: the number after the colon.',
+    zomboid: 'Choose Join, add a server with this address and the port after the colon, and make up a name and a password of your own for it.',
+    rust: `Press F1, type client.connect ${f.address} and press Enter.`,
     '7dtd': 'Choose Join a Game, then Connect to IP. The number after the colon is the port.',
   })[f.game] || 'Join by address in the game. The number after the colon is the port.';
 

@@ -7,10 +7,15 @@ namespace HostPilot.Core;
 public sealed record GamePort(int Offset, string Proto, string What);
 
 /// <summary>What HostPilot needs to set up and run one game. Values come from the server's hostpilot.json.</summary>
-public sealed record GameSetup(string Dir, string Name, int Port, string? Password, int MaxPlayers, int ConsolePort);
+public sealed record GameSetup(string Dir, string Name, int Port, string? Password, int MaxPlayers, int ConsolePort)
+{
+    /// <summary>What the game's console asks HostPilot for (games whose console wants a password).</summary>
+    public string? Secret { get; init; }
+    public int RamMb { get; init; } = 4096;
+}
 
 /// <summary>
-/// A game HostPilot can host besides Minecraft. These get the basics: download and update (SteamCMD), start and
+/// A game HostPilot can host besides Minecraft. These get the basics: download and update (SteamCMD, or the maker's site), start and
 /// stop, the console (the game's own log file), backups of the save folder, crash restarts, Discord and the ways
 /// for friends to connect. Players, mods, chat, scripts and the Bot stay Minecraft-only.
 /// </summary>
@@ -30,8 +35,19 @@ public sealed record GameDef(string Id, string Name, int SteamAppId, int Default
     public string? ReadyText { get; init; }
     /// <summary>The folder backups keep (relative). Null: the game saves outside its folder and keeps its own autosaves.</summary>
     public string? SaveDir { get; init; }
-    /// <summary>Commands and stop go over the game's localhost telnet console (7 Days to Die); otherwise stop is Ctrl+C.</summary>
-    public bool TelnetConsole { get; init; }
+    /// <summary>How commands reach the game's console. None: it takes no commands, and stop is Ctrl+C.</summary>
+    public GameTalk Talk { get; init; }
+    /// <summary>What to type to save and shut down, one after the other (with a Talk).</summary>
+    public string[] StopWith { get; init; } = [];
+    /// <summary>How to get the server when Steam doesn't have it: folder, log. Used for installing and updating.</summary>
+    public Func<string, IProgress<string>, CancellationToken, Task>? Download { get; init; }
+    /// <summary>HostPilot sets how much memory it may use (it runs on Java).</summary>
+    public bool TakesRam { get; init; }
+    /// <summary>The game has no password for joining.</summary>
+    public bool NoPassword { get; init; }
+    public bool CanUpdate => SteamAppId > 0 || Download != null;
+    /// <summary>HostPilot reaches its console over a port on this PC.</summary>
+    public bool ConsoleOnPort => Talk is GameTalk.Telnet or GameTalk.Rcon or GameTalk.WebRcon;
     /// <summary>Writes the game's own config before every start (name, port, password, players).</summary>
     public Action<GameSetup>? Prepare { get; init; }
     /// <summary>Settings the game won't take: returns what's wrong, in words, or null.</summary>
@@ -122,9 +138,61 @@ public static class Games
             LogFile = "hostpilot-server.log",
             ReadyText = "StartGame done",
             SaveDir = "UserData",
-            TelnetConsole = true,
+            Talk = GameTalk.Telnet,
+            StopWith = ["shutdown"],
             Prepare = PrepareSevenDays,
+            PlayitTunnel = "7 Days to Die",
             Notes = "The Console tab sends commands to the game (say, kick, saveworld…). World settings are in hostpilot-serverconfig.xml (Files tab).",
+        },
+        new("terraria", "Terraria", 0, 7777, [new(0, "tcp", "game")])
+        {
+            Exe = @"server\TerrariaServer.exe",
+            Download = Terraria.InstallAsync,
+            Args = _ => ["-config", Terraria.ConfigFile],
+            // It has no log of its own, and reads commands only from its own window.
+            CaptureOutput = true,
+            LogFile = CustomServers.OutputLog,
+            ReadyText = "Server started",
+            SaveDir = "worlds",
+            Talk = GameTalk.Keys,
+            StopWith = ["exit"],
+            Prepare = Terraria.Prepare,
+            PlayitTunnel = "Terraria",
+            Notes = "It makes a medium world on the first start, which takes a few minutes. Friends choose Multiplayer, then Join via IP. World size and difficulty are in hostpilot-serverconfig.txt (Files tab).",
+        },
+        new("zomboid", "Project Zomboid", 380870, 16261, [new(0, "udp", "game"), new(1, "udp", "game")])
+        {
+            Exe = Zomboid.Java,
+            Args = Zomboid.Args,
+            LogFile = @"Zomboid\server-console.txt",
+            ReadyText = "SERVER STARTED",
+            SaveDir = "Zomboid",
+            Talk = GameTalk.Rcon,
+            StopWith = ["quit"],
+            TakesRam = true,
+            Prepare = Zomboid.Prepare,
+            PlayitTunnel = "Project Zomboid",
+            Notes = "Friends choose Join, then add the address and port. They pick a name and a password of their own the first time. To make someone an admin, type setaccesslevel \"name\" admin in the Console tab.",
+        },
+        new("rust", "Rust", 258550, 28015, [new(0, "udp", "game"), new(1, "udp", "server list")])
+        {
+            Exe = "RustDedicated.exe",
+            Args = s =>
+            [
+                "-batchmode", "-nographics", "-logfile", Path.Combine(s.Dir, "hostpilot-server.log"),
+                "+server.identity", "hostpilot", "+server.hostname", s.Name.TrimStart('+', '-', ' ') is { Length: > 0 } n ? n : "Rust server",
+                "+server.port", s.Port.ToString(), "+server.queryport", (s.Port + 1).ToString(), "+server.maxplayers", s.MaxPlayers.ToString(),
+                "+rcon.web", "1", "+rcon.ip", "127.0.0.1", "+rcon.port", s.ConsolePort.ToString(), "+rcon.password", s.Secret ?? "",
+                "+app.port", "1-", // the Rust+ phone app off: it needs a port of its own open to the internet ("1-" is how Rust reads -1)
+            ],
+            LogFile = "hostpilot-server.log",
+            ReadyText = "Server startup complete",
+            SaveDir = @"server\hostpilot",
+            Talk = GameTalk.WebRcon,
+            StopWith = ["server.save", "quit"],
+            Prepare = PrepareRust,
+            NoPassword = true,
+            Notes = "It needs about 12 GB of free memory and 15 GB of disk. Rust has no join password, so anyone with the address can come in. Friends press F1 in the game and type client.connect and the address. Map size is in server\\hostpilot\\cfg\\server.cfg (Files tab).",
         },
         new(Lobby, "Lobby", 0, 25565, [new(0, "tcp", "game")])
         {
@@ -199,6 +267,14 @@ public static class Games
         cfg["queryPort"] = s.Port;
         cfg["slotCount"] = Math.Clamp(s.MaxPlayers, 1, 16);
         Files.WriteAtomic(path, cfg.ToJsonString(new System.Text.Json.JsonSerializerOptions { WriteIndented = true }));
+    }
+
+    /// <summary>Rust's server.cfg, written once: a smaller map than its default (less memory), with a seed of its own.</summary>
+    static void PrepareRust(GameSetup s)
+    {
+        var path = Path.Combine(s.Dir, "server", "hostpilot", "cfg", "server.cfg");
+        if (!File.Exists(path))
+            Files.WriteAtomic(path, $"// The map: size 1000 to 6000. Changing the size or the seed starts a new world.\nserver.worldsize 3000\nserver.seed {Random.Shared.Next(1, 2_000_000_000)}\n");
     }
 
     /// <summary>

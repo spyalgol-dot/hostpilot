@@ -18,6 +18,8 @@ public sealed class ServerConfig
     public int MaxPlayers { get; set; } = 10;
     /// <summary>7 Days to Die: the localhost-only telnet port HostPilot sends commands to.</summary>
     public int ConsolePort { get; set; }
+    /// <summary>What HostPilot shows a game's own console to be let in (Project Zomboid, Rust). Made at the first start.</summary>
+    public string? ConsoleSecret { get; set; }
     /// <summary>How friends reach this server: tailscale, playit, zerotier, radmin or router (see Connections).</summary>
     public string Connection { get; set; } = "tailscale";
     /// <summary>The address playit.gg gave this server's tunnel, pasted from playit's dashboard.</summary>
