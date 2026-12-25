@@ -382,7 +382,28 @@ function NewMinecraftServer({ onClose, onCreated, picker }) {
   }, [f.loader]);
   const type = types.find(t => t.id === f.loader);
 
-  const [mode, setMode] = useState('fresh');
+  const [mode, setMode] = useState('ready');
+  // Ready-made: the suggested Minecraft version is the newest one that has everything in it.
+  const [ready, setReady] = useState([]);
+  const [template, setTemplate] = useState(null);
+  const [fit, setFit] = useState(null);
+  useEffect(() => { api('GET', '/templates').then(setReady).catch(e => setErr(e.message)); }, []);
+  const choose = t => {
+    setTemplate(t); setFit(null); setErr('');
+    setF(x => ({ ...x, loader: t.loader, name: !x.name.trim() || ready.some(r => r.name === x.name) ? t.name : x.name,
+      ramMb: system ? Math.max(2048, Math.min(t.ramMb, Math.floor((system.freeCommitMb - 1024) / 512) * 512)) : t.ramMb }));
+  };
+  useEffect(() => {
+    if (!template || template.pack) return;
+    let stale = false;
+    api('GET', `/templates/${template.id}/versions`).then(r => {
+      if (stale) return;
+      setFit(r);
+      if (r.best) set('mcVersion', r.best);
+    }).catch(() => {}); // offline or busy: the newest version stays picked, and creating says what's left out
+    return () => { stale = true; };
+  }, [template]);
+  const lacks = mode === 'ready' && fit?.missing[f.mcVersion] || [];
   const [pack, setPack] = useState(null);
   const [file, setFile] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -391,6 +412,8 @@ function NewMinecraftServer({ onClose, onCreated, picker }) {
     setErr(''); setBusy(true);
     try {
       if (mode === 'fresh') return onCreated(await api('POST', '/servers', f));
+      if (mode === 'ready' && !template.pack) return onCreated(await api('POST', '/servers', { ...f, template: template.id }));
+      if (mode === 'ready') return onCreated(await api('POST', '/modpacks/install', { project: template.pack, mcVersion: '', name: f.name, ramMb: f.ramMb, port: f.port, allowCracked: f.allowCracked, acceptEula: f.acceptEula }));
       if (pack) return onCreated(await api('POST', '/modpacks/install', { project: pack.project_id, mcVersion: '', name: f.name, ramMb: f.ramMb, port: f.port, allowCracked: f.allowCracked, acceptEula: f.acceptEula }));
       const q = new URLSearchParams({ name: f.name, ramMb: f.ramMb, port: f.port, allowCracked: f.allowCracked, acceptEula: f.acceptEula });
       const r = await fetch(`/api/modpacks/upload?${q}`, { method: 'POST', headers: { 'X-HostPilot': '1', 'Content-Type': 'application/octet-stream' }, body: file });
@@ -400,14 +423,20 @@ function NewMinecraftServer({ onClose, onCreated, picker }) {
       onCreated(data);
     } catch (e) { setErr(e.message); setBusy(false); }
   };
-  const ready = !busy && f.name.trim() && f.acceptEula && (mode === 'fresh' ? versions && f.mcVersion : pack || file);
+  const fresh = mode === 'fresh' || (mode === 'ready' && template && !template.pack); // HostPilot puts it together itself
+  const canCreate = !busy && f.name.trim() && f.acceptEula && (fresh ? versions && f.mcVersion : mode === 'ready' ? template : pack || file);
 
   return html`<${Modal} title="New server" onClose=${onClose}>
     ${picker}
     <div class="seg">
-      <button class=${mode === 'fresh' ? 'on' : ''} onClick=${() => setMode('fresh')}>Fresh server</button>
+      <button class=${mode === 'ready' ? 'on' : ''} onClick=${() => setMode('ready')}>Ready-made</button>
+      <button class=${mode === 'fresh' ? 'on' : ''} onClick=${() => setMode('fresh')}>From scratch</button>
       <button class=${mode === 'pack' ? 'on' : ''} onClick=${() => setMode('pack')}>From a modpack</button>
     </div>
+    ${mode === 'ready' && html`<div class="gallery ready">${ready.map(t => html`<button class=${`gallery-card ${template?.id === t.id ? 'on' : ''}`} aria-pressed=${template?.id === t.id} onClick=${() => choose(t)}>
+      <b><${Icon} name=${t.icon} size=${16} /> ${t.name}</b><span class="sub">${t.about}</span></button>`)}</div>
+      ${template?.parts.length > 0 && html`<div class="sub in-it">What's in it: ${template.parts.map((p, i) => html`${i ? ', ' : ''}<b title=${p.why}>${p.name}</b>`)}.</div>`}
+      ${template?.note && html`<div class="sub in-it">${template.note}</div>`}`}
     <label class="field"><span>Name</span>
       <input type="text" value=${f.name} placeholder="Friends SMP" onInput=${e => set('name', e.target.value)} autofocus /></label>
     ${mode === 'fresh' && html`<label class="field"><span>Server type</span>
@@ -419,24 +448,25 @@ function NewMinecraftServer({ onClose, onCreated, picker }) {
       <${ModrinthSearch} type="modpack" mc="" picked=${pack?.project_id} onPick=${h => { setPack(h); setFile(null); if (!f.name.trim()) set('name', h.title); }} />
       <small>Or use a .mrpack file: <input type="file" accept=".mrpack" onChange=${e => { setFile(e.target.files[0]); setPack(null); }} /></small></div>`}
     <div class="grid2">
-      ${mode === 'fresh' && html`<label class="field"><span>Minecraft version</span>
+      ${fresh && html`<label class="field"><span>Minecraft version</span>
         <select value=${f.mcVersion} onChange=${e => set('mcVersion', e.target.value)} disabled=${!versions}>
           ${(versions || ['Loading…']).map(v => html`<option value=${v}>${v}</option>`)}
-        </select></label>`}
+        </select>
+        ${lacks.length > 0 && html`<small class="warn-text">Not out for ${f.mcVersion} yet, so left out: ${lacks.join(', ')}.${fit.best && fit.missing[fit.best].length < lacks.length ? ` ${fit.best} has ${fit.missing[fit.best].length ? 'more of them' : 'everything'}.` : ''}</small>`}</label>`}
       <label class="field"><span>Port</span>
         <input type="number" value=${f.port} onInput=${e => set('port', +e.target.value)} /></label>
     </div>
     <${RamSlider} value=${f.ramMb} onChange=${v => set('ramMb', v)} system=${system} />
     <${Check} checked=${f.allowCracked} onChange=${v => set('allowCracked', v)}
-      label="Allow TLauncher (non-premium) players" hint=${`Turns off Mojang login checks. Keep the server reachable only over Tailscale, ZeroTier or Radmin VPN.${mode === 'fresh' && f.loader !== 'fabric' ? " This server type can't lock names to accounts, so anyone you let in could join under any name, yours too." : ''}`} />
-    ${mode === 'fresh' && type?.addons === 'mods' && html`<${Check} checked=${f.optimize} onChange=${v => set('optimize', v)}
+      label="Allow TLauncher (non-premium) players" hint=${`Turns off Mojang login checks. Keep the server reachable only over Tailscale, ZeroTier or Radmin VPN.${fresh && f.loader !== 'fabric' ? " This server type can't lock names to accounts, so anyone you let in could join under any name, yours too." : ''}`} />
+    ${fresh && type?.addons === 'mods' && html`<${Check} checked=${f.optimize} onChange=${v => set('optimize', v)}
       label="Add performance mods (recommended)" hint=${`${{ fabric: 'Lithium, C2ME, FerriteCore, ScalableLux, Krypton, spark and Chunky', neoforge: 'Lithium, FerriteCore, ScalableLux, spark and Chunky', forge: 'FerriteCore, spark and Chunky' }[f.loader]}, where they exist for this version. Server-side only: players don't need them.`} />`}
     <${Check} checked=${f.acceptEula} onChange=${v => set('acceptEula', v)}
       label=${html`I accept the <a href="https://aka.ms/MinecraftEULA" target="_blank">Minecraft EULA</a>`} />
     ${err && html`<div class="err">${err}</div>`}
     <div class="foot">
       <button class="btn ghost" onClick=${onClose}>Cancel</button>
-      <button class="btn primary" onClick=${create} disabled=${!ready}>${busy ? 'Creating…' : 'Create server'}</button>
+      <button class="btn primary" onClick=${create} disabled=${!canCreate}>${busy ? 'Creating…' : 'Create server'}</button>
     </div>
   <//>`;
 }
@@ -888,7 +918,7 @@ function ServerView({ server, lines, logBase, system, live, hist, chat, pcmds, u
   const asleep = s === 'sleeping';
   const mc = isMc(server);
   // Paper and its family take plugins instead of mods, and plain Minecraft takes neither. Other games get the basics: no chat, players, scripts or mods (those go through Minecraft's HostPilot Link mod).
-  const tabs = mc ? TABS.filter(([k]) => k !== 'mods' || server.addons).map(t => t[0] === 'mods' && server.addons === 'plugins' ? ['mods', 'Plugins', 'mods'] : t) : TABS.filter(([k]) => ['overview', 'console', 'files', 'world', 'settings'].includes(k))
+  const tabs = mc ? TABS.map(t => t[0] === 'mods' && server.addons !== 'mods' ? ['mods', server.addons ? 'Plugins' : 'Packs', 'mods'] : t) : TABS.filter(([k]) => ['overview', 'console', 'files', 'world', 'settings'].includes(k))
     .map(([k, label, icon]) => k === 'world' ? [k, 'Backups', 'backup'] : [k, label, icon]);
   if (!tabs.some(([k]) => k === tab)) tab = 'overview';
 

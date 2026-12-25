@@ -9,6 +9,7 @@ on:
       - app/HostPilot/Core/ServerTypes.cs
       - app/HostPilot/Core/Versions.cs
       - app/HostPilot/Core/Java.cs
+      - app/HostPilot/Core/Templates.cs
       - app/HostPilot.Tests/LiveServerTypeTests.cs
       - .github/workflows/server-types.yml
 
@@ -24,6 +25,6 @@ jobs:
         with:
           dotnet-version: 8.0.x
       - name: Install and start each type
-        run: dotnet test app/HostPilot.Tests -c Release --filter FullyQualifiedName~LiveServerTypeTests --logger "console;verbosity=normal"
+        run: dotnet test app/HostPilot.Tests -c Release --filter "FullyQualifiedName~LiveServerTypeTests|FullyQualifiedName~EveryPartIsOnModrinth" --logger "console;verbosity=normal"
         env:
           HOSTPILOT_LIVE: "1"

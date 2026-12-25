@@ -160,13 +160,19 @@ function Gallery({ onPick, onClose }) {
   const [list, setList] = useState(null);
   const [err, setErr] = useState('');
   useEffect(() => { api('GET', '/script-templates').then(setList).catch(e => setErr(e.message)); }, []);
+  const [q, setQ] = useState('');
+  const hits = (list || []).filter(t => `${t.title} ${t.description} ${t.kind}`.toLowerCase().includes(q.trim().toLowerCase()));
+  const kinds = [...new Set(hits.map(t => t.kind))].sort((a, b) => (a === 'Your own') - (b === 'Your own'));
   return html`<${Backdrop} onClose=${onClose}>
     <div class="modal wide" role="dialog" aria-label="New script"><h2>New script</h2>
       <p class="sub" style="margin-top:-8px">Start from one of these; you can change everything after.</p>
       ${err && html`<div class="err">${err}</div>`}
       ${!list && !err && html`<div class="skeleton"></div>`}
-      <div class="gallery">${(list || []).map(t => html`<button class="gallery-card" onClick=${() => onPick(t)}>
-        <b>${t.title}</b><span class="sub">${t.description}</span></button>`)}</div>
+      <input type="text" placeholder="Search: games, rewards, homes…" aria-label="Search the scripts" value=${q} onInput=${e => setQ(e.target.value)} />
+      ${list && !hits.length && html`<p class="sub">Nothing fits that. Start from the blank script, or ask the Assistant to write it.</p>`}
+      ${kinds.map(k => html`<div class="side-label" style="padding:14px 0 6px">${k}</div>
+        <div class="gallery">${hits.filter(t => t.kind === k).map(t => html`<button class="gallery-card" onClick=${() => onPick(t)}>
+          <b>${t.title}</b><span class="sub">${t.description}</span></button>`)}</div>`)}
       <div class="foot"><button class="btn ghost" onClick=${onClose}>Cancel</button></div>
     </div><//>`;
 }

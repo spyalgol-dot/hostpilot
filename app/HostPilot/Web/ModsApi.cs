@@ -89,9 +89,65 @@ public static class ModsApi
             return Task.FromResult(Results.Ok(mgr.RunJob($"Friends' pack for {s.Config.Name}", log => Mods.FriendPackAsync(s, log)!)));
         }));
 
+        // Data packs live in the world and Minecraft reads them as it starts; the resource pack is a setting.
+        one.MapGet("/packs", (string id) => Try(() =>
+        {
+            var s = Minecraft(mgr, id);
+            return Task.FromResult(Results.Ok(new { packs = Packs.List(s), look = Packs.Resource(s), s.IsRunning }));
+        }));
+        one.MapPost("/packs/install", (string id, ProjectRequest req) => Try(() =>
+        {
+            var s = Minecraft(mgr, id);
+            return Task.FromResult(Results.Ok(mgr.RunJob($"Add {req.Project}", async log =>
+            {
+                await Packs.InstallAsync(s, req.Project, log);
+                return s.Id;
+            })));
+        }));
+        one.MapPost("/packs/upload", (HttpContext ctx, string id, string name) => Try(async () =>
+        {
+            var s = Minecraft(mgr, id);
+            if (Path.GetFileName(name) != name || !name.EndsWith(".zip", StringComparison.OrdinalIgnoreCase)) throw new InvalidOperationException("Pick the data pack's .zip file.");
+            ctx.Features.Get<IHttpMaxRequestBodySizeFeature>()!.MaxRequestBodySize = 256L << 20;
+            var dir = Path.Combine(Paths.Cache, "packs", Guid.NewGuid().ToString("n"));
+            Directory.CreateDirectory(dir);
+            try
+            {
+                var file = Path.Combine(dir, name);
+                await using (var f = File.Create(file)) await ctx.Request.Body.CopyToAsync(f);
+                Packs.Add(s, file, new Progress<string>());
+                return Results.Ok();
+            }
+            finally { Directory.Delete(dir, true); }
+        }));
+        one.MapPost("/packs/{file}/enabled", (string id, string file, EnabledRequest req) => Try(() =>
+        {
+            Packs.SetEnabled(StoppedForPacks(mgr, id), file, req.Enabled);
+            return Task.FromResult(Results.Ok());
+        }));
+        one.MapDelete("/packs/{file}", (string id, string file) => Try(() =>
+        {
+            Packs.Remove(StoppedForPacks(mgr, id), file);
+            return Task.FromResult(Results.Ok());
+        }));
+        one.MapPost("/resource-pack", (string id, ResourcePackRequest r) => Try(() =>
+        {
+            var s = Minecraft(mgr, id);
+            return Task.FromResult(Results.Ok(mgr.RunJob($"Resource pack for {s.Config.Name}", async log =>
+            {
+                log.Report(await Packs.SetResourceAsync(s, r.Project, r.Url, r.Required, r.Prompt, log));
+                return s.Id;
+            })));
+        }));
+        one.MapDelete("/resource-pack", (string id) => Try(() =>
+        {
+            Packs.ClearResource(Minecraft(mgr, id));
+            return Task.FromResult(Results.Ok());
+        }));
+
         app.MapGet("/api/modrinth/search", (string? q, string? mc, string type, string? loader) => Try(async () =>
         {
-            if (type is not ("mod" or "modpack")) throw new InvalidOperationException("Bad type.");
+            if (type is not ("mod" or "modpack" or "datapack" or "resourcepack")) throw new InvalidOperationException("Bad type.");
             return Results.Ok(await Mods.SearchAsync(q ?? "", mc ?? "", type, loader ?? "fabric"));
         }));
         app.MapPost("/api/modpacks/install", (PackRequest req) => Try(() =>
@@ -141,6 +197,16 @@ public static class ModsApi
         })));
     }
 
+    static ServerInstance Minecraft(ServerManager mgr, string id) =>
+        mgr.Get(id) is { IsMinecraft: true } s ? s : throw new InvalidOperationException("Only Minecraft servers have these.");
+
+    static ServerInstance StoppedForPacks(ServerManager mgr, string id)
+    {
+        var s = Minecraft(mgr, id);
+        if (s.IsRunning) throw new InvalidOperationException("Stop the server first: Minecraft reads its data packs as it starts.");
+        return s;
+    }
+
     static ServerInstance Stopped(ServerManager mgr, string id)
     {
         var s = mgr.Get(id);
@@ -150,6 +216,7 @@ public static class ModsApi
 }
 
 public sealed record ProjectRequest(string Project);
+public sealed record ResourcePackRequest(string? Project, string? Url, bool Required, string? Prompt);
 public sealed record EnabledRequest(bool Enabled);
 public sealed record CrashFixRequest(string File, string? Install);
 public sealed record VersionRequest(string? Version, List<string>? Off);
