@@ -63,11 +63,17 @@ public static class Icons
     {
         var icons = new JsonObject();
         var items = Path.Combine(assets, "items");
+        // Before 1.21.4 there is no items folder: each item has a model of its own name.
+        var older = !Directory.Exists(items);
+        if (older) items = Path.Combine(assets, "models", "item");
         if (!Directory.Exists(items)) return icons;
+        // That folder also holds pieces (a half-drawn bow, the shapes tools are drawn from) that aren't items by themselves.
+        var pieces = older ? Pieces(items) : [];
         foreach (var file in Directory.GetFiles(items, "*.json"))
         {
             var id = Path.GetFileNameWithoutExtension(file);
-            var model = FirstModel(Json.ReadNode(file)?["model"]);
+            if (pieces.Contains(id)) continue;
+            var model = older ? "item/" + id : FirstModel(Json.ReadNode(file)?["model"]);
             if (model == null) continue;
             var tex = Textures(assets, model);
             string? T(params string[] keys) => keys.Select(k => Resolve(tex, k)).FirstOrDefault(v => v != null);
@@ -82,6 +88,19 @@ public static class Icons
             if (top != null && side != null) icons[id] = new JsonObject { ["t"] = top, ["s"] = side };
         }
         return icons;
+    }
+
+    static HashSet<string> Pieces(string folder)
+    {
+        var pieces = new HashSet<string> { "generated", "handheld", "handheld_rod", "air" };
+        foreach (var file in Directory.GetFiles(folder, "*.json"))
+        {
+            if (Json.ReadNode(file) is not JsonObject json) continue;
+            var others = (json["overrides"] as JsonArray ?? []).Select(o => (string?)o?["model"]).Append((string?)json["parent"]);
+            foreach (var other in others)
+                if (other != null && Strip(other) is var name && name.StartsWith("item/") && name[5..] != Path.GetFileNameWithoutExtension(file)) pieces.Add(name[5..]);
+        }
+        return pieces;
     }
 
     static string? FirstModel(JsonNode? node)

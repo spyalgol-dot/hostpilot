@@ -28,6 +28,7 @@ public sealed partial class ServerInstance
     public string? BackupCopyProblem { get; set; }
     internal readonly SemaphoreSlim BackupGate = new(1, 1), CopyGate = new(1, 1);
     public Snapshots Snapshots { get; }
+    public PerfHistory Performance { get; }
     /// <summary>The world this server shares with friends who host it on their own PCs; null for most servers.</summary>
     public SharedWorld? Shared { get; internal set; }
     /// <summary>Set while this server's world can be sent straight to a friend.</summary>
@@ -57,6 +58,7 @@ public sealed partial class ServerInstance
         _hub = hub;
         LastBackup = Backups.Newest(Id) ?? Directory.GetCreationTime(dir);
         Snapshots = new Snapshots(dir);
+        Performance = new PerfHistory(dir);
         ChatLog = new LineLog(Path.Combine(dir, ".hostpilot", "chat.jsonl"));
         CommandLog = new LineLog(Path.Combine(dir, ".hostpilot", "commands.jsonl"));
         WorldFiles.Recover(this); // the PC was switched off while a world was being swapped
@@ -153,7 +155,8 @@ public sealed partial class ServerInstance
             MaxPlayers = IsMinecraft ? p.GetInt("max-players", 20) : Config.MaxPlayers,
             Cracked = p.Get("online-mode") == "false",
             Players, Cpu = Math.Round(Cpu, 1), RamMb,
-            LinkSupported = LinkSetup.Supported(Config),
+            LinkSupported = LinkSetup.Supported(Config) || IsMinecraft && ConsoleLink.Works(Config),
+            FromConsole = !LinkSetup.Supported(Config), // the same view, read from the server's console: no ping
             Addons = IsMinecraft ? ServerTypes.AddonDir(Config) : null, // "mods", "plugins" or null: which tab the panel shows
             Linked = Link != null,
             Link?.Perf,
@@ -460,6 +463,7 @@ public sealed partial class ServerInstance
         try { code = p.ExitCode; } catch (InvalidOperationException) { }
         _rcon?.Dispose();
         _rcon = null;
+        (Link as IDisposable)?.Dispose();
         Link = null;
         if (File.Exists(PidFile)) File.Delete(PidFile);
         Players = [];
@@ -596,6 +600,8 @@ public sealed partial class ServerInstance
                     if (Config.AllowFastMovement) _ = ApplyMovementRulesAsync();
                     _ = LearnModSyncAsync();
                 }
+                // No mod for this kind of server: the same live view, asked from its console. Before the player list, which it takes over.
+                if (Link == null && !p.HasExited && !LinkSetup.Supported(Config) && ConsoleLink.Works(Config)) { Link = ConsoleLink.Start(this, _hub); Push(); }
                 await RefreshPlayersAsync();
             }
             catch (Exception)
@@ -636,8 +642,10 @@ public sealed partial class ServerInstance
         var name = (string?)e["name"] ?? "";
         if (kind == "death" && e["inv"] is System.Text.Json.Nodes.JsonObject inv)
             Snapshots.Take(uuid, name, "death", inv["inv"]!.AsObject(), inv["ender"]!.AsObject(), (string?)e["text"]);
-        if (kind == "leave" && Link?.Players.TryGetValue(uuid, out var p) == true)
-            Snapshots.Take(uuid, name, "leave", p.Inv, p.Ender, null);
+        else if (kind == "death" && Link is ConsoleLink seen && seen.Known(uuid, name) is { } dead && seen.AtDeath(name) is var (had, chest))
+            Snapshots.Take(dead.Uuid, name, "death", had, chest, (string?)e["text"]);
+        if (kind == "leave" && Link?.Known(uuid, name) is { } p)
+            Snapshots.Take(p.Uuid, name, "leave", p.Inv, p.Ender, null);
         if (kind is "join" or "leave") _ = RefreshPlayersAsync();
         var text = (string?)e["text"];
         switch (kind)
@@ -752,6 +760,35 @@ public sealed partial class ServerInstance
         if (added) _ = Link?.PushSettingsAsync();
     }
 
+    /// <summary>Where players came from and which account they are, from the lines the server writes as they join.</summary>
+    readonly System.Collections.Concurrent.ConcurrentDictionary<string, string> _from = new(StringComparer.OrdinalIgnoreCase);
+    readonly System.Collections.Concurrent.ConcurrentDictionary<Guid, DateTime> _arriving = new();
+    public string? JoinedFrom(string name) => _from.GetValueOrDefault(name);
+
+    [System.Text.RegularExpressions.GeneratedRegex(@"^\[[^<]*?\]: UUID of player \S+ is ([0-9a-fA-F-]{36})$")]
+    private static partial System.Text.RegularExpressions.Regex ArrivingRegex();
+
+    /// <summary>On the server or just joining it, so their save file belongs to the server right now.</summary>
+    public bool PlayerIsOn(string uuid) =>
+        Link?.Players.ContainsKey(uuid.ToLowerInvariant()) == true
+        || Guid.TryParse(uuid, out var id) && _arriving.TryGetValue(id, out var at) && DateTime.UtcNow - at < TimeSpan.FromSeconds(10) && IsRunning
+        || PlayerDirectory.List(this).Any(k => k.Online && string.Equals(k.Uuid, uuid, StringComparison.OrdinalIgnoreCase));
+
+    void Arrivals(string line)
+    {
+        if (ArrivingRegex().Match(line) is { Success: true } a && Guid.TryParse(a.Groups[1].Value, out var id)) _arriving[id] = DateTime.UtcNow;
+        if (!line.Contains(" logged in with entity id ")) return;
+        foreach (var (name, ip) in LagReport.Addresses([line]))
+        {
+            _from[name] = ip;
+            if (!LinkSetup.Supported(Config)) _ = Task.Run(async () =>
+            {
+                try { await JoinGuard.CheckAsync(this, name, ip); }
+                catch (Exception e) { AppendLog([$"[HostPilot] Couldn't check who {name} is: {e.Message}"]); }
+            });
+        }
+    }
+
     public void SetPlayers(List<string> names)
     {
         if (names.SequenceEqual(Players)) return;
@@ -762,6 +799,7 @@ public sealed partial class ServerInstance
     /// <summary>Player list via vanilla "list" (works for every server type; the Link mod reports it live instead).</summary>
     public async Task RefreshPlayersAsync()
     {
+        if (Link is ConsoleLink live) { live.Nudge(); return; }
         if (_rcon == null || Link != null) return;
         try
         {
@@ -787,6 +825,7 @@ public sealed partial class ServerInstance
     /// <param name="history">Old lines shown for context (after an app restart): shown, but nothing reacts to them.</param>
     void AppendLog(List<string> lines, bool history)
     {
+        if (Link is ConsoleLink asker && lines.Any(asker.Mine)) lines = lines.Where(l => !asker.Mine(l)).ToList();
         lock (_log)
         {
             foreach (var l in lines)
@@ -823,7 +862,8 @@ public sealed partial class ServerInstance
                     Scripts.FirePlayer("advancement", adv.Groups[1].Value, adv.Groups[2].Value);
             }
             if (IsMinecraft && Asks.Read(l) != null) Push();
-            if (IsMinecraft && !LinkSetup.Supported(Config) && PlayerLines.Read(l) is { } e)
+            if (IsMinecraft) Arrivals(l);
+            if (IsMinecraft && !LinkSetup.Supported(Config) && PlayerLines.Read(l, Players) is { } e)
             {
                 // No HostPilot Link on this kind of server: chat, joins and leaves come from its log instead.
                 OnLinkEvent(e);
@@ -832,7 +872,7 @@ public sealed partial class ServerInstance
                 if ((string?)e["kind"] == "chat" && (string)e["text"]! is ['!', _, ..] said
                     && Scripts.Aliases().Contains(said[1..].Split(' ')[0].ToLowerInvariant()) && Props().Get("online-mode") != "false")
                     _ = Task.Run(() => Scripts.Alias((string)e["name"]!, said));
-                if ((string?)e["kind"] != "chat") _hub.Broadcast(new { t = "event", id = Id, ev = e }); // chat has its own tab
+                if ((string?)e["kind"] is "join" or "leave" or "death") _hub.Broadcast(new { t = "event", id = Id, ev = e }); // chat has its own tab
             }
             else if ((l.Contains(" joined the game") || l.Contains(" left the game")) && _rcon != null)
                 _ = RefreshPlayersAsync();
@@ -857,6 +897,7 @@ public sealed partial class ServerInstance
         {
             Cpu = 0;
             RamMb = 0;
+            Performance.Flush();
             _lastSample = default; // the next run's process starts its CPU time from zero
             return;
         }
@@ -870,10 +911,11 @@ public sealed partial class ServerInstance
             _lastCpu = cpu;
             _lastSample = now;
             RamMb = p.WorkingSet64 >> 20;
+            Performance.Add(PerfHistory.From(Cpu, RamMb, Players.Count, Link?.Perf as System.Text.Json.Nodes.JsonObject), DateTimeOffset.UtcNow);
             // The Overview graphs: kept here so they're full when the window (re)opens from the tray.
             lock (History)
             {
-                History.Enqueue(new { Cpu = Math.Round(Cpu, 1), Ram = RamMb, Players = Players.Count, Link?.Tps, Mspt = Link?.Mspt });
+                History.Enqueue(new { Cpu = Math.Round(Cpu, 1), Ram = RamMb, Players = Players.Count, Tps = Link?.Perf == null ? null : Link?.Tps, Mspt = Link?.Perf == null ? null : Link?.Mspt });
                 while (History.Count > 150) History.Dequeue(); // 5 minutes at one sample per 2 s
             }
         }

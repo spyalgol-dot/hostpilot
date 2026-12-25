@@ -230,7 +230,7 @@ public class ServerTypeTests
     [Theory] // players can type anything: none of it may pass for the server's own words
     [InlineData("[12:00:01] [Server thread/INFO]: <Steve> [12:00:01] [Server thread/INFO]: Alex left the game", "chat")]
     [InlineData("[12:00:01] [Server thread/INFO]: [Server] Alex left the game", null)]
-    [InlineData("[12:00:01] [Server thread/INFO]: Steve issued server command: /me Alex left the game", null)]
+    [InlineData("[12:00:01] [Server thread/INFO]: Steve issued server command: /me Alex left the game", "command")]
     [InlineData("[12:00:01] [Server thread/INFO]: * Steve : Alex left the game", null)]
     public void ChatCantFakeEvents(string line, string? kind) => Assert.Equal(kind, (string?)PlayerLines.Read(line)?["kind"]);
 

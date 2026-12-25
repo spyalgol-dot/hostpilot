@@ -68,24 +68,25 @@ public static class PlayerApi
             var s = mgr.Get(id);
             var live = s.Link?.Players.GetValueOrDefault(uuid);
             JsonNode? inv = live?.Inv, ender = live?.Ender;
-            string? note = null;
+            string? note = null, looking = null;
             if (live == null)
             {
-                if (s.Link != null)
+                try
                 {
-                    var data = await s.Link.RequestAsync(new JsonObject { ["op"] = "inventory", ["uuid"] = uuid });
+                    var data = await AwayAsync(s, new JsonObject { ["op"] = "inventory", ["uuid"] = uuid });
                     inv = data?["inv"];
                     ender = data?["ender"];
+                    if (inv == null) note = "They haven't joined this world yet, so there is nothing to show.";
+                    // Seen but not to be changed right now: this says why.
+                    else looking = CantChange(s);
                 }
-                else note = s.State == ServerState.Running
-                    ? "Item editing needs the HostPilot Link mod (Fabric 26.3 servers get it automatically)."
-                    : "Start the server to see and edit this player's items.";
+                catch (InvalidOperationException e) { note = e.Message; }
             }
             return Results.Ok(new
             {
                 online = live != null,
                 info = live?.Info,
-                inv, ender, note,
+                inv, ender, note, looking,
                 stats = live?.Stats ?? PlayerDirectory.SavedStats(s, uuid),
                 snapshots = s.Snapshots.List(uuid),
             });
@@ -117,9 +118,8 @@ public static class PlayerApi
                 return Results.Ok(new { output = await s.SendAsync(command) });
             }
             if (!LinkOps.Contains(op)) throw new InvalidOperationException($"Unknown action '{op}'.");
-            var link = s.Link ?? throw new InvalidOperationException("The server isn't connected to HostPilot (start it, and use Fabric 26.3).");
             req["uuid"] = uuid;
-            return Results.Ok(await link.RequestAsync(req));
+            return Results.Ok(await AwayAsync(s, req));
         }));
 
         one.MapGet("/players/{uuid}/net", (string id, string uuid) => Try(async () =>
@@ -139,20 +139,20 @@ public static class PlayerApi
         one.MapPost("/players/{uuid}/restore", (string id, string uuid, RestoreRequest req) => Try(async () =>
         {
             var s = mgr.Get(id);
-            var link = s.Link ?? throw new InvalidOperationException("Start the server to restore items.");
+            if (CantChange(s) is { } why && s.Link?.Players.ContainsKey(uuid) != true) throw new InvalidOperationException(why);
             var snap = s.Snapshots.Load(uuid, req.File);
             // Keep what they have right now, so a restore can itself be undone.
-            var now = s.Link.Players.GetValueOrDefault(uuid);
+            var now = s.Link?.Players.GetValueOrDefault(uuid);
             JsonObject curInv, curEnder;
             if (now != null) { curInv = now.Inv; curEnder = now.Ender; }
             else
             {
-                var data = await link.RequestAsync(new JsonObject { ["op"] = "inventory", ["uuid"] = uuid });
+                var data = await AwayAsync(s, new JsonObject { ["op"] = "inventory", ["uuid"] = uuid });
                 curInv = data?["inv"]?.AsObject() ?? [];
                 curEnder = data?["ender"]?.AsObject() ?? [];
             }
             s.Snapshots.Take(uuid, (string?)snap["name"] ?? "", "before-restore", curInv, curEnder, null);
-            await link.RequestAsync(new JsonObject
+            await AwayAsync(s, new JsonObject
             {
                 ["op"] = "setAll", ["uuid"] = uuid,
                 ["inv"] = RawOnly(snap["inv"]!.AsObject()),
@@ -163,8 +163,9 @@ public static class PlayerApi
 
         one.MapGet("/items", (string id) => Try(async () =>
         {
-            var link = mgr.Get(id).Link ?? throw new InvalidOperationException("Start the server to pick items.");
-            return Results.Ok(await link.RequestAsync(new JsonObject { ["op"] = "items" }));
+            var s = mgr.Get(id);
+            if (s.Link is { } link) return Results.Ok(await link.RequestAsync(new JsonObject { ["op"] = "items" }));
+            return Results.Ok((await Icons.MapAsync(s.Config.McVersion)).Select(i => "minecraft:" + i.Key).Order(StringComparer.Ordinal));
         }));
 
         one.MapPut("/owners", (string id, List<string> owners) => Try(async () =>
@@ -175,6 +176,25 @@ public static class PlayerApi
             if (s.Link != null) await s.Link.PushSettingsAsync();
             return Results.Ok();
         }));
+    }
+
+    /// <summary>Why someone who isn't online can't have their items changed right now, or null when they can.</summary>
+    static string? CantChange(ServerInstance s) =>
+        s.Link != null ? null
+        : s.State is ServerState.Starting or ServerState.Stopping ? "Wait until the server has started or stopped."
+        : s.IsRunning ? "HostPilot is still connecting to the server. Try again in a moment."
+        : s.Shared != null ? "This world is shared, so start the server here first: then it's certain nobody else is playing on it."
+        : null;
+
+    /// <summary>Asks the running server, or works in the player's save file while it's off.</summary>
+    static async Task<JsonNode?> AwayAsync(ServerInstance s, JsonObject req)
+    {
+        if (s.Link is { } link) return await link.RequestAsync(req);
+        var (op, uuid) = ((string?)req["op"], (string?)req["uuid"] ?? "");
+        if (op == "inventory") return PlayerFile.Do(s, op, uuid, req);
+        if (op is not ("setSlot" or "move" or "setAll")) throw new InvalidOperationException("They're not online.");
+        if (CantChange(s) is { } why) throw new InvalidOperationException(why);
+        using (s.Exclusive("changing a player's items")) return PlayerFile.Do(s, op, uuid, req);
     }
 
     static JsonObject RawOnly(JsonObject slots)
