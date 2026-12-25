@@ -19,7 +19,7 @@ public static class Mods
     public sealed record Installed(string File, bool Enabled, string? Id, string Name, string? Version, string Environment,
         long Size, string Sha1);
 
-    static string ModsDir(ServerInstance s) => Path.Combine(s.Dir, ServerTypes.AddonDir(s.Config)
+    internal static string ModsDir(ServerInstance s) => Path.Combine(s.Dir, ServerTypes.AddonDir(s.Config)
         ?? throw new InvalidOperationException("A Vanilla server takes no mods or plugins. Make a Fabric or Paper server for those."));
 
     public static List<Installed> List(ServerInstance s)

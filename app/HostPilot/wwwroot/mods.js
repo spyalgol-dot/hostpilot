@@ -49,6 +49,13 @@ export function ModsTab({ server, onJob }) {
     try { onJob(await api('POST', `/servers/${server.id}/mods/install`, { project: h.project_id }), load); setMsg(`Installing ${h.title}…`); }
     catch (e) { setErr(e.message); }
   };
+  const everything = async undo => {
+    if (!confirm((undo ? `Put the old ${what} back? The world stays as it is.` : `Update all ${updates} ${what}?`)
+      + `\n\nHostPilot makes a backup, then starts the server to check that it works. If it doesn't, everything goes back to how it was.`
+      + (data.isRunning ? ' The server restarts for this.' : ''))) return;
+    setErr(''); setMsg('');
+    try { onJob(await api('POST', `/servers/${server.id}/mods/${undo ? 'undo-update' : 'update-all'}`), load); } catch (e) { setErr(e.message); }
+  };
   const friendPack = async () => {
     try { onJob(await api('POST', `/servers/${server.id}/friend-pack`), null, dir => api('POST', '/reveal', { path: dir })); }
     catch (e) { setErr(e.message); }
@@ -58,6 +65,7 @@ export function ModsTab({ server, onJob }) {
   const what = plugins ? 'plugins' : 'mods';
   if (!data) return html`<p class="sub">${err || 'Loading…'}</p>`;
   const running = data.isRunning;
+  const updates = data.mods.filter(m => data.info[m.file]?.update).length;
   const clientOnly = m => !plugins && (m.environment === 'client' || (data.info[m.file]?.serverSide === 'unsupported'));
   return html`
     <div class="row" style="margin-bottom:12px">
@@ -66,13 +74,16 @@ export function ModsTab({ server, onJob }) {
         ? html`<span class="sub">Friends don't install anything: they join with plain Minecraft.</span>`
         : html`<button class="btn" onClick=${friendPack} title="A .mrpack for the Modrinth app, Prism or CurseForge, and a mods.zip for TLauncher">Make friends' pack</button>`}
       <span class="spacer"></span>
-      ${running && html`<span class="sub">Stop the server to remove or update ${what}. New ${what} apply on the next start.</span>`}
+      ${running && html`<span class="sub">Stop the server to remove or change a single one. New ${what} apply on the next start.</span>`}
     </div>
     ${err && html`<div class="err">${err}</div>`}
     ${msg && html`<div class="ok" style="margin-bottom:10px">${msg}</div>`}
     ${adding && html`<div class="card"><${ModrinthSearch} mc=${server.mcVersion} type="mod" loader=${server.loader} what=${what} onPick=${install} /></div>`}
     <div class="card">
-      <h3>Installed (${data.mods.length})</h3>
+      <div class="row"><h3 class="grow">Installed (${data.mods.length})</h3>
+        ${updates > 0 && html`<button class="btn primary" onClick=${() => everything(false)}>Update all (${updates})</button>`}</div>
+      ${data.last && html`<div class="row" style="margin-bottom:8px"><span class="sub grow">${data.last.swaps.filter(x => x.old).length} updated on ${new Date(data.last.time).toLocaleString()}.</span>
+        <button class="btn small" onClick=${() => everything(true)}>Undo that update</button></div>`}
       ${data.mods.length === 0 && html`<p class="sub">No ${what} yet.</p>`}
       ${data.mods.map(m => {
         const info = data.info[m.file];

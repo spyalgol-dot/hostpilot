@@ -506,7 +506,7 @@ public static class WebHost
             var s = mgr.Get(id);
             return Task.FromResult(Results.Ok(mgr.RunJob($"Export {s.Config.Name}'s world", log => Backups.ExportWorldAsync(s, log)!)));
         }));
-        one.MapGet("/crash", (string id) => Try(() => Task.FromResult(Results.Ok(Upkeep.LatestCrash(mgr.Get(id))))));
+        one.MapGet("/crash", (string id) => Try(() => Task.FromResult(Results.Ok(CrashReport.Read(mgr.Get(id))))));
         one.MapPost("/discord-test", (string id) => Try(async () =>
         {
             var s = mgr.Get(id);
