@@ -156,6 +156,15 @@ Add helpers the same way and pick what each may do and on which servers.
 - Phones get a small panel of their own. Files, scripts, server settings and adding people exist only on this PC.
 - HostPilot has to be running on the PC. On your home network the traffic isn't encrypted; over the VPNs it is.
 
+## Updating mods, and fixing a crash
+
+**Update all** on the Mods (or Plugins) tab downloads every newer version from Modrinth, makes a backup, swaps the files and
+starts the server to see if it works. If it crashes, everything goes back to how it was, by itself. **Undo that update** puts
+the old versions back later too, and leaves the world alone.
+
+When a server crashes, its page says which mod is the likely cause and offers a button: switch that mod off and start, or
+download the library it asks for. Blocks and items from a mod that is off disappear from the world, so a backup is made first.
+
 ## When the PC restarts or falls asleep
 
 **Setup & extras** > **This PC** has two switches:
