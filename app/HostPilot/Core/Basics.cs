@@ -181,6 +181,17 @@ public static class Http
     public static async Task DownloadAsync(string url, string dest, string? checksum = null,
         IProgress<string>? log = null, CancellationToken ct = default, Action<HttpRequestMessage>? configure = null)
     {
+        // Two jobs can want the same file at once (a shared cache): the second waits, then puts its own copy in place.
+        var gate = Downloading.GetOrAdd(Path.GetFullPath(dest).ToLowerInvariant(), _ => new(1, 1));
+        await gate.WaitAsync(ct);
+        try { await DownloadOneAsync(url, dest, checksum, log, ct, configure); }
+        finally { gate.Release(); }
+    }
+
+    static readonly System.Collections.Concurrent.ConcurrentDictionary<string, SemaphoreSlim> Downloading = new();
+
+    static async Task DownloadOneAsync(string url, string dest, string? checksum, IProgress<string>? log, CancellationToken ct, Action<HttpRequestMessage>? configure)
+    {
         using var req = new HttpRequestMessage(HttpMethod.Get, url);
         configure?.Invoke(req);
         using var res = await Client.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, ct);
@@ -212,7 +223,12 @@ public static class Http
             File.Delete(tmp);
             throw new InvalidOperationException($"Download of {Path.GetFileName(dest)} was corrupted (checksum mismatch).");
         }
-        File.Move(tmp, dest, true);
+        for (var tries = 0; ; tries++)
+        {
+            // Virus scanners like to hold a new file for a moment.
+            try { File.Move(tmp, dest, true); return; }
+            catch (Exception e) when (tries < 10 && (e is IOException or UnauthorizedAccessException)) { await Task.Delay(300, ct); }
+        }
     }
 }
 
