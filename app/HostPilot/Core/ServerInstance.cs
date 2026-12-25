@@ -76,6 +76,39 @@ public sealed partial class ServerInstance
             .Select(d => (beside: Path.Combine(d.Item1, d.Item2), inside: d.Item2)).Where(d => Directory.Exists(d.beside)).ToList();
 
     string PidFile => Path.Combine(Dir, ".hostpilot.pid");
+    /// <summary>There while the server is meant to be on. Still there when HostPilot opens: the PC went down with it.</summary>
+    string OnMark => Path.Combine(Dir, ".hostpilot", "was-on");
+    /// <summary>Windows is shutting down: servers that stop now were on, and none restarts.</summary>
+    internal static volatile bool PcEnding;
+
+    /// <summary>Whether this server was on when the PC went down. Asking clears it: starting sets it again.</summary>
+    internal bool TakeWasOn()
+    {
+        if (IsRunning || !File.Exists(OnMark)) return false;
+        File.Delete(OnMark);
+        return true;
+    }
+
+    void MarkOn(bool on)
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(OnMark)!);
+        if (on) File.WriteAllText(OnMark, "");
+        else File.Delete(OnMark);
+    }
+
+    /// <summary>The process runs: note its id (to find it again) and that this server is meant to be on.</summary>
+    void NoteStarted(Process p)
+    {
+        File.WriteAllText(PidFile, $"{p.Id} {p.StartTime.ToUniversalTime().Ticks.ToString(CultureInfo.InvariantCulture)}");
+        MarkOn(true);
+    }
+
+    /// <summary>
+    /// Whether Windows ended the program rather than the program itself: Java's and Windows' exit codes for "the session
+    /// is closing". Windows may do that before HostPilot hears about the shutdown.
+    /// </summary>
+    internal static bool EndedByWindows(int? code) => code is 143 or unchecked((int)0xC000013A) or unchecked((int)0x40010004);
+
     string PropsPath => Path.Combine(Dir, "server.properties");
     public PropertiesFile Props() => PropertiesFile.Load(PropsPath);
     public string WorldDir => IsMinecraft
@@ -171,6 +204,7 @@ public sealed partial class ServerInstance
             if (p.StartTime.ToUniversalTime().Ticks.ToString(CultureInfo.InvariantCulture) != parts[1])
                 throw new InvalidOperationException("pid reused");
             _proc = p;
+            MarkOn(true); // a HostPilot from before this existed started it
             State = ServerState.Running;
             _readyAnnounced = true; // it was up before HostPilot restarted: no second "server is up"
             StartTail(replayTail: true); // it was already running: show recent history
@@ -258,7 +292,7 @@ public sealed partial class ServerInstance
             // server steal frames from their own game. The server has spare headroom; the game client doesn't.
             try { proc.PriorityClass = ProcessPriorityClass.Normal; } catch (Exception e) when (e is InvalidOperationException or System.ComponentModel.Win32Exception) { }
             _proc = proc;
-            File.WriteAllText(PidFile, $"{proc.Id} {proc.StartTime.ToUniversalTime().Ticks.ToString(CultureInfo.InvariantCulture)}");
+            NoteStarted(proc);
             Watch(proc);
             _ = ConnectRconAsync(proc);
             Scripts.Fire("start", _ => []);
@@ -317,7 +351,7 @@ public sealed partial class ServerInstance
             proc = Process.Start(psi) ?? throw new InvalidOperationException($"{game.Name} did not start.");
         try { proc.PriorityClass = ProcessPriorityClass.Normal; } catch (Exception e) when (e is InvalidOperationException or System.ComponentModel.Win32Exception) { }
         _proc = proc;
-        File.WriteAllText(PidFile, $"{proc.Id} {proc.StartTime.ToUniversalTime().Ticks.ToString(CultureInfo.InvariantCulture)}");
+        NoteStarted(proc);
         Watch(proc);
         _ = MarkUpLaterAsync(proc);
     }
@@ -370,6 +404,7 @@ public sealed partial class ServerInstance
         if (p == null || p.HasExited)
         {
             State = ServerState.Stopped;
+            if (!PcEnding) MarkOn(false); // it had crashed and was about to restart
             Push();
             return;
         }
@@ -431,8 +466,10 @@ public sealed partial class ServerInstance
                 Error = $"The server stopped unexpectedly (exit code {code?.ToString() ?? "?"}).";
                 _crashes.RemoveAll(t => DateTime.UtcNow - t > TimeSpan.FromMinutes(10));
                 _crashes.Add(DateTime.UtcNow);
-                restart = Config.AutoRestart && _crashes.Count <= 3;
+                restart = Config.AutoRestart && _crashes.Count <= 3 && !PcEnding;
             }
+            var pcWentDown = PcEnding || !_stopRequested && EndedByWindows(code);
+            if (!restart && !pcWentDown) MarkOn(false);
         }
         AppendLog([$"[HostPilot] {(State == ServerState.Crashed ? Error : "Server stopped.")}"]);
         if (BotPlayer.ServerId == Id) BotPlayer.Stop(); // it comes back when the server runs again and someone joins
