@@ -4,6 +4,7 @@ using HostPilot.Core;
 namespace HostPilot.Tests;
 
 /// <summary>Another Minecraft version on a server that already exists, the way back, and copying a server.</summary>
+[Collection("SafeChange.TryStart")] // the classes that stand in for Java take turns
 public sealed class VersionChangeTests : IDisposable
 {
     readonly string _root = Directory.CreateTempSubdirectory("hp-version-").FullName;

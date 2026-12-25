@@ -7,6 +7,7 @@ using HostPilot.Core;
 namespace HostPilot.Tests;
 
 /// <summary>One world and two pretend PCs that take turns hosting it, with everything that can go wrong in between.</summary>
+[Collection("SafeChange.TryStart")] // the classes that stand in for Java take turns
 public sealed class SharedWorldTests : IDisposable
 {
     readonly string _root = Directory.CreateTempSubdirectory("hp-shared-").FullName;
