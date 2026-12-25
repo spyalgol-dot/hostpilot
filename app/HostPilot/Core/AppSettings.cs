@@ -8,6 +8,8 @@ public sealed class AppSettings
     public bool ComeBack { get; set; }
     /// <summary>When the PC may not fall asleep by itself: "players" while friends play, "on" while any server is on, or "off".</summary>
     public string KeepAwake { get; set; } = "players";
+    /// <summary>Show a Windows notification when something goes wrong (Notices).</summary>
+    public bool Notify { get; set; } = true;
 
     static readonly object Gate = new();
     static AppSettings? _now;

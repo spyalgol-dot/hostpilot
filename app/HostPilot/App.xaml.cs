@@ -165,6 +165,8 @@ public partial class App : Application
             Text = "HostPilot", ContextMenuStrip = menu, Visible = true,
         };
         _tray.DoubleClick += (_, _) => ShowWindow();
+        _tray.BalloonTipClicked += (_, _) => ShowWindow();
+        Notices.Show = (title, text) => Dispatcher.BeginInvoke(() => _tray?.ShowBalloonTip(10_000, title, text, Forms.ToolTipIcon.Warning));
     }
 
     /// <summary>
