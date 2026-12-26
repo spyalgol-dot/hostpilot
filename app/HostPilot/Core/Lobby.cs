@@ -337,7 +337,7 @@ public static partial class Lobby
             var servers = Servers(s);
             if (servers.FirstOrDefault(m => m.IsRunning) is { } on) throw new InvalidOperationException($"Stop {on.Config.Name} first. Without the lobby, friends join it directly again.");
             foreach (var m in servers) Leave(m);
-            s.UpdateConfig(c => c.LobbyServers.Clear());
+            s.UpdateConfig(c => c.LobbyServers = []);
         }
         else if (s.Config.Lobby is { } id && s.Sibling(id) is { } lobby) lobby.UpdateConfig(c => c.LobbyServers = c.LobbyServers.Where(x => x != s.Id).ToList());
     }

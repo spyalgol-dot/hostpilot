@@ -452,6 +452,11 @@ public sealed class ScriptServer(ScriptHost host, ScriptRuntime script)
         try { await Backups.CreateAsync(host.Server, "script"); }
         catch (Exception e) { host.Log(script.Name, $"Backup failed: {e.Message}"); }
     });
+    public void Restart() => _ = Task.Run(async () =>
+    {
+        try { await host.Server.RestartAsync(); }
+        catch (Exception e) { host.Log(script.Name, $"The restart didn't work: {e.Message}"); }
+    });
 }
 
 /// <summary>"player" in scripts: what the Link mod knows about them, plus ways to talk to and move them.</summary>

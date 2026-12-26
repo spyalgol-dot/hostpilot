@@ -409,4 +409,77 @@ public sealed class MishapTests : IDisposable
         Assert.Null(await HostPilot.Core.Tailscale.OutputAsync(psi, TimeSpan.FromMilliseconds(400)));
         Assert.True(Environment.TickCount64 - from < 20_000);
     }
+
+    // ---------- the internet ----------
+
+    /// <summary>Gives its first bytes, then nothing more, like a line that went dead without saying so.</summary>
+    sealed class DeadLine : MemoryStream
+    {
+        bool _given;
+        public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken ct = default)
+        {
+            if (_given) await Task.Delay(Timeout.Infinite, ct);
+            _given = true;
+            buffer.Span[0] = 1;
+            return 1;
+        }
+    }
+
+    [Fact]
+    public async Task ADownloadThatGoesQuietEnds()
+    {
+        var got = 0;
+        var e = await Assert.ThrowsAsync<IOException>(() => Http.ReadAllAsync(new DeadLine(), 16, x => { got += x.Length; return ValueTask.CompletedTask; }, default, TimeSpan.FromMilliseconds(200)));
+        Assert.Contains("stopped halfway", e.Message);
+        Assert.Equal(1, got);
+        // Cancelled by the person: that isn't the line's fault, and says so.
+        using var stop = new CancellationTokenSource(100);
+        Exception? mine = null;
+        try { await Http.ReadAllAsync(new DeadLine(), 16, _ => ValueTask.CompletedTask, stop.Token); } catch (Exception x) { mine = x; }
+        Assert.True(mine is OperationCanceledException);
+    }
+
+    [Theory]
+    [InlineData("too much", 3)]
+    [InlineData("damaged", 7)]
+    [InlineData("cut", 9)]
+    public async Task AWrongFileLeavesNothingBehind(string text, long size)
+    {
+        var file = Path.Combine(_root, "piece");
+        await Assert.ThrowsAsync<IOException>(() => StorageFiles.SaveCheckedAsync(new MemoryStream(System.Text.Encoding.UTF8.GetBytes(text)), file, new string('0', 64), size, default));
+        Assert.False(File.Exists(file));
+        Assert.False(File.Exists(file + ".part"));
+    }
+
+    // ---------- settings ----------
+
+    [Theory]
+    [InlineData(null, false)]
+    [InlineData("true", false)]
+    [InlineData("TRUE", false)]
+    [InlineData("false", true)]
+    [InlineData("False", true)]
+    [InlineData("no", true)] // Minecraft takes anything but true as false
+    [InlineData("", true)]
+    public void KnowsWhenAccountsArentChecked(string? mode, bool unchecked_) => Assert.Equal(unchecked_, ServerInstance.Unchecked(mode));
+
+    [Fact] // switched off by hand in the file while the server has a public address
+    public async Task AServerAnyoneCanJoinAsAnyoneDoesntStart()
+    {
+        Put("server.properties", "level-name=world\nserver-port=25565\nonline-mode=no\n");
+        _s.UpdateConfig(c => c.Connection = Connections.Playit);
+        await _s.StartAsync();
+        Assert.Contains("without a Minecraft account", _s.Error ?? "");
+        Assert.False(_s.IsRunning);
+    }
+
+    [Theory]
+    [InlineData('[', ']')]
+    [InlineData('{', '}')]
+    public void SettingsNobodyWritesDontBringTheAppDown(char open, char close)
+    {
+        var inside = open == '{' ? "{\"a\":" : "[";
+        var text = "{\"a\":" + string.Concat(Enumerable.Repeat(inside, 100_000)) + "1" + new string(close, 100_000) + "}";
+        Assert.Empty(ModSettings.Read(text, ".json"));
+    }
 }

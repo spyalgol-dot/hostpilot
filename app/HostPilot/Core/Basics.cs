@@ -248,13 +248,13 @@ public static class Http
     internal static TimeSpan Quiet = TimeSpan.FromSeconds(90);
 
     /// <summary>Hands on what arrives, piece by piece. A line that went dead without saying so ends in an error instead of waiting forever.</summary>
-    internal static async Task ReadAllAsync(Stream from, int piece, Func<ReadOnlyMemory<byte>, ValueTask> use, CancellationToken ct)
+    internal static async Task ReadAllAsync(Stream from, int piece, Func<ReadOnlyMemory<byte>, ValueTask> use, CancellationToken ct, TimeSpan? quiet = null)
     {
         var buf = new byte[piece];
         using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
         while (true)
         {
-            limit.CancelAfter(Quiet);
+            limit.CancelAfter(quiet ?? Quiet);
             int n;
             try { n = await from.ReadAsync(buf, limit.Token); }
             catch (OperationCanceledException) when (!ct.IsCancellationRequested) { throw new IOException("The download stopped halfway. Check the internet connection, then try again."); }

@@ -42,27 +42,32 @@ internal static class StorageFiles
         return Convert.ToHexString(SHA256.HashData(f)).ToLowerInvariant();
     }
 
-    /// <summary>Copies from a stream nobody vouches for: stops at the size it should have, and keeps it only if the hash is right.</summary>
     const string Damaged = "A file of the shared world is damaged or not completely uploaded yet. Nothing on this PC was changed; try again in a few minutes.";
 
+    /// <summary>Copies from a stream nobody vouches for: stops at the size it should have, and keeps it only if the hash is right.</summary>
     public static async Task SaveCheckedAsync(Stream from, string file, string sha256, long size, CancellationToken ct)
     {
         var part = file + ".part";
         using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
         long done = 0;
-        await using (var to = File.Create(part))
+        try
         {
-            await Http.ReadAllAsync(from, 1 << 17, async got =>
+            await using (var to = File.Create(part))
             {
-                if ((done += got.Length) > size) throw new IOException(Damaged);
-                hash.AppendData(got.Span);
-                await to.WriteAsync(got, ct);
-            }, ct);
+                await Http.ReadAllAsync(from, 1 << 17, async got =>
+                {
+                    if ((done += got.Length) > size) throw new IOException(Damaged);
+                    hash.AppendData(got.Span);
+                    await to.WriteAsync(got, ct);
+                }, ct);
+            }
+            if (done != size || Convert.ToHexString(hash.GetHashAndReset()).ToLowerInvariant() != sha256) throw new IOException(Damaged);
         }
-        if (done != size || Convert.ToHexString(hash.GetHashAndReset()).ToLowerInvariant() != sha256)
+        catch
         {
-            File.Delete(part);
-            throw new IOException(Damaged);
+            // Half a file is no use to anyone, and it can be gigabytes.
+            try { File.Delete(part); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+            throw;
         }
         Files.MoveOver(part, file);
     }

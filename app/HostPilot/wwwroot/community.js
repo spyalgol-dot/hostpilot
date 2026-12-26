@@ -1,7 +1,7 @@
 import { html, useState, useEffect, locale } from './words.js';
 import { api } from './api.js';
 import { Icon } from './icons.js';
-import { ask } from './ui.js';
+import { ask, useUnsaved } from './ui.js';
 
 const off = server => ['stopped', 'crashed', 'sleeping'].includes(server.state);
 const HOURS = { 1: 'the last hour', 3: 'the last 3 hours', 12: 'the last 12 hours', 24: 'the last day', 72: 'the last 3 days', 168: 'the last week' };
@@ -132,16 +132,20 @@ function RanksCard({ server, c, powers, onJob, onChanged }) {
   const [busy, setBusy] = useState(false);
   const addon = c.addons.find(a => a.id === 'powers');
   const list = ranks || c.ranks;
+  useUnsaved(!!ranks);
   const change = (i, patch) => { setOk(''); setRanks(list.map((r, n) => n === i ? { ...r, ...patch } : r)); };
+  const given = (i, name) => list.map((r, n) => ({ ...r, players: [...r.players.filter(p => p.toLowerCase() !== name.toLowerCase()), ...(n === i ? [name] : [])] }));
   const give = (i, name) => {
     name = name.trim();
     if (!name) return;
     setOk(''); setAdding('');
-    setRanks(list.map((r, n) => ({ ...r, players: [...r.players.filter(p => p.toLowerCase() !== name.toLowerCase()), ...(n === i ? [name] : [])] })));
+    setRanks(given(i, name));
   };
   const save = async () => {
     setErr(''); setBusy(true);
-    try { await api('PUT', `/servers/${server.id}/ranks`, { ranks: list }); await onChanged(); setRanks(null); setOk(server.state === 'running' ? 'Saved. Everyone has their rank now.' : 'Saved. Ranks show from the next start.'); }
+    const name = adding.trim(), all = name && list[open] ? given(open, name) : list; // a name typed without pressing Add counts too
+    if (all !== list) { setRanks(all); setAdding(''); }
+    try { await api('PUT', `/servers/${server.id}/ranks`, { ranks: all }); await onChanged(); setRanks(null); setOk(server.state === 'running' ? 'Saved. Everyone has their rank now.' : 'Saved. Ranks show from the next start.'); }
     catch (e) { setErr(e.message); } finally { setBusy(false); }
   };
   const add = () => { setOk(''); setRanks([...list, { id: null, name: '', color: c.colors.find(x => list.every(r => r.color !== x)) || c.colors[0], powers: [], players: [], afterHours: 0 }]); setOpen(list.length); setAdding(''); };

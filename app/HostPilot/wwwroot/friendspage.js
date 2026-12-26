@@ -79,7 +79,7 @@ function Connection({ server }) {
         ${check?.sharedAddress && html`<details class="conn-more"><summary>What can I do?</summary>
           <ul>
             <li><b>Keep the relay</b> (now): it works; friends just have more ping. "Smooth over relay" below makes it steadier.</li>
-            <li><b>Your own relay</b> (free): a Tailscale "peer relay" on a free Oracle Cloud server in Johannesburg. Steadier than the shared one.</li>
+            <li><b>Your own relay</b> (free): a Tailscale "peer relay" on a free cloud server near you, like one from Oracle. Steadier than the shared one.</li>
             <li><b>Ask your internet provider</b> for a public IPv4 address, or IPv6: then friends connect directly.</li>
           </ul></details>`}
         ${check?.nearestRelay && html`<p class="sub" style="margin:8px 0 0">Relayed friends go through Tailscale's ${check.nearestRelay} relay${check.relayMs ? ` (${Math.round(check.relayMs)} ms from you)` : ''}. HostPilot keeps nudging them onto a direct path while they play.</p>`}
