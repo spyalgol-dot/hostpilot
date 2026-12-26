@@ -75,11 +75,13 @@ public sealed class OwnerPanel(ServerManager mgr, Owners owners, PhonePanel phon
     async Task StopAsync()
     {
         if (_app == null) return;
-        var app = _app;
-        (_app, _on) = (null, []);
-        using var soon = new CancellationTokenSource(TimeSpan.FromSeconds(2));
-        await app.StopAsync(soon.Token);
-        await app.DisposeAsync();
+        try
+        {
+            using var soon = new CancellationTokenSource(TimeSpan.FromSeconds(2));
+            await _app.StopAsync(soon.Token);
+            await _app.DisposeAsync();
+        }
+        finally { (_app, _on) = (null, []); } // only now: whoever reads Addresses is told what's really open
     }
 
     public async ValueTask DisposeAsync()

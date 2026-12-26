@@ -29,7 +29,7 @@ public static class LinuxInstall
             Description=HostPilot, your own game servers
 
             [Service]
-            ExecStart={Quoted(Path.Combine(program, "hostpilot"))} run
+            ExecStart={Quoted(program + "/hostpilot")} run
             {(dataFolder == null ? "" : $"Environment={Quoted("HOSTPILOT_HOME=" + dataFolder)}\n")}Restart=always
             RestartSec=3
             RestartPreventExitStatus=2
