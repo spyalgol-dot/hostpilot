@@ -695,7 +695,7 @@ public sealed partial class ServerInstance
                 break;
         }
         if (kind is "chat" or "join" or "leave" or "death") AddChat(new ChatLine(DateTime.UtcNow, kind, name, text ?? "", null));
-        if (Config.DiscordJoins && kind is "join" or "leave" or "death")
+        if (Config.DiscordJoins && !DiscordBot.Takes(this) /* it heard this as chat */ && kind is "join" or "leave" or "death")
             _ = Upkeep.DiscordAsync(this, kind switch
             {
                 "join" => $"➡️ {name} joined.",
@@ -716,6 +716,7 @@ public sealed partial class ServerInstance
     {
         ChatLog.Add(line);
         _hub.Broadcast(new { t = "chat", id = Id, line });
+        DiscordBot.Heard(this, line);
     }
 
     /// <summary>A script speaking in chat as a named bot (server.sayAs): shown in the Chat tab like a player.</summary>
@@ -755,11 +756,26 @@ public sealed partial class ServerInstance
             "",
             new { text = to == null ? "[Host] " : "[Host → you] ", color = "#3fb950", bold = true },
             new { text, color = to == null ? "white" : "gray", italic = to != null },
-        });
+        }, AsTyped);
         var reply = await SendAsync($"tellraw {to ?? "@a"} {json}");
         // To everyone with nobody online the reply is also "No player was found": that's fine, it's still in the history.
         if (to != null && reply.Contains("No player was found")) throw new InvalidOperationException($"{to} isn't online.");
         AddChat(new ChatLine(DateTime.UtcNow, "host", null, text, to));
+    }
+
+    /// <summary>Letters go as they are: \uXXXX is six bytes for each, and a long message in Cyrillic would no longer fit in one command.</summary>
+    static readonly System.Text.Json.JsonSerializerOptions AsTyped = new() { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
+
+    /// <summary>Someone in the linked Discord channel, shown in the game's chat. JSON-encoded, like the host's own messages.</summary>
+    public async Task SayFromDiscordAsync(string name, string text)
+    {
+        string Command() => "tellraw @a " + System.Text.Json.JsonSerializer.Serialize(new object[]
+        {
+            "", new { text = "[Discord] ", color = "#7289da" }, new { text = name + ": ", color = "gray" }, new { text, color = "white" },
+        }, AsTyped);
+        while (System.Text.Encoding.UTF8.GetByteCount(Command()) > RconClient.MaxRequestBytes && text.Length > 20) text = DiscordBot.Cut(text, text.Length * 3 / 4); // a row of emoji is long in bytes
+        await SendAsync(Command());
+        AddChat(new ChatLine(DateTime.UtcNow, "discord", name, text, null));
     }
 
     /// <summary>First join from a Tailscale account claims the name; later joins from other accounts are refused by the mod.</summary>

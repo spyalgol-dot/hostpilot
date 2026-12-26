@@ -93,6 +93,7 @@ public partial class App : Application
             // Right after signing in, Windows is still busy starting everything else.
             _ = _mgr.StartAgainAsync(TimeSpan.FromSeconds(withWindows ? 15 : 1));
         }
+        DiscordBot.Start(_mgr);
         if (e.Args.Contains("--headless")) return;
 
         CreateTray();

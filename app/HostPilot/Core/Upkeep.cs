@@ -68,6 +68,7 @@ public static class Upkeep
 
     public static async Task DiscordAsync(ServerInstance s, string text)
     {
+        if (DiscordBot.Takes(s)) { DiscordBot.Tell(s, text); return; }
         var url = s.Config.DiscordWebhook;
         if (!ValidWebhook(url)) return;
         await DiscordGate.WaitAsync();
