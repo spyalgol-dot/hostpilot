@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Globalization;
 using System.Runtime.InteropServices;
 
 namespace HostPilot.Core;
@@ -23,6 +24,18 @@ public static class ProcessTree
         public int Priority;
         public uint Flags;
         [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 260)] public string File;
+    }
+
+    /// <summary>
+    /// When a program started, as a mark that tells it apart from a later one with the same number. On Linux that is the
+    /// kernel's own count since the computer started: .NET's clock time there is a little different in every program that
+    /// asks, so after a restart HostPilot wouldn't know its own servers again.
+    /// </summary>
+    public static string Started(Process p)
+    {
+        if (!OperatingSystem.IsLinux()) return p.StartTime.ToUniversalTime().Ticks.ToString(CultureInfo.InvariantCulture);
+        var stat = File.ReadAllText($"/proc/{p.Id}/stat");
+        return $"{stat[(stat.LastIndexOf(')') + 2)..].Split(' ')[19]}-{File.ReadAllText("/proc/sys/kernel/random/boot_id").Trim()}";
     }
 
     /// <summary>The biggest program below this one, or null when it runs alone.</summary>

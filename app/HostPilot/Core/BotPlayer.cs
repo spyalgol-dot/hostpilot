@@ -173,7 +173,7 @@ public static class BotPlayer
         {
             var parts = File.ReadAllText(PidFile).Split(' ');
             var p = Process.GetProcessById(int.Parse(parts[0]));
-            if (p.StartTime.ToUniversalTime().Ticks.ToString(CultureInfo.InvariantCulture) != parts[1])
+            if (ProcessTree.Started(p) != parts[1])
                 throw new InvalidOperationException("pid reused");
             Watch(p, mgr.Get(parts[2]));
         }
@@ -211,7 +211,7 @@ public static class BotPlayer
             var p = Process.Start(psi) ?? throw new InvalidOperationException("The Bot's game didn't start.");
             // Below the server and the host's own game: it's the one that can wait.
             try { p.PriorityClass = ProcessPriorityClass.BelowNormal; } catch (Exception e) when (e is InvalidOperationException or System.ComponentModel.Win32Exception) { }
-            File.WriteAllText(PidFile, $"{p.Id} {p.StartTime.ToUniversalTime().Ticks.ToString(CultureInfo.InvariantCulture)} {s.Id}");
+            File.WriteAllText(PidFile, $"{p.Id} {ProcessTree.Started(p)} {s.Id}");
             Watch(p, s);
             s.AppendLog([$"[HostPilot] The Bot is joining as {Name()}."]);
             _ = MinimizeAsync(p);

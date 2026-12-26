@@ -48,9 +48,10 @@ until_true "HostPilot is back after a restart, and still knows the lobby" 40 run
 [ "$(pgrep -f velocity | head -1)" = "$pid" ]
 echo "ok: the lobby kept running all along"
 
-systemctl --user kill -s KILL hostpilot
+systemctl --user kill --kill-whom=main -s KILL hostpilot
 sleep 1
 until_true "HostPilot comes back after a crash" 40 running
+[ "$(pgrep -f velocity | head -1)" = "$pid" ]
 
 $hostpilot uninstall
 if pgrep -f velocity; then echo "The lobby is still running."; exit 1; fi
