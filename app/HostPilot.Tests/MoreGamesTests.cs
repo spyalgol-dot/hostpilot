@@ -56,6 +56,21 @@ public sealed class MoreGamesTests : IDisposable
     }
 
     [Fact]
+    public void SaysWhatTerrariaIsMissing()
+    {
+        var ours = typeof(Terraria).Assembly.Location;
+        Assert.Contains("System.Runtime", Terraria.Uses(ours));
+        var home = Directory.CreateDirectory(Path.Combine(_dir, "server")).FullName;
+        Assert.Null(Terraria.Missing(_dir, _dir)); // nothing downloaded yet
+        File.WriteAllText(Path.Combine(home, "TerrariaServer.exe"), "MZ not a program");
+        Assert.Empty(Terraria.Uses(Path.Combine(home, "TerrariaServer.exe")));
+        Assert.Null(Terraria.Missing(_dir, _dir));
+        File.Copy(ours, Path.Combine(home, "TerrariaServer.exe"), true); // doesn't use XNA
+        Assert.Null(Terraria.Missing(_dir, _dir));
+        Assert.StartsWith("https://www.microsoft.com/", Terraria.Xna.Url);
+    }
+
+    [Fact]
     public void TerrariaSettingsKeepWhatTheHostChanged()
     {
         var path = Path.Combine(_dir, Terraria.ConfigFile);
@@ -246,6 +261,15 @@ public class LiveGameTests
             File.WriteAllText(cfg, File.ReadAllText(cfg).Replace("3000", "1000")); // the smallest map: this machine is small
         }
         var s = new ServerInstance(dir, new Hub());
+        if (def.Missing(dir) is { } part)
+        {
+            // This machine lacks a part that comes with terms of its own, which are the host's to accept: check that HostPilot says so.
+            Console.WriteLine($"Not started, {part.Name} isn't here. It asks for: {string.Join(", ", Terraria.Uses(Path.Combine(dir, def.Exe.Replace('\\', Path.DirectorySeparatorChar))))}");
+            await s.StartAsync();
+            Assert.False(s.IsRunning);
+            Assert.Equal(part.Why, s.Error);
+            return;
+        }
         var began = DateTime.UtcNow;
         await s.StartAsync();
         string Log() => string.Join('\n', s.Log().TakeLast(120));
