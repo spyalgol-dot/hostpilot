@@ -1,5 +1,6 @@
 import { html, useState } from './vendor/preact-htm.js';
 import { api } from './api.js';
+import { copyText } from './pc.js';
 import { Icon } from './icons.js';
 import { Backdrop } from './ui.js';
 
@@ -16,7 +17,7 @@ export function ReportDialog({ server, onClose }) {
   const [note, setNote] = useState('');
   const run = async f => { setErr(''); setNote(''); try { await f(); } catch (e) { setErr(e.message); } };
   const write = () => run(async () => { const r = await api('POST', '/report', { what, server: about ? server?.id : null }); setReport(r); setText(r.text); });
-  const copy = () => navigator.clipboard.writeText(text);
+  const copy = () => copyText(text);
   return html`<${Backdrop} onClose=${onClose}><div class="modal" role="dialog" aria-label="Report a problem"><h2>Report a problem</h2>
     ${!report ? html`
       <label class="field"><span>What happened, and what did you expect?</span>

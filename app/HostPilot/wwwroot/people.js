@@ -1,5 +1,6 @@
 import { html, useState, useEffect } from './vendor/preact-htm.js';
 import { api } from './api.js';
+import { copyText, pc } from './pc.js';
 import { Icon } from './icons.js';
 import { Backdrop } from './ui.js';
 import { qrPath } from './qr.js';
@@ -56,6 +57,7 @@ export function PeopleDialog({ servers, onClose }) {
         <span>Also allow it on my home network<span class="sub" style="display:block">Handy without Tailscale. Home Wi-Fi traffic isn't encrypted by HostPilot, so only do this on a network where you trust everyone.</span></span></label>
       ${data.list.acts.length > 0 && html`<details><summary>What they did</summary><ul class="acts">${data.list.acts.map(a => html`<li><b>${a.who}</b> ${a.what} <span class="sub">${a.server}, ${ago(a.at)}</span></li>`)}</ul></details>`}
       ${err && html`<div class="err" role="alert">${err}</div>`}
+      <${OtherPcs} onLink=${setLink} />
       <div class="foot"><button class="btn ghost" onClick=${onClose}>Close</button>
         <button class="btn" onClick=${() => setEditing({ name: '', role: 'helper', servers: null })}><${Icon} name="user" /> Add a helper</button>
         <button class="btn primary" onClick=${() => save({ name: 'My phone', role: 'manager', servers: null })}>Connect my phone</button></div>`}
@@ -78,23 +80,59 @@ function PersonForm({ person, servers, onSave, onCancel }) {
       <button class="btn primary" disabled=${!p.name.trim() || p.servers?.length === 0}>${p.id ? 'Save' : 'Make their link'}</button></div></form>`;
 }
 
+/** The owner's other computers, with the whole panel: handy when HostPilot runs on a PC in a cupboard. */
+function OtherPcs({ onLink }) {
+  const [data, setData] = useState(null);
+  const [err, setErr] = useState('');
+  const load = () => api('GET', '/owner').then(d => { setData(d); return d; }).catch(e => setErr(e.message));
+  useEffect(() => { load(); }, []);
+  const go = async (method, path, body) => {
+    setErr('');
+    try { const r = await api(method, '/owner' + path, body); await load(); return r ?? true; } catch (e) { setErr(e.message); }
+  };
+  const link = async () => { const r = await go('POST', '/link'); if (r) onLink({ name: 'your other computer', code: r.code, owner: true }); };
+  if (!data) return err ? html`<div class="err" role="alert">${err}</div>` : null;
+  const { devices, home } = data.list;
+  return html`<section class="other-pcs"><h3>Your other computers</h3>
+    <p class="sub">Open all of HostPilot, everything you see here, on another computer of yours. Only for you: whoever gets in can change and delete every server.</p>
+    ${devices.length > 0 && html`<ul class="people">${devices.map(d => html`<li key=${d.id}>
+      <div class="grow"><b>${d.name}</b>${d.this && html` <span class="tag">This one</span>`}<div class="sub">${d.from}, ${ago(d.lastSeen)}</div></div>
+      <button class="btn small ghost" onClick=${() => (!d.this || confirm('Sign this computer out? You need a new link to come back.')) && go('DELETE', `/${d.id}`)}>Sign out</button></li>`)}</ul>`}
+    ${data.problem && html`<div class="err" role="alert">${data.problem}</div>`}
+    <label class="check"><input type="checkbox" checked=${home} onChange=${e => go('PUT', '/home', { on: e.target.checked })} />
+      <span>Also over my home network<span class="sub" style="display:block">Without this it needs Tailscale or ZeroTier. Home traffic isn't encrypted by HostPilot, so only where you trust everyone.</span></span></label>
+    ${err && html`<div class="err" role="alert">${err}</div>`}
+    <button class="btn" onClick=${link}><${Icon} name="link" /> Make a link for my other computer</button></section>`;
+}
+
 /** The one-time link, as a QR code for a phone and as text to send. */
-function LinkView({ link, data, onWifi, onDone }) {
+function LinkView({ link, data: people, onWifi: peopleOnWifi, onDone }) {
+  const [owner, setOwner] = useState(null);
+  const [err, setErr] = useState('');
+  const load = () => api('GET', '/owner').then(setOwner).catch(e => setErr(e.message));
+  useEffect(() => {
+    if (!link.owner) return;
+    load();
+    const t = setInterval(load, 5000);
+    return () => clearInterval(t);
+  }, [link.owner]);
+  const data = link.owner ? owner || { addresses: [], problem: err || 'One moment…' } : people;
+  const onWifi = link.owner ? () => api('PUT', '/owner/home', { on: true }).then(load).catch(e => setErr(e.message)) : peopleOnWifi;
   const [at, setAt] = useState(0);
   const [copied, setCopied] = useState(false);
   const list = data.addresses;
   const a = list[Math.min(at, list.length - 1)];
-  const url = a && `${a.url}#${link.code}`;
+  const url = a && `${a.url}${link.owner ? 'owner.html' : ''}#${link.code}`;
   const q = url && qrPath(url);
   return html`<div>
     ${!a ? html`<p><b>One more step.</b> ${data.problem || "This PC isn't on a network that other devices can use safely."}</p>
         ${!data.problem && html`<p class="sub">Install Tailscale on this PC and on the other device (free) and sign in, then come back here: the code shows up by itself. Or use your home Wi-Fi, if you trust everyone on it.</p>
           <button class="btn" onClick=${onWifi}>Use my home network</button>`}`
     : html`<div class="qr-row"><svg class="qr" viewBox=${`0 0 ${q.size} ${q.size}`} role="img" aria-label=${`QR code with the link for ${link.name}`}><path d=${q.d} /></svg>
-        <div class="grow"><p style="margin-top:0"><b>Scan this with the phone's camera,</b> or send the link.</p>
+        <div class="grow"><p style="margin-top:0">${link.owner ? html`<b>Open this link on your other computer.</b> Keep it to yourself.` : html`<b>Scan this with the phone's camera,</b> or send the link.`}</p>
           ${list.length > 1 && html`<div class="seg" role="group" aria-label="Network">${list.map((n, i) => html`<button class=${i === at ? 'on' : ''} onClick=${() => setAt(i)}>${n.network}</button>`)}</div>`}
           <textarea readonly rows="3" aria-label="Link" onFocus=${e => e.target.select()}>${url}</textarea>
-          <button class="btn small" onClick=${() => { navigator.clipboard.writeText(url); setCopied(true); }}>${copied ? 'Copied' : 'Copy the link'}</button>
-          <p class="sub">${a.vpn ? `The other device needs ${a.network} too, on your network.` : 'The other device has to be on the same Wi-Fi.'} The link works once, for two days. If Windows asks about the network, press Allow.</p></div></div>`}
+          <button class="btn small" onClick=${() => { copyText(url); setCopied(true); }}>${copied ? 'Copied' : 'Copy the link'}</button>
+          <p class="sub">${a.vpn ? `The other device needs ${a.network} too, on your network.` : 'The other device has to be on the same Wi-Fi.'} The link works once, ${link.owner ? 'within an hour' : 'for two days'}.${pc.windows ? ' If Windows asks about the network, press Allow.' : ''}</p></div></div>`}
     <div class="foot"><button class="btn primary" onClick=${onDone}>Done</button></div></div>`;
 }

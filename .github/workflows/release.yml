@@ -1,6 +1,6 @@
 name: release
 
-# Push a tag like v0.2.0: builds, tests, and publishes HostPilot-Setup.exe as a GitHub release.
+# Push a tag like v0.2.0: builds, tests, and publishes HostPilot-Setup.exe and the Linux packages as a GitHub release.
 # Installed copies of HostPilot check this repo's latest release and update themselves.
 on:
   push:
@@ -10,7 +10,38 @@ permissions:
   contents: write
 
 jobs:
+  # First, so the release has every file the moment it appears: installed copies look for theirs.
+  linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "25"
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+      - name: Link mod (jar)
+        working-directory: link
+        run: ./gradlew jar --no-daemon
+      - name: App tests
+        run: dotnet test app/HostPilot.Linux.Tests -c Release
+      - name: Package
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          build/linux.sh x64 "$version"
+          build/linux.sh arm64 "$version"
+          cp build/install.sh publish/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux
+          path: |
+            publish/*.tar.gz
+            publish/install.sh
+
   release:
+    needs: linux
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -32,6 +63,10 @@ jobs:
       - name: Package
         shell: pwsh
         run: ./build/publish.ps1 -SkipMod -Version ("${{ github.ref_name }}".TrimStart('v'))
+      - uses: actions/download-artifact@v4
+        with:
+          name: linux
+          path: publish/linux
       - name: Publish release
         shell: pwsh
         env:
@@ -39,5 +74,6 @@ jobs:
         run: |
           $jar = Get-ChildItem link/build/libs/hostpilot-link-*.jar | Select-Object -First 1
           gh release create "${{ github.ref_name }}" publish/HostPilot-Setup.exe $jar.FullName `
+            publish/linux/HostPilot-linux-x64.tar.gz publish/linux/HostPilot-linux-arm64.tar.gz publish/linux/install.sh `
             --title "HostPilot ${{ github.ref_name }}" --generate-notes `
-            --notes "Download **HostPilot-Setup.exe** and run it (no admin needed). Already installed? HostPilot offers the update itself."
+            --notes "Download **HostPilot-Setup.exe** and run it (no admin needed). On Linux, run **install.sh**. Already installed? HostPilot offers the update itself."

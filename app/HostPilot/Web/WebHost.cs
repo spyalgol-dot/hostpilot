@@ -127,16 +127,20 @@ public static class WebHost
             return new { direct, via };
         });
         api.MapGet("/free-port", (string? game) => mgr.FreePort(game));
-        api.MapGet("/games", () => Games.All.Select(g => new
+        api.MapGet("/games", () => Games.Here.Select(g => new
         {
             id = g.Id, name = g.Name, defaultPort = g.DefaultPort, needsPassword = g.NeedsPassword, noPassword = g.NoPassword, takesRam = g.TakesRam, fromSite = g.Download != null, notes = g.Notes,
             playitTunnel = g.PlayitTunnel, ports = g.PortsFor(g.DefaultPort).Select(p => new { offset = p.port - g.DefaultPort, proto = p.proto, what = p.what }),
         }));
-        api.MapPost("/games/servers", (GameCreateRequest req) => Results.Ok(mgr.RunJob($"Create {req.Name}", async log =>
+        api.MapPost("/games/servers", (GameCreateRequest req) => Try(() =>
         {
-            var dir = await Creator.CreateGameAsync(req, log);
-            return mgr.Add(dir).Id;
-        })));
+            Games.CheckHere(req.Game);
+            return Task.FromResult(Results.Ok(mgr.RunJob($"Create {req.Name}", async log =>
+            {
+                var dir = await Creator.CreateGameAsync(req, log);
+                return mgr.Add(dir).Id;
+            })));
+        }));
 
         api.MapPost("/servers", (CreateRequest req) => Results.Ok(mgr.RunJob($"Create {req.Name}", async log =>
         {

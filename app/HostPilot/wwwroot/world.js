@@ -1,5 +1,6 @@
 import { html, useState, useEffect, useRef } from './vendor/preact-htm.js';
 import { api } from './api.js';
+import { copyText, openResult } from './pc.js';
 import { Backdrop } from './ui.js';
 import { BackupCopy, BackupKind, BackupList } from './backups.js';
 import { SharedCard, SendCard } from './shared.js';
@@ -77,7 +78,7 @@ export function WorldTab({ server, lines, onJob }) {
           <button class="btn" disabled=${!running} onClick=${() => cmd('chunky continue')}>Continue</button>
         </div>
         <small>Generating the world ahead of time stops lag spikes when friends explore. ${chunky ? `Last: ${chunky.replace(/^\[[^\]]*\] \[[^\]]*\]: /, '')}` : ''}</small></div>
-      <button class="btn" onClick=${() => job('POST', `/servers/${server.id}/export-world`, undefined, 'Exporting…', dir => api('POST', '/reveal', { path: dir }))}>Export world as .zip</button>
+      <button class="btn" onClick=${() => job('POST', `/servers/${server.id}/export-world`, undefined, 'Exporting…', dir => openResult(dir))}>Export world as .zip</button>
     </div>
 
     <${MapPresetCard} server=${server} stopped=${stopped} config=${config} saveCfg=${saveCfg} job=${job} />
@@ -212,7 +213,7 @@ export function CrashBox({ server, onJob }) {
     <button class="btn ghost small" onClick=${() => dispatchEvent(new CustomEvent('hp-ask', { detail: { about: 'crash' } }))}>Explain this crash</button>
     ${open && html`<${Backdrop} onClose=${() => setOpen(false)}>
       <div class="modal wide" role="dialog"><h2>${crash.file}</h2><pre class="console" style="max-height:60vh">${crash.text}</pre>
-        <div class="foot"><button class="btn" onClick=${() => navigator.clipboard.writeText(crash.text)}>Copy</button>
+        <div class="foot"><button class="btn" onClick=${() => copyText(crash.text)}>Copy</button>
           <button class="btn ghost" onClick=${() => setOpen(false)}>Close</button></div></div><//>`}
   </div>`;
 }

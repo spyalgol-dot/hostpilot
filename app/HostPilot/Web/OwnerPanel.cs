@@ -138,6 +138,7 @@ public sealed class OwnerPanel(ServerManager mgr, Owners owners, PhonePanel phon
             return;
         }
         ctx.Response.StatusCode = 401;
+        ctx.Response.Headers["X-HostPilot-Door"] = "1"; // the panel goes back to the sign-in page
         await ctx.Response.WriteAsJsonAsync(new { error = "This computer is signed out. Make a new link on the PC that runs HostPilot." });
     };
 

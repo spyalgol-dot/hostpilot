@@ -847,7 +847,7 @@ public sealed partial class SharedWorld
     /// <summary>A shared drive on the network is the same for everyone at once; any other folder only reaches the group through a sync app.</summary>
     static bool IsSynced(string folder)
     {
-        try { return !folder.StartsWith(@"\\") && new DriveInfo(Path.GetPathRoot(folder)!).DriveType != DriveType.Network; }
+        try { return !folder.StartsWith(@"\\") && new DriveInfo(Files.DriveOf(folder)!).DriveType != DriveType.Network; }
         catch (Exception e) when (e is IOException or ArgumentException) { return true; }
     }
 
@@ -895,7 +895,7 @@ public sealed partial class SharedWorld
         {
             starts = (await OtherPlaces.FindAsync()).Where(p => p.Kind == "cloud").Select(p => p.Path).ToList();
             // Google Drive keeps folders others shared (and you added to your own Drive) here, one per folder.
-            starts.AddRange(starts.ToList().SelectMany(p => Subfolders(Path.Combine(Path.GetPathRoot(p)!, ".shortcut-targets-by-id"))));
+            starts.AddRange(starts.ToList().SelectMany(p => Subfolders(Path.Combine(Files.DriveOf(p)!, ".shortcut-targets-by-id"))));
         }
         // The folder a friend shared may be the one around it, the "HostPilot shared worlds" folder or the world's own.
         var places = starts.SelectMany(at => new[] { at }.Concat(Subfolders(at)).Concat(Subfolders(Path.Combine(at, Folder))).Concat(Subfolders(at).SelectMany(d => Subfolders(Path.Combine(d, Folder))))).Distinct();
@@ -1014,17 +1014,13 @@ internal static class SharedKeys
 {
     static string At(string serverId) => Path.Combine(Paths.Root, "shared", $"{serverId}.key");
 
-    public static void Save(string serverId, BucketStorage.Keys keys)
-    {
-        Directory.CreateDirectory(Path.GetDirectoryName(At(serverId))!);
-        File.WriteAllBytes(At(serverId), ProtectedData.Protect(JsonSerializer.SerializeToUtf8Bytes(keys), null, DataProtectionScope.CurrentUser));
-    }
+    public static void Save(string serverId, BucketStorage.Keys keys) => PcSecret.Write(At(serverId), JsonSerializer.SerializeToUtf8Bytes(keys));
 
     public static BucketStorage.Keys Load(string serverId)
     {
         try
         {
-            return JsonSerializer.Deserialize<BucketStorage.Keys>(ProtectedData.Unprotect(File.ReadAllBytes(At(serverId)), null, DataProtectionScope.CurrentUser))!;
+            return JsonSerializer.Deserialize<BucketStorage.Keys>(PcSecret.Read(At(serverId)))!;
         }
         catch (Exception e) when (e is IOException or CryptographicException or JsonException)
         {

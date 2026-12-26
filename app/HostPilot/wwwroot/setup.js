@@ -1,5 +1,6 @@
 import { html, useState, useEffect } from './vendor/preact-htm.js';
 import { api } from './api.js';
+import { pc } from './pc.js';
 import { Icon } from './icons.js';
 import { ThisPcCard } from './thispc.js';
 import { DiscordBotCard } from './discord.js';
@@ -36,7 +37,7 @@ export function SetupPage({ onJob, onAsk, onChanged }) {
       ${!info ? html`<p class="sub">Checking this PC…</p>` : html`
         <${ThisPcCard} />
         <${AiCard} ai=${info.ai} busy=${busy} job=${job} act=${act} onAsk=${onAsk} />
-        <${BotCard} bot=${info.bot} busy=${busy} act=${act} />
+        ${pc.windows && html`<${BotCard} bot=${info.bot} busy=${busy} act=${act} />`}
         <${FriendsCard} ts=${info.tailscale} />
         <${DiscordBotCard} />
         <${DownloadsCard} java=${info.java} steamCmd=${info.steamCmd} />`}
@@ -116,7 +117,7 @@ function FriendsCard({ ts }) {
     <div class="setup-options">
       <div class="list-item"><div class="grow"><b>Tailscale</b> <span class="badge">Recommended</span>
         <div class="sub">Free private network. You and each friend install it once; no router changes.${ts.dnsName ? ` This PC is ${ts.dnsName}.` : ''}</div></div>
-        ${!ts.installed && html`<a class="btn small" href="https://tailscale.com/download/windows" target="_blank" rel="noreferrer"><${Icon} name="external" size=${13} /> Get Tailscale</a>`}</div>
+        ${!ts.installed && html`<a class="btn small" href="https://tailscale.com/download" target="_blank" rel="noreferrer"><${Icon} name="external" size=${13} /> Get Tailscale</a>`}</div>
       <div class="list-item"><div class="grow"><b>playit.gg</b><div class="sub">Free tunnel: friends need nothing installed. Works for Minecraft and some other games.</div></div>
         <a class="btn small ghost" href="https://playit.gg" target="_blank" rel="noreferrer"><${Icon} name="external" size=${13} /> playit.gg</a></div>
       <div class="list-item"><div class="grow"><b>Open ports on the router</b><div class="sub">Free, nothing to install. HostPilot tries UPnP for you, or shows which ports to forward.</div></div></div>

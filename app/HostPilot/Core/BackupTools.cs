@@ -130,7 +130,12 @@ public static class BackupTools
         log.Report("Writing the .zip…");
         await Task.Run(() =>
         {
-            if (path.EndsWith(".zip")) { File.Copy(path, to, true); return; }
+            if (path.EndsWith(".zip"))
+            {
+                File.Copy(path, to, true);
+                File.SetLastWriteTimeUtc(to, DateTime.UtcNow); // the copy keeps the backup's own date, and TakeAway looks for the newest
+                return;
+            }
             try
             {
                 var list = BackupStore.Read(path, key);

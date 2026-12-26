@@ -208,12 +208,20 @@ public static class ModsApi
                 return mgr.Add(dir).Id;
             }));
         }));
+        // The same for a panel that's open on another computer: what a job made, as a download.
+        app.MapGet("/api/take", (HttpContext ctx, string path) => Try(() =>
+        {
+            var it = TakeAway.Find(path);
+            if (it.Temporary) ctx.Response.OnCompleted(() => { File.Delete(it.File); return Task.CompletedTask; });
+            return Task.FromResult(Results.File(it.File, "application/octet-stream", it.Name));
+        }));
         // Desktop convenience: show a HostPilot folder (friends' pack, backups) in Explorer.
         app.MapPost("/api/reveal", (RevealRequest req) => Try(() =>
         {
             var full = Path.GetFullPath(req.Path);
             if (!full.StartsWith(Path.GetFullPath(Paths.Root), StringComparison.OrdinalIgnoreCase) || !Directory.Exists(full))
                 throw new InvalidOperationException("Can only open HostPilot's own folders.");
+            if (!OperatingSystem.IsWindows()) throw new InvalidOperationException("Only HostPilot on a Windows PC can open its folders.");
             Process.Start(new ProcessStartInfo("explorer.exe", $"\"{full}\"") { UseShellExecute = true });
             return Task.FromResult(Results.Ok());
         }));
