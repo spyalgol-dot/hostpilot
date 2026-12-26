@@ -307,7 +307,7 @@ public sealed partial class ServerInstance
             var need = Config.RamMb / 2 + 400;
             if (freeCommit < need)
                 throw new InvalidOperationException(
-                    $"Windows can only spare {freeCommit / 1024.0:0.0} GB of memory and this server needs about {need / 1024.0:0.0} GB to start. " +
+                    $"This PC can only spare {freeCommit / 1024.0:0.0} GB of memory and this server needs about {need / 1024.0:0.0} GB to start. " +
                     "Close something, or lower this server's RAM in Settings.");
 
             var setupLog = new Progress<string>(m => AppendLog([$"[HostPilot] {m}"]));

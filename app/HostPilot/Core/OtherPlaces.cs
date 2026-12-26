@@ -52,9 +52,11 @@ public static class OtherPlaces
 
     static IEnumerable<Place> Drives()
     {
-        var own = System.IO.Path.GetPathRoot(System.IO.Path.GetFullPath(Paths.Root));
+        var own = Files.DriveOf(Paths.Root);
         foreach (var d in DriveInfo.GetDrives())
         {
+            // Linux lists everything it has mounted, its own insides too. Disks and sticks people add are under these.
+            if (!OperatingSystem.IsWindows() && !new[] { "/media/", "/mnt/", "/run/media/" }.Any(d.Name.StartsWith)) continue;
             Place? place = null;
             try
             {

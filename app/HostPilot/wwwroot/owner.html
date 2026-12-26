@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark light">
+  <title>HostPilot</title>
+  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="phone.css">
+  <link rel="icon" href="icon.png">
+</head>
+<body>
+  <main class="door">
+    <img src="icon.png" alt="" width="56" height="56">
+    <h1>HostPilot</h1>
+    <p id="say" role="status">One moment…</p>
+    <form id="ask" hidden>
+      <label class="field"><span>The link you made on that PC, or its code</span><input id="code" type="text" autocomplete="off" spellcheck="false"></label>
+      <button class="btn primary">Sign in</button>
+      <p class="sub">Make one on the PC that runs HostPilot: in the app under Phone and helpers, or with <code>hostpilot link</code> on Linux. It works once.</p>
+    </form>
+  </main>
+  <script type="module" src="owner.js"></script>
+</body>
+</html>

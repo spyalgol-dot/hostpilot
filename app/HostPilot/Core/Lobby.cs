@@ -22,7 +22,7 @@ public static partial class Lobby
 
     internal static GameDef Def(GameDef plain, ServerConfig c) => plain with
     {
-        Exe = c.JavaPath ?? "java.exe",
+        Exe = c.JavaPath ?? "java",
         Args = _ => ["-Xms128M", $"-Xmx{Math.Clamp(c.RamMb, 256, 2048)}M", "-XX:+UseG1GC", "-jar", Jar],
     };
 

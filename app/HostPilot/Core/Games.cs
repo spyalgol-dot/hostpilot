@@ -196,7 +196,7 @@ public static class Games
         },
         new(Lobby, "Lobby", 0, 25565, [new(0, "tcp", "game")])
         {
-            LogFile = @"logs\latest.log",
+            LogFile = "logs/latest.log",
             ReadyText = "Done (",
             PlayitTunnel = "Minecraft Java",
             Notes = "One address for several of your Minecraft servers. Friends join the lobby, arrive on your first server and type /server to go to another one.",

@@ -22,6 +22,7 @@ public static class BotPlayer
 
     static string Remembered()
     {
+        if (!OperatingSystem.IsWindows()) return Path.Combine(Paths.Root, "bot"); // the Bot is a game with a window: Windows only
         var note = Path.Combine(Paths.Root, "bot-folder.txt");
         if (File.Exists(note) && File.ReadAllText(note).Trim() is { Length: > 0 } saved && File.Exists(Path.Combine(saved, "launch.args"))) return saved;
         if (FindBotFolder(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments)) is not { } found) return Path.Combine(Paths.Root, "bot");
@@ -40,7 +41,7 @@ public static class BotPlayer
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; }
     }
-    public static bool Installed => File.Exists(Path.Combine(Dir, "launch.args"));
+    public static bool Installed => OperatingSystem.IsWindows() && File.Exists(Path.Combine(Dir, "launch.args"));
     static string PidFile => Path.Combine(Paths.Root, "bot.pid");
     static string SettingsFile => Path.Combine(Dir, "config", "autopilot-bot.json");
 

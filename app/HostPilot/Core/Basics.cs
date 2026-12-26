@@ -83,6 +83,14 @@ public static class Json
 
 public static class Files
 {
+    /// <summary>The drive a path is on: "D:\\" on Windows, where the disk is mounted on Linux.</summary>
+    public static string? DriveOf(string path)
+    {
+        path = Path.GetFullPath(path);
+        if (OperatingSystem.IsWindows()) return Path.GetPathRoot(path);
+        return DriveInfo.GetDrives().Select(d => d.Name).Where(n => n == "/" || path == n || path.StartsWith(n + "/", StringComparison.Ordinal)).MaxBy(n => n.Length);
+    }
+
     public static void WriteAtomic(string path, string text)
     {
         var tmp = path + ".tmp";

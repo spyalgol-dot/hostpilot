@@ -110,8 +110,8 @@ public sealed partial class ScriptAi(ScriptRuntime script)
 
     static bool StartOllama()
     {
-        var exe = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs", "Ollama", "ollama.exe");
-        if (!File.Exists(exe) || DateTime.UtcNow - _triedStart < TimeSpan.FromMinutes(5)) return false;
+        var exe = LocalAi.ExePath();
+        if (exe == null || DateTime.UtcNow - _triedStart < TimeSpan.FromMinutes(5)) return false;
         _triedStart = DateTime.UtcNow;
         Process.Start(new ProcessStartInfo(exe, "serve") { UseShellExecute = false, CreateNoWindow = true });
         return true;
