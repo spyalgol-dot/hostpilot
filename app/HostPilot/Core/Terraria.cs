@@ -1,4 +1,6 @@
 using System.IO.Compression;
+using System.Reflection.Metadata;
+using System.Reflection.PortableExecutable;
 using System.Text.RegularExpressions;
 
 namespace HostPilot.Core;
@@ -48,6 +50,39 @@ public static partial class Terraria
             if (Directory.Exists(fresh)) Directory.Delete(fresh, true);
         }
         log.Report("Up to date.");
+    }
+
+    /// <summary>
+    /// The Windows server is built on Microsoft's XNA, like the game. Steam puts it on a PC with the game; without it the
+    /// server hangs at the start without a word. It comes with Microsoft's own terms, so the host installs it.
+    /// </summary>
+    public static readonly GamePart Xna = new("Microsoft XNA Framework 4.0",
+        "Terraria's server needs Microsoft XNA Framework 4.0, and this PC doesn't have it. It's free and small. Install it from Microsoft, then press Start. A PC with Terraria from Steam already has it.",
+        "https://www.microsoft.com/en-us/download/details.aspx?id=20914");
+
+    public static GamePart? Missing(string dir) => Missing(dir, Environment.GetFolderPath(Environment.SpecialFolder.Windows));
+
+    internal static GamePart? Missing(string dir, string windows)
+    {
+        var home = Path.Combine(dir, "server");
+        return !Directory.Exists(Path.Combine(windows, "Microsoft.NET", "assembly", "GAC_32", XnaDll))
+            && !File.Exists(Path.Combine(home, XnaDll + ".dll"))
+            && Uses(Path.Combine(home, "TerrariaServer.exe")).Contains(XnaDll) ? Xna : null;
+    }
+
+    const string XnaDll = "Microsoft.Xna.Framework";
+
+    /// <summary>The libraries a .NET program asks for by name; none for anything else.</summary>
+    internal static IReadOnlyList<string> Uses(string exe)
+    {
+        try
+        {
+            using var pe = new PEReader(File.OpenRead(exe));
+            if (!pe.HasMetadata) return [];
+            var data = pe.GetMetadataReader();
+            return data.AssemblyReferences.Select(h => data.GetString(data.GetAssemblyReference(h).Name)).ToList();
+        }
+        catch (Exception e) when (e is IOException or BadImageFormatException or UnauthorizedAccessException) { return []; }
     }
 
     /// <summary>The newest PC server in terraria.org's list of file names.</summary>

@@ -952,7 +952,9 @@ function ServerView({ server, lines, logBase, system, live, hist, chat, pcmds, u
           ${!up && s !== 'stopping' && html`<button class="btn primary big" onClick=${() => act('start')}><${Icon} name="play" size=${14} /> ${asleep ? 'Wake up' : 'Start'}</button>`}
         </div>
       </div>
-      ${(err || server.error) && html`<div class="alert">${err || server.error}</div>`}
+      ${server.needs && html`<div class="alert soft"><span class="grow">${server.needs.why}</span>
+        <a class="btn" href=${server.needs.url} target="_blank" rel="noopener">Get ${server.needs.name}</a></div>`}
+      ${(err || server.error && server.error !== server.needs?.why) && html`<div class="alert">${err || server.error}</div>`}
       <${JoinAsks} key=${server.id} server=${server} />
       <${SharedAlert} server=${server} goto=${setTab} />
       <${CrashBox} server=${server} onJob=${onJob} />

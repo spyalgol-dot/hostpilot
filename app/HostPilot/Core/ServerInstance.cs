@@ -154,6 +154,7 @@ public sealed partial class ServerInstance
             Game = Game.Id, GameName = Game.Name, TakesCommands, SteamAppId = Game.SteamAppId,
             Ports = Ports.Select(x => new { x.port, x.proto, x.what }),
             CanBackup = IsMinecraft || Game.SaveDir != null,
+            Needs = IsRunning ? null : Game.Missing(Dir),
             Config.Connection, Config.PublicAddress, Config.RouterPortsOpen,
             State = Asleep ? "sleeping" : State.ToString().ToLowerInvariant(), Error,
             Config.SleepAfterMinutes,
@@ -349,6 +350,7 @@ public sealed partial class ServerInstance
         if (!File.Exists(exe)) throw new InvalidOperationException(game.Id == Games.Custom
             ? $"{game.Exe} isn't in the server folder. Pick the program again in Settings → Custom server."
             : $"{game.Exe} is missing. Update the game from its Settings tab.");
+        if (game.Missing(Dir) is { } part) throw new InvalidOperationException(part.Why);
         foreach (var (port, proto, _) in Ports)
             if (proto == "tcp" ? !Net.PortFree(port) : !Net.UdpPortFree(port))
                 throw new InvalidOperationException($"Port {port} ({proto.ToUpperInvariant()}) is already in use. Change the port in Settings, or stop whatever is using it.");

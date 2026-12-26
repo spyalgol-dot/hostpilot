@@ -50,6 +50,8 @@ public sealed record GameDef(string Id, string Name, int SteamAppId, int Default
     public bool ConsoleOnPort => Talk is GameTalk.Telnet or GameTalk.Rcon or GameTalk.WebRcon;
     /// <summary>Writes the game's own config before every start (name, port, password, players).</summary>
     public Action<GameSetup>? Prepare { get; init; }
+    /// <summary>Something from outside that the game can't start without and this PC doesn't have, by server folder.</summary>
+    public Func<string, GamePart?> Missing { get; init; } = _ => null;
     /// <summary>Settings the game won't take: returns what's wrong, in words, or null.</summary>
     public Func<GameSetup, string?> Check { get; init; } = _ => null;
     public bool NeedsPassword { get; init; }
@@ -61,6 +63,9 @@ public sealed record GameDef(string Id, string Name, int SteamAppId, int Default
     public IEnumerable<(int port, string proto, string what)> PortsFor(int basePort) =>
         Ports.Select(p => (basePort + p.Offset, p.Proto, p.What));
 }
+
+/// <summary>A part some other company makes: what it's called, what to do in words, and the official page to get it.</summary>
+public sealed record GamePart(string Name, string Why, string Url);
 
 public static class Games
 {
@@ -157,6 +162,7 @@ public static class Games
             Talk = GameTalk.Keys,
             StopWith = ["exit"],
             Prepare = Terraria.Prepare,
+            Missing = Terraria.Missing,
             PlayitTunnel = "Terraria",
             Notes = "It makes a medium world on the first start, which takes a few minutes. Friends choose Multiplayer, then Join via IP. World size and difficulty are in hostpilot-serverconfig.txt (Files tab).",
         },
