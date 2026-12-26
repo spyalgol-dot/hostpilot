@@ -1,4 +1,4 @@
-import { html, useState, useEffect } from './vendor/preact-htm.js';
+import { html, useState, useEffect } from './words.js';
 import { api } from './api.js';
 import { Icon } from './icons.js';
 import { CopyAddress } from './games.js';
@@ -19,7 +19,7 @@ export function JoinAsks({ server }) {
   return html`<div class="asks" role="status">
     ${asks.map(a => html`<div class="ask" key=${a.name}>
       <span class="avatar">${a.name.replace('.', '')[0]?.toUpperCase()}</span>
-      <span class="grow"><b>${a.name}</b> wants to join${a.name[0] === '.' ? ' from a phone, tablet or console' : ''}.
+      <span class="grow"><b translate="no">${a.name}</b> wants to join${a.name[0] === '.' ? ' from a phone, tablet or console' : ''}.
         <small>${a.name[0] === '.' || !server.cracked ? 'Let them in only if you know who this is.' : "This server doesn't check accounts, so anyone can use this name. Ask your friend first."}</small></span>
       <button class="btn primary small" disabled=${!!busy} onClick=${() => answer('let-in', a.name)}>Let in</button>
       <button class="btn ghost small" disabled=${!!busy} onClick=${() => answer('no', a.name)}>No</button>

@@ -1,4 +1,4 @@
-import { html, useState, useEffect } from './vendor/preact-htm.js';
+import { html, useState, useEffect, locale } from './words.js';
 import { api } from './api.js';
 import { Icon } from './icons.js';
 import { ask } from './ui.js';
@@ -54,10 +54,10 @@ function Addon({ server, addon, icon, onJob, onChanged }) {
 
 // ---------- who did it ----------
 
-const count = (n, one, many = one + 's') => `${n.toLocaleString()} ${n === 1 ? one : many}`;
+const count = (n, one, many = one + 's') => `${n.toLocaleString(locale)} ${n === 1 ? one : many}`;
 const summary = p => [p.broke && `broke ${count(p.broke, 'block')}`, p.placed && `placed ${count(p.placed, 'block')}`,
   p.took && `took ${count(p.took, 'item')}`, p.putIn && `put in ${count(p.putIn, 'item')}`, p.killed && `killed ${count(p.killed, 'animal or mob', 'animals and mobs')}`].filter(Boolean).join(', ');
-const time = at => { const d = new Date(at), t = d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }); return d.toDateString() === new Date().toDateString() ? t : `${d.toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' })}, ${t}`; };
+const time = at => { const d = new Date(at), t = d.toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' }); return d.toDateString() === new Date().toDateString() ? t : `${d.toLocaleDateString(locale, { weekday: 'short', day: 'numeric', month: 'short' })}, ${t}`; };
 
 function WhoDidIt({ server, addon, onJob, onChanged }) {
   const [hours, setHours] = useState(24);
@@ -94,12 +94,12 @@ function WhoDidIt({ server, addon, onJob, onChanged }) {
       <div class="who-list">
         ${page?.people.map(p => html`<button key=${p.who} class=${`who-row ${p.who === who ? 'on' : ''}`} aria-pressed=${p.who === who} onClick=${() => pick(p.who)}>
           <span class="avatar">${p.player ? p.who.replace('.', '')[0]?.toUpperCase() : '•'}</span>
-          <span class="grow"><b>${p.who}</b>${p.undone ? html` <span class="badge">undone</span>` : ''}<small>${summary(p)}</small></span>
+          <span class="grow"><b translate="no">${p.who}</b>${p.undone ? html` <span class="badge">undone</span>` : ''}<small>${summary(p)}</small></span>
           <small>${time(p.last)}</small></button>`)}
       </div>
       ${who && person && html`<div class="who-detail">
         <div class="who-changes" tabindex="0" aria-label=${`What ${who} did`}>
-          ${page.changes.map(x => html`<div class=${`who-change ${x.undone ? 'undone' : ''}`}><time>${time(x.at)}</time><span class="grow">${x.did} ${x.count > 1 ? `${x.count.toLocaleString()} × ` : ''}${x.what}</span><code>${place(x)}</code></div>`)}
+          ${page.changes.map(x => html`<div class=${`who-change ${x.undone ? 'undone' : ''}`}><time>${time(x.at)}</time><span class="grow">${x.did} ${x.count > 1 ? `${x.count.toLocaleString(locale)} × ` : ''}${x.what}</span><code>${place(x)}</code></div>`)}
           ${page.more && html`<p class="sub">Only the newest ones are listed.</p>`}
         </div>
         ${asking ? html`<div class="note">
@@ -199,7 +199,7 @@ function Boards({ server, c, onChanged }) {
     </div>
     ${b && (rows.length ? html`<ol class="board">${rows.slice(0, 10).map(p => html`<li key=${p.uuid}><b class="grow">${p.name}</b><span>${p.text}</span></li>`)}</ol>`
       : html`<p class="sub">${week ? 'Nobody is on this board yet this week.' : 'Nobody is on this board yet. Minecraft writes these down every few minutes while people play.'}</p>`)}
-    ${b?.lastWeek && html`<p class="sub">Last week's winner: <b>${b.lastWeek.name}</b>, ${b.lastWeek.text}.</p>`}
+    ${b?.lastWeek && html`<p class="sub">Last week's winner: <b translate="no">${b.lastWeek.name}</b>, ${b.lastWeek.text}.</p>`}
     ${c.newEnough && b && html`<label class="check"><input type="checkbox" checked=${inGame} onChange=${e => e.target.checked ? show(id, week) : show(null, false)} />
       <span>Show this one in the game<small>${c.board && !inGame ? 'This takes the place of the board that shows now.' : "It stands at the side of everyone's screen."}</small></span></label>`}
     ${err && html`<div class="err" key="err">${err}</div>`}

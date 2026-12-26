@@ -1,4 +1,4 @@
-import { html, useState, useEffect } from './vendor/preact-htm.js';
+import { html, useState, useEffect, locale } from './words.js';
 import { api } from './api.js';
 import { Icon } from './icons.js';
 import { fmtGb, hue, isUp } from './lib.js';
@@ -42,7 +42,7 @@ export function health(perf) {
   const rate = target !== 20 ? ` Tick rate is set to ${target} (/tick rate).` : '';
   if (perf.stalledMs) return { level: 'bad', label: 'Stuck', note: `No tick for ${Math.round(perf.stalledMs / 1000)} s: something is blocking the server.` };
   if (perf.paused) return { level: 'idle', label: 'Paused', note: 'Nobody is online, so the world is paused until someone joins.' };
-  if (perf.sprinting) return { level: 'info', label: 'Sprinting', note: `Racing through ${Math.round(perf.tps).toLocaleString()} ticks a second with /tick sprint. Not lag.` };
+  if (perf.sprinting) return { level: 'info', label: 'Sprinting', note: `Racing through ${Math.round(perf.tps).toLocaleString(locale)} ticks a second with /tick sprint. Not lag.` };
   if (perf.frozen) return { level: 'info', label: perf.stepping ? 'Stepping' : 'Frozen', note: perf.stepping ? 'Stepping through frozen ticks (/tick step).' : 'The world is frozen with /tick freeze. Not lag.' };
   const ratio = perf.tps / target;
   if (ratio >= 0.95) return { level: 'good', label: 'Smooth', note: `Uses ${perf.mspt} of its ${budget} ms per tick.${rate}` };
@@ -117,7 +117,7 @@ export function Overview({ server, live, hist, onJob, goto }) {
       <${Stat} icon="memory" label="Memory" value=${fmtGb(server.ramMb)} sub=${server.ramLimitMb ? `Limit ${fmtGb(server.ramLimitMb)}` : 'Used by the game'}>
         <${Spark} points=${h.map(p => p.ram)} max=${server.ramLimitMb} color="var(--violet)" /><//>
       <${Stat} icon="ticks" label=${html`Ticks ${hp && html`<span class=${`hp-pill ${hp.level}`}>${hp.label}</span>`}`}
-        value=${!perf ? '–' : perf.sprinting ? html`${new Intl.NumberFormat(undefined, { notation: 'compact' }).format(perf.tps)}<small> /s</small>` : html`${perf.tps}<small> / ${perf.target || 20}</small>`}
+        value=${!perf ? '–' : perf.sprinting ? html`${new Intl.NumberFormat(locale, { notation: 'compact' }).format(perf.tps)}<small> /s</small>` : html`${perf.tps}<small> / ${perf.target || 20}</small>`}
         sub=${hp ? hp.note : !server.linkSupported ? 'This version doesn\'t report it' : server.linked && server.fromConsole ? 'This server doesn\'t report its ticks' : 'Asking the server…'}>
         <${Spark} points=${h.filter(p => p.tps != null).map(p => p.tps)} max=${perf?.sprinting ? 0 : perf?.target || 20} color=${LEVEL_COLOR[hp?.level] || 'var(--good)'} /><//>
     </div>`}
@@ -133,7 +133,7 @@ export function Overview({ server, live, hist, onJob, goto }) {
             const peer = peers[p.ip];
             return html`<li class="online-row">
               <span class="avatar" style=${`--h:${hue(p.name)}`}>${p.name[0]?.toUpperCase()}</span>
-              <span class="grow"><b>${p.name}</b>
+              <span class="grow"><b translate="no">${p.name}</b>
                 <span class="sub online-meta">${p.gamemode || ''}${p.health != null ? ` · ♥ ${Math.ceil(p.health)}` : ''}${p.dim ? ` · ${p.dim.replace('minecraft:', '').replace('the_', '')}` : ''}</span></span>
               ${peer && html`<span class=${`link-badge ${peer.direct ? 'direct' : 'relay'}`} title=${peer.direct ? 'Connected straight to this PC' : `Through Tailscale's ${peer.relay || ''} relay`}>${peer.direct ? 'Direct' : 'Relayed'}</span>`}
               ${p.ping != null && html`<span class=${`ping ${pingLevel(p.ping)}`} title="Ping (round trip)"><i></i><i></i><i></i>${p.ping} ms</span>`}
@@ -144,7 +144,7 @@ export function Overview({ server, live, hist, onJob, goto }) {
           ${events.length === 0 && html`<p class="sub" style="margin:0">${!server.linkSupported ? 'Joins and leaves show up here.' : server.linked ? 'Joins, leaves and deaths show up here.' : 'Joins, leaves and deaths show up here in a moment.'}</p>`}
           <div class="feed">${events.slice(0, 12).map(e => html`<div class="feed-row">
             <span class=${`feed-dot ${e.kind}`}></span>
-            <span class="grow">${e.kind === 'death' && e.text ? e.text : html`<b>${e.name}</b> ${EVENT_TEXT[e.kind] || e.kind}`}</span>
+            <span class="grow">${e.kind === 'death' && e.text ? e.text : html`<b translate="no">${e.name}</b> ${EVENT_TEXT[e.kind] || e.kind}`}</span>
             ${e.time && html`<span class="sub">${ago(e.time)}</span>`}
           </div>`)}</div>
           ${up && html`<form class="cmdline say" onSubmit=${send}>
@@ -160,7 +160,7 @@ export function Overview({ server, live, hist, onJob, goto }) {
           <div class="quick">
             <button class="btn" onClick=${() => run(async () => onJob(await api('POST', `/servers/${server.id}/backups`)))}><${Icon} name="backup" /> Back up now</button>
             <button class="btn" onClick=${() => goto('backups')}><${Icon} name="clock" /> Bring back a backup</button>
-            ${server.addons && html`<button class="btn" onClick=${() => goto('mods')}><${Icon} name="mods" /> Add ${server.addons}</button>`}
+            ${server.addons && html`<button class="btn" onClick=${() => goto('mods')}><${Icon} name="mods" /> ${`Add ${server.addons}`}</button>`}
             <button class="btn" onClick=${() => goto('world')}><${Icon} name="world" /> Play on another world</button>
             <button class="btn" onClick=${() => goto('settings')}><${Icon} name="settings" /> Change the settings</button>
           </div>

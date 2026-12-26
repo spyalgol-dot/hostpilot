@@ -371,6 +371,17 @@ It runs on this PC and only connects outwards, so no port opens, and it answers 
 a Discord where you linked a server, so somebody adding it elsewhere gets nothing. `/status` leaves the address out unless you
 switch it on. Without a bot, a webhook can still post the news.
 
+## Languages
+
+The app and the phone page speak English, German, Spanish, French and Brazilian Portuguese. They follow the language of the
+computer or phone, and **Appearance** has a list to pick another. What the server's console, the game's chat, the Discord bot,
+invite pages and Windows notifications say is in English.
+
+The translations are in `app/HostPilot/wwwroot/lang`, one file per language: the English text, and what it becomes. `{0}` is a
+value, `<0>` a link or bold word, and `{1?s|}` writes the first part when value 1 is there and the second when it isn't.
+`node build/texts.mjs` says what each language misses. To add one, copy a file, translate it, and add its code to `LANGUAGES` in
+`words.js` and to the pages in `PhonePanel.cs`. A text without a translation shows in English.
+
 ## Reporting a problem
 
 **Report a problem**, in the menu of the home page, writes a report: the version, this PC, and if you like one server's type,

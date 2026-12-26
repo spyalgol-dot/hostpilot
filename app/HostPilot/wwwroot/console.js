@@ -1,4 +1,4 @@
-import { html, useState, useEffect, useRef, useMemo, Component } from './vendor/preact-htm.js';
+import { html, useState, useEffect, useRef, useMemo, Component } from './words.js';
 import { api } from './api.js';
 import { Icon } from './icons.js';
 import { isMc } from './lib.js';
@@ -65,8 +65,8 @@ class ConsoleChunk extends Component {
   // Each chunk is its own box so the browser can skip laying out and drawing the ones scrolled out of view.
   render({ groups, lines, expanded, onExpand }) {
     return html`<div class="chunk">${groups.map(g => g.idx.length === 1 || expanded[lines[g.idx[0]]]
-      ? g.idx.map(i => html`<div class=${lineClass(lines[i])}>${lines[i]}</div>`)
-      : html`<div class=${lineClass(lines[g.idx.at(-1)])}>${lines[g.idx.at(-1)]} <button class="repeat" onClick=${() => onExpand(lines[g.idx[0]])}
+      ? g.idx.map(i => html`<div translate="no" class=${lineClass(lines[i])}>${lines[i]}</div>`)
+      : html`<div class=${lineClass(lines[g.idx.at(-1)])}><span translate="no">${lines[g.idx.at(-1)]}</span> <button class="repeat" onClick=${() => onExpand(lines[g.idx[0]])}
           title="Show every line">×${g.idx.length}</button></div>`)}</div>`;
   }
 }
@@ -178,7 +178,7 @@ export function Console({ server, lines, base = 0 }) {
     ${!server.takesCommands && html`<p class="sub" style="margin:8px 0 0">${server.gameName} doesn't take commands from HostPilot. Use the game's own admin tools in game.</p>`}
     ${server.takesCommands && html`<div class="cmdline">
       ${open && html`<ul class="suggest" role="listbox">${sug.list.map((s, n) => html`<li role="option" aria-selected=${n === sug.i} class=${n === sug.i ? 'on' : ''}
-          onMouseDown=${e => { e.preventDefault(); accept(s); }}><code>${s.text}</code></li>`)}
+          onMouseDown=${e => { e.preventDefault(); accept(s); }}><code translate="no">${s.text}</code></li>`)}
         <li class="suggest-hint"><kbd>Tab</kbd> complete · <kbd>↑</kbd><kbd>↓</kbd> choose</li></ul>`}
       ${mc && html`<span class="prompt">/</span>`}
       <input type="text" value=${cmd} onInput=${e => setCmd(e.target.value)} onKeyDown=${key} autocomplete="off"

@@ -1,4 +1,4 @@
-import { html, h, useState, useEffect, useRef } from './vendor/preact-htm.js';
+import { html, h, useState, useEffect, useRef } from './words.js';
 
 // ---------- themes ----------
 // Each theme is a block of colours in style.css (html[data-theme=...]). index.html applies the saved one before

@@ -1,15 +1,15 @@
-import { html, useState, useEffect, useRef, useMemo } from './vendor/preact-htm.js';
+import { html, useState, useEffect, useRef, useMemo, say, locale, dec } from './words.js';
 import { api } from './api.js';
 import { Icon } from './icons.js';
 import { ask } from './ui.js';
 
-const fmtSize = b => b < 1024 ? `${b} B` : b < 1 << 20 ? `${(b / 1024).toFixed(1)} KB` : b < 1 << 30 ? `${(b / (1 << 20)).toFixed(1)} MB` : `${(b / (1 << 30)).toFixed(2)} GB`;
+const fmtSize = b => b < 1024 ? `${b} B` : b < 1 << 20 ? `${dec(b / 1024, 1)} KB` : b < 1 << 30 ? `${dec(b / (1 << 20), 1)} MB` : `${dec(b / (1 << 30), 2)} GB`;
 const join = (dir, name) => (dir ? `${dir}/${name}` : name);
 const TEXT = /\.(txt|json|json5|properties|toml|yml|yaml|cfg|conf|ini|log|md|mcmeta|js|csv|snbt|sk|xml|bat|sh)$/i;
 const q = p => encodeURIComponent(p);
-// One date formatter for every row: toLocaleString() builds a new one per call, which is most of the cost of a
+// One date formatter for every row: toLocaleString(locale) builds a new one per call, which is most of the cost of a
 // folder with thousands of files (a mods or region folder, or a log folder that was never cleaned).
-const fmtDate = new Intl.DateTimeFormat(undefined, { dateStyle: 'short', timeStyle: 'short' });
+const fmtDate = new Intl.DateTimeFormat(locale, { dateStyle: 'short', timeStyle: 'short' });
 const fmtWhen = v => { const d = new Date(v); return isNaN(d) ? '' : fmtDate.format(d); }; // format() throws on a bad date
 const PAGE = 300; // rows drawn at first; "Show more" adds this many again
 const FIND_FROM = 40; // a folder this big gets a filter box
@@ -53,13 +53,13 @@ export function FilesTab({ server }) {
     } finally { setBusy(false); }
   });
   const rename = e => {
-    const to = prompt(`Rename "${e.name}" to:`, e.name);
+    const to = prompt(say(`Rename "${e.name}" to:`), e.name);
     if (to && to !== e.name) run(() => api('POST', `${base}/rename`, { from: join(dir, e.name), to: join(dir, to) }));
   };
   const remove = async e => await ask({ title: `Delete ${e.name}?`, body: `${e.dir ? 'Everything in it goes too. ' : ''}This can't be undone, but a backup may still have it.`, yes: 'Delete', danger: true })
     && run(() => api('POST', `${base}/delete`, { path: join(dir, e.name) }));
   const mkdir = () => {
-    const name = prompt('New folder name:');
+    const name = prompt(say('New folder name:'));
     if (name) run(() => api('POST', `${base}/mkdir`, { path: join(dir, name) }));
   };
 
@@ -74,7 +74,7 @@ export function FilesTab({ server }) {
       onDrop=${e => { e.preventDefault(); setDrag(false); e.dataTransfer.files.length && upload([...e.dataTransfer.files]); }}>
       <div class="row files-bar">
         <nav class="crumbs">
-          <button class="crumb" onClick=${() => setDir('')}>${server.name}</button>
+          <button class="crumb" onClick=${() => setDir('')} translate="no">${server.name}</button>
           ${crumbs.map((c, i) => html`<span class="sub">/</span><button class="crumb" onClick=${() => setDir(crumbs.slice(0, i + 1).join('/'))}>${c}</button>`)}
         </nav>
         <span class="spacer"></span>
@@ -92,7 +92,7 @@ export function FilesTab({ server }) {
         ${entries?.length > 0 && matches.length === 0 && html`<p class="sub" style="padding:10px">Nothing here matches "${find.trim()}".</p>`}
         ${shown?.map(e => html`<div class="frow" key=${e.name}>
           <span class=${`ficon ${e.dir ? 'dir' : ''}`}>${e.dir ? '▸' : '·'}</span>
-          <button class="fname grow" onClick=${() => open(e)} title=${e.dir || TEXT.test(e.name) ? 'Open' : 'Try to open as text'}>${e.name}</button>
+          <button class="fname grow" onClick=${() => open(e)} title=${e.dir || TEXT.test(e.name) ? 'Open' : 'Try to open as text'} translate="no">${e.name}</button>
           <span class="sub fsize">${e.dir ? '' : fmtSize(e.size)}</span>
           <span class="sub fdate">${fmtWhen(e.modified)}</span>
           <span class="factions">
