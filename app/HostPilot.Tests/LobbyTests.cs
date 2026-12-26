@@ -172,11 +172,11 @@ public sealed class LobbyTests : IDisposable
             var status = JsonNode.Parse(await StatusAsync(port))!;
             Assert.Equal(37, (int)status["players"]!["max"]!);
             Assert.Contains("Hub", status["description"]!.ToJsonString());
-            // It took the settings as they are. It writes the file again itself: a newer version number, what that version added, Windows' line ends.
-            var after = Read(lobby, "velocity.toml").ReplaceLineEndings("\n").Split('\n');
-            // Version 2.9 also moves ping-passthrough to a place of its own, so that line may look different afterwards.
+            // It took the settings as they are. It writes the file again itself, in a style of its own and with what newer versions added.
+            var after = Meaning(Read(lobby, "velocity.toml"));
             Console.WriteLine($"The lobby's own version of its settings:\n{string.Join('\n', after)}");
-            var lost = wrote.Split('\n').Where(l => !l.StartsWith("config-version") && !l.StartsWith("ping-passthrough") && !after.Contains(l));
+            // Version 2.9 also moves ping-passthrough to a place of its own.
+            var lost = Meaning(wrote).Where(l => !l.StartsWith("config-version ") && !l.StartsWith("ping-passthrough ") && !after.Contains(l));
             Assert.Empty(lost);
         }
         finally
@@ -184,6 +184,25 @@ public sealed class LobbyTests : IDisposable
             p.Kill(true);
             await p.WaitForExitAsync();
         }
+    }
+
+    /// <summary>A settings file as "section.name = value", so the same settings in another style read the same.</summary>
+    static HashSet<string> Meaning(string toml)
+    {
+        var (section, all) = ("", new HashSet<string>());
+        foreach (var line in toml.ReplaceLineEndings("\n").Split('\n').Select(l => l.Trim()).Where(l => l.Length > 0 && l[0] != '#'))
+            if (line[0] == '[' && line[^1] == ']') section = line[1..^1] + ".";
+            else all.Add(section + string.Join(" = ", line.Split('=', 2, StringSplitOptions.TrimEntries)));
+        return all;
+    }
+
+    [Fact]
+    public void TheSameSettingsInAnotherStyleReadTheSame()
+    {
+        var one = Meaning("# Ours\nmotd = \"a=b\"\n[servers]\nsurvival = \"1\"\ntry = [\"survival\"]\n\n[forced-hosts]\n\n[query]\nenabled = false\n");
+        Assert.Equal(["motd = \"a=b\"", "query.enabled = false", "servers.survival = \"1\"", "servers.try = [\"survival\"]"], one.Order(StringComparer.Ordinal));
+        Assert.True(one.IsSubsetOf(Meaning("motd=\"a=b\"\r\nforced-hosts = {}\r\n[servers]\r\n\tsurvival = \"1\"\r\n\ttry = [\"survival\"]\r\n[query]\r\n\tenabled = false\r\n")));
+        Assert.DoesNotContain("query.enabled = false", Meaning("enabled = false"));
     }
 
     /// <summary>Asks like the game's own server list does.</summary>
