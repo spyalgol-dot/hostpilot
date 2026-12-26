@@ -1,7 +1,7 @@
 import { html, useState, useEffect } from './vendor/preact-htm.js';
 import { api } from './api.js';
 import { copyText, pc } from './pc.js';
-import { Backdrop } from './ui.js';
+import { Backdrop, ask } from './ui.js';
 
 const fmtSize = b => b > 1 << 30 ? `${(b / (1 << 30)).toFixed(1)} GB` : `${Math.max(1, Math.round(b / (1 << 20)))} MB`;
 const typeName = t => ({ neoforge: 'NeoForge' })[t] || t[0].toUpperCase() + t.slice(1);
@@ -55,7 +55,7 @@ function Place({ value, onChange }) {
       <p class="sub">The secret stays on this PC, ${pc.windows ? 'locked to your Windows account' : 'where only your account can read it'}.</p>`}`;
 }
 
-/** World tab: share this server's world, see who hosts it, go back to an older version. */
+/** World page: share this server's world, see who hosts it, go back to an older version. */
 export function SharedCard({ server, stopped, onJob }) {
   const [r, setR] = useState(null);
   const [open, setOpen] = useState(false);
@@ -85,7 +85,7 @@ export function SharedCard({ server, stopped, onJob }) {
 
   const older = w?.versions.filter(v => !v.newest) || [];
   const newest = w?.versions.filter(v => v.newest) || [];
-  const use = (id, ask) => confirm(ask) && run('/use', { which: id });
+  const use = async (id, q) => await ask({ title: 'Use this copy of the world?', body: q, yes: 'Use this one' }) && run('/use', { which: id });
   return html`<div class="card"><div class="row" style="margin-bottom:6px"><h3 style="margin:0">Shared world</h3><span class="spacer"></span>
       <button class="btn" onClick=${load}>Check now</button></div>
     ${!w ? html`<p class="sub">${err || 'Checking with the group…'}</p>` : html`
@@ -108,13 +108,13 @@ export function SharedCard({ server, stopped, onJob }) {
           <button class="btn" disabled=${!stopped} onClick=${() => use(v.id, `Bring back the world from ${when(v.at)}, for everyone in the group? What came after it stays in this list.`)}>Bring back</button></div>`)}</details>`}
       <${Invite} server=${server} world=${w} />
       <div class="row" style="margin-top:10px"><span class="spacer"></span><button class="btn ghost" disabled=${!stopped}
-        onClick=${() => confirm('Stop sharing on this PC? The world stays here and in the group.') && api('DELETE', `/servers/${server.id}/shared`).catch(e => setErr(e.message))}>Leave the shared world</button></div>
+        onClick=${async () => await ask({ title: 'Stop sharing on this PC?', body: 'The world stays here and in the group.', yes: 'Stop sharing' }) && api('DELETE', `/servers/${server.id}/shared`).catch(e => setErr(e.message))}>Leave the shared world</button></div>
       ${w.problem && !s.problem && html`<div class="err">${w.problem}</div>`}
       ${err && html`<div class="err" key="err">${err}</div>`}`}
   </div>`;
 }
 
-/** World tab: send a copy straight to a friend's PC, with nothing in between. */
+/** World page: send a copy straight to a friend's PC, with nothing in between. */
 export function SendCard({ server, stopped, onJob }) {
   const [name, setName] = useState('');
   const [err, setErr] = useState('');

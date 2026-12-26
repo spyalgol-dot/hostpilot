@@ -1,6 +1,7 @@
 import { html, useState, useEffect, useRef, useMemo } from './vendor/preact-htm.js';
 import { api } from './api.js';
 import { Icon } from './icons.js';
+import { ask } from './ui.js';
 
 const fmtSize = b => b < 1024 ? `${b} B` : b < 1 << 20 ? `${(b / 1024).toFixed(1)} KB` : b < 1 << 30 ? `${(b / (1 << 20)).toFixed(1)} MB` : `${(b / (1 << 30)).toFixed(2)} GB`;
 const join = (dir, name) => (dir ? `${dir}/${name}` : name);
@@ -55,7 +56,7 @@ export function FilesTab({ server }) {
     const to = prompt(`Rename "${e.name}" to:`, e.name);
     if (to && to !== e.name) run(() => api('POST', `${base}/rename`, { from: join(dir, e.name), to: join(dir, to) }));
   };
-  const remove = e => confirm(`Delete "${e.name}"${e.dir ? ' and everything in it' : ''}? This can't be undone (backups can bring it back).`)
+  const remove = async e => await ask({ title: `Delete ${e.name}?`, body: `${e.dir ? 'Everything in it goes too. ' : ''}This can't be undone, but a backup may still have it.`, yes: 'Delete', danger: true })
     && run(() => api('POST', `${base}/delete`, { path: join(dir, e.name) }));
   const mkdir = () => {
     const name = prompt('New folder name:');
@@ -64,7 +65,7 @@ export function FilesTab({ server }) {
 
   if (editing) return html`<${Editor} server=${server} file=${editing} onChange=${setEditing}
     onSave=${() => run(async () => { await api('PUT', `${base}/write`, { path: editing.path, text: editing.text }); setEditing({ ...editing, original: editing.text }); })}
-    onClose=${() => (editing.text === editing.original || confirm('Close without saving your changes?')) && setEditing(null)} err=${err} />`;
+    onClose=${async () => (editing.text === editing.original || await ask({ title: 'Close without saving?', body: 'Your changes to this file are lost.', yes: 'Close it', danger: true })) && setEditing(null)} err=${err} />`;
 
   const crumbs = dir ? dir.split('/') : [];
   return html`

@@ -119,7 +119,7 @@ public static partial class Terraria
         Directory.CreateDirectory(worlds);
         var lines = File.Exists(path) ? File.ReadAllLines(path).ToList() :
         [
-            "# Terraria's server settings. HostPilot keeps the world, port, maxplayers and password lines in step with its own Settings tab.",
+            "# Terraria's server settings. HostPilot keeps the world, port, maxplayers and password lines in step with its own Settings page.",
             "# World size for a new world: 1 small, 2 medium, 3 large. It counts only while there is no world yet.",
             "autocreate=2",
             "# 0 classic, 1 expert, 2 master, 3 journey. For a new world too.",

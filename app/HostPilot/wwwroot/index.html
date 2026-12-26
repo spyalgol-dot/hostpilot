@@ -6,28 +6,39 @@
   <meta name="color-scheme" content="dark light">
   <title>HostPilot</title>
   <!-- The saved theme, set before anything draws so the window never flashes the wrong colours (ui.js owns the list; "auto" follows Windows). -->
-  <script>try { var t = localStorage.getItem('hp-theme'); if (t === 'auto') t = matchMedia('(prefers-color-scheme: dark)').matches ? 'ember' : 'latte'; if (/^(ember|moss|midnight|dusk|latte|linen)$/.test(t)) document.documentElement.dataset.theme = t; localStorage.removeItem('hp-fx'); } catch (e) { }</script>
+  <script>try { var t = localStorage.getItem('hp-theme'); if (t === 'auto') t = matchMedia('(prefers-color-scheme: dark)').matches ? 'ember' : 'latte'; if (/^(ember|obsidian|midnight|moss|dusk|latte|linen|sky)$/.test(t)) document.documentElement.dataset.theme = t; localStorage.removeItem('hp-fx'); } catch (e) { }</script>
   <link rel="stylesheet" href="style.css">
   <link rel="icon" href="icon.png">
   <!-- Every screen's module, fetched at once: without these the browser finds them one import level at a time (five round trips deep). -->
   <link rel="modulepreload" href="vendor/preact-htm.js">
   <link rel="modulepreload" href="app.js">
   <link rel="modulepreload" href="api.js">
+  <link rel="modulepreload" href="pc.js">
   <link rel="modulepreload" href="icons.js">
   <link rel="modulepreload" href="ui.js">
+  <link rel="modulepreload" href="lib.js">
+  <link rel="modulepreload" href="shell.js">
+  <link rel="modulepreload" href="home.js">
   <link rel="modulepreload" href="overview.js">
   <link rel="modulepreload" href="games.js">
-  <link rel="modulepreload" href="world.js">
-  <link rel="modulepreload" href="players.js">
-  <link rel="modulepreload" href="mods.js">
-  <link rel="modulepreload" href="files.js">
-  <link rel="modulepreload" href="palette.js">
+  <link rel="modulepreload" href="console.js">
   <link rel="modulepreload" href="chat.js">
+  <link rel="modulepreload" href="players.js">
+  <link rel="modulepreload" href="friendspage.js">
+  <link rel="modulepreload" href="world.js">
+  <link rel="modulepreload" href="backuppage.js">
+  <link rel="modulepreload" href="files.js">
+  <link rel="modulepreload" href="mods.js">
   <link rel="modulepreload" href="scripts.js">
+  <link rel="modulepreload" href="community.js">
+  <link rel="modulepreload" href="settings.js">
+  <link rel="modulepreload" href="new.js">
+  <link rel="modulepreload" href="palette.js">
   <link rel="modulepreload" href="bot.js">
   <link rel="modulepreload" href="setup.js">
   <link rel="modulepreload" href="assistant.js">
   <link rel="modulepreload" href="people.js">
+  <link rel="modulepreload" href="appearance.js">
   <link rel="modulepreload" href="qr.js">
 </head>
 <body>

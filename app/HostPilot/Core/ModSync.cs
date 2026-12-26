@@ -83,7 +83,7 @@ public static partial class ModSync
             try { await LearnAsync(s); }
             catch (Exception e) when (e is InvalidOperationException or IOException) { } // it answers once its pack is ready
         var address = await Connections.AddressAsync(s);
-        return new(true, true, Address(s, address), address == null ? "Set up How friends join first." : s.Config.ModSyncPin != null ? null
+        return new(true, true, Address(s, address), address == null ? "Set up how friends join first." : s.Config.ModSyncPin != null ? null
             : s.State == ServerState.Running ? "It's still putting the mods together. Look again in a minute." : "Start the server once to make the address.");
     }
 }

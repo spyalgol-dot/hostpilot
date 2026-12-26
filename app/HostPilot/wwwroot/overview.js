@@ -1,13 +1,11 @@
-import { html, useState, useRef, useEffect } from './vendor/preact-htm.js';
+import { html, useState, useEffect } from './vendor/preact-htm.js';
 import { api } from './api.js';
-import { asIcon } from './pc.js';
 import { Icon } from './icons.js';
-import { HowFriendsJoin } from './games.js';
-import { ExtrasCard, JoinRule } from './friends.js';
+import { fmtGb, hue, isUp } from './lib.js';
+import { act, useAddress } from './shell.js';
 import { LobbyCard } from './lobby.js';
 import { Performance } from './performance.js';
 
-const fmtGb = mb => `${(mb / 1024).toFixed(mb % 1024 ? 1 : 0)} GB`;
 const ago = t => {
   const s = Math.round((Date.now() - t) / 1000);
   return s < 60 ? 'just now' : s < 3600 ? `${Math.floor(s / 60)} min ago` : `${Math.floor(s / 3600)} h ago`;
@@ -53,15 +51,29 @@ export function health(perf) {
 }
 
 const pingLevel = ms => ms == null ? '' : ms < 60 ? 'good' : ms < 130 ? 'warn' : 'bad';
-const hue = name => [...name].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 360, 7);
+
+/** In place of the numbers while a server is off: what's left before friends can play, and the button that starts it. */
+function Off({ server, goto }) {
+  const asleep = server.state === 'sleeping', busy = server.state === 'stopping', address = useAddress(server);
+  if (address === undefined && !server.lobby) return html`<section class="card off-card"><div class="skeleton"></div></section>`;
+  const way = !!(address || server.lobby);
+  const step = (n, done, title, text, go, label, main) => html`<li class=${done ? 'done' : ''}><span class="off-n">${done ? html`<${Icon} name="check" size=${15} />` : n}</span>
+    <span class="grow"><b>${title}</b><small>${text}</small></span>
+    ${label && html`<button class=${`btn ${main ? 'primary' : ''}`} disabled=${busy} onClick=${go}>${label}</button>`}</li>`;
+  return html`<section class="card off-card">
+    <h3><${Icon} name=${asleep ? 'moon' : 'play'} /> ${asleep ? 'Asleep until someone joins' : busy ? 'Stopping…' : way ? 'Ready when you are' : 'Two steps and friends can play'}</h3>
+    <ol class="off-steps">
+      ${step(1, way, way ? 'Friends have a way in' : 'Pick how friends join', way ? server.lobby ? `Through ${server.lobby.name}.` : html`At <code>${address}</code>` : 'Free, and it takes a few minutes the first time.',
+        () => goto('friends'), way ? null : 'Set it up', true)}
+      ${step(2, false, asleep ? 'Wake it up yourself' : 'Start the server', asleep ? 'Or let the first friend who joins do it.' : 'The first start takes a little longer.', () => act(server, 'start'), asleep ? 'Wake up' : 'Start', way)}
+    </ol></section>`;
+}
 
 export function Overview({ server, live, hist, onJob, goto }) {
   const [err, setErr] = useState('');
   const [say, setSay] = useState('');
-  const [iconV, setIconV] = useState(0);
   const [peers, setPeers] = useState({});
-  const pick = useRef();
-  const up = server.state === 'running' || server.state === 'starting';
+  const up = isUp(server);
   const h = hist || [];
   // Live 'perf' messages come every 5 s; until the first one, use what the server summary last reported.
   const perf = server.linked && up ? live.perf || server.perf : null;
@@ -86,11 +98,6 @@ export function Overview({ server, live, hist, onJob, goto }) {
   }, [online.length > 0]);
 
   const run = async f => { setErr(''); try { await f(); } catch (e) { setErr(e.message); } };
-  const upload = file => run(async () => {
-    const r = await fetch(`/api/servers/${server.id}/icon`, { method: 'POST', headers: { 'X-HostPilot': '1' }, body: await asIcon(file) });
-    if (!r.ok) throw new Error((await r.json().catch(() => null))?.error || 'Upload failed.');
-    setIconV(v => v + 1);
-  });
   const send = e => {
     e.preventDefault();
     if (!say.trim()) return;
@@ -100,19 +107,20 @@ export function Overview({ server, live, hist, onJob, goto }) {
   return html`
     ${err && html`<div class="err" key="err">${err}</div>`}
     ${server.state === 'running' && html`<${Lag} key=${server.id} server=${server} level=${hp?.level} onJob=${onJob} goto=${goto} />`}
-    <div class="stats">
+    ${!up && html`<${Off} server=${server} goto=${goto} />`}
+    ${up && html`<div class="stats">
       <${Stat} icon="players" label="Players" value=${html`${server.players.length}<small> / ${server.maxPlayers}</small>`}
-        sub=${server.players.length ? server.players.join(', ') : up ? 'Nobody online' : 'Server is off'}>
+        sub=${server.players.join(', ') || 'Nobody online'}>
         <${Spark} points=${h.map(p => p.players)} max=${server.maxPlayers} color="var(--info)" /><//>
-      <${Stat} icon="cpu" label="CPU" value=${up ? `${server.cpu}%` : '–'} sub="Of the whole PC">
+      <${Stat} icon="cpu" label="CPU" value=${`${server.cpu}%`} sub="Of the whole PC">
         <${Spark} points=${h.map(p => p.cpu)} max=${100} /><//>
-      <${Stat} icon="memory" label="Memory" value=${up ? fmtGb(server.ramMb) : '–'} sub=${server.ramLimitMb ? `Limit ${fmtGb(server.ramLimitMb)}` : 'Used by the game'}>
+      <${Stat} icon="memory" label="Memory" value=${fmtGb(server.ramMb)} sub=${server.ramLimitMb ? `Limit ${fmtGb(server.ramLimitMb)}` : 'Used by the game'}>
         <${Spark} points=${h.map(p => p.ram)} max=${server.ramLimitMb} color="var(--violet)" /><//>
       <${Stat} icon="ticks" label=${html`Ticks ${hp && html`<span class=${`hp-pill ${hp.level}`}>${hp.label}</span>`}`}
         value=${!perf ? '–' : perf.sprinting ? html`${new Intl.NumberFormat(undefined, { notation: 'compact' }).format(perf.tps)}<small> /s</small>` : html`${perf.tps}<small> / ${perf.target || 20}</small>`}
-        sub=${hp ? hp.note : !up ? 'Shown while the server runs' : !server.linkSupported ? 'This version doesn\'t report it' : server.linked && server.fromConsole ? 'This server doesn\'t report its ticks' : 'Asking the server…'}>
+        sub=${hp ? hp.note : !server.linkSupported ? 'This version doesn\'t report it' : server.linked && server.fromConsole ? 'This server doesn\'t report its ticks' : 'Asking the server…'}>
         <${Spark} points=${h.filter(p => p.tps != null).map(p => p.tps)} max=${perf?.sprinting ? 0 : perf?.target || 20} color=${LEVEL_COLOR[hp?.level] || 'var(--good)'} /><//>
-    </div>
+    </div>`}
     <${Performance} key=${`perf-${server.id}`} server=${server} />
 
     <div class="ov-grid">
@@ -120,7 +128,7 @@ export function Overview({ server, live, hist, onJob, goto }) {
         <section class="card">
           <h3><${Icon} name="players" /> Online now</h3>
           ${online.length === 0 && html`<div class="empty-mini">
-            <span class="sub">${!up ? 'Start the server and friends can join.' : server.linked || !server.linkSupported ? 'Nobody is online right now. Share the address at the top and friends can join.' : 'Players show up here in a moment.'}</span></div>`}
+            <span class="sub">${!up ? 'Start the server and friends can join.' : server.linked || !server.linkSupported ? 'Nobody is online right now. Send friends the address on the left and they can join.' : 'Players show up here in a moment.'}</span></div>`}
           <ul class="online" role="list">${online.map(p => {
             const peer = peers[p.ip];
             return html`<li class="online-row">
@@ -151,26 +159,10 @@ export function Overview({ server, live, hist, onJob, goto }) {
           <h3><${Icon} name="bolt" /> Quick actions</h3>
           <div class="quick">
             <button class="btn" onClick=${() => run(async () => onJob(await api('POST', `/servers/${server.id}/backups`)))}><${Icon} name="backup" /> Back up now</button>
-            <button class="btn" onClick=${() => goto('files')}><${Icon} name="files" /> Browse files</button>
+            <button class="btn" onClick=${() => goto('backups')}><${Icon} name="clock" /> Bring back a backup</button>
             ${server.addons && html`<button class="btn" onClick=${() => goto('mods')}><${Icon} name="mods" /> Add ${server.addons}</button>`}
-            <button class="btn" onClick=${() => goto('world')}><${Icon} name="world" /> Import a world</button>
-          </div>
-        </section>
-        ${!server.lobby && (!server.connection || server.connection === 'tailscale') ? html`<${Connection} server=${server} />` : html`<${HowFriendsJoin} server=${server} />`}
-        <${JoinRule} key=${`rule-${server.id}`} server=${server} />
-        <${ExtrasCard} key=${`extras-${server.id}`} server=${server} onJob=${onJob} />
-        <section class="card">
-          <h3><${Icon} name="user" /> Server icon</h3>
-          <div class="row">
-            ${server.icon
-              ? html`<img class="srv-icon big" src=${`/api/servers/${server.id}/icon?v=${server.icon}${iconV}`} alt="Server icon" />`
-              : html`<div class="srv-icon big letter">${server.name[0]?.toUpperCase()}</div>`}
-            <div class="grow sub">Shown next to the server in everyone's multiplayer list. Any picture works; it's cropped square.</div>
-          </div>
-          <div class="row" style="margin-top:12px">
-            <button class="btn" onClick=${() => pick.current.click()}><${Icon} name="upload" /> ${server.icon ? 'Change' : 'Choose a picture'}</button>
-            ${server.icon > 0 && html`<button class="btn ghost" onClick=${() => run(() => api('DELETE', `/servers/${server.id}/icon`))}>Remove</button>`}
-            <input ref=${pick} type="file" accept="image/*" hidden onChange=${e => e.target.files[0] && upload(e.target.files[0])} />
+            <button class="btn" onClick=${() => goto('world')}><${Icon} name="world" /> Play on another world</button>
+            <button class="btn" onClick=${() => goto('settings')}><${Icon} name="settings" /> Change the settings</button>
           </div>
         </section>
       </div>
@@ -180,26 +172,24 @@ export function Overview({ server, live, hist, onJob, goto }) {
 /** Overview for games other than Minecraft: load, the quick actions that apply, and how friends join. */
 export function GameOverview({ server, hist, onJob, goto }) {
   const [err, setErr] = useState('');
-  const up = server.state === 'running' || server.state === 'starting';
+  const up = isUp(server);
   const h = hist || [];
   const lobby = server.game === 'lobby';
   const [inside, setInside] = useState(0);
   const run = async f => { setErr(''); try { await f(); } catch (e) { setErr(e.message); } };
   return html`
     ${err && html`<div class="err" key="err">${err}</div>`}
-    <div class="stats">
-      <${Stat} icon="players" label="Players" value=${html`${lobby && up ? inside : '–'}<small> / ${server.maxPlayers}</small>`} sub=${lobby ? 'In all its servers together' : `${server.gameName} doesn't tell HostPilot who's online`} />
-      <${Stat} icon="cpu" label="CPU" value=${up ? `${server.cpu}%` : '–'} sub="Of the whole PC">
+    ${!up && html`<${Off} server=${server} goto=${goto} />`}
+    ${up && html`<div class="stats">
+      <${Stat} icon="players" label="Players" value=${html`${lobby ? inside : '–'}<small> / ${server.maxPlayers}</small>`} sub=${lobby ? 'In all its servers together' : `${server.gameName} doesn't tell HostPilot who's online`} />
+      <${Stat} icon="cpu" label="CPU" value=${`${server.cpu}%`} sub="Of the whole PC">
         <${Spark} points=${h.map(p => p.cpu)} max=${100} /><//>
-      <${Stat} icon="memory" label="Memory" value=${up ? fmtGb(server.ramMb) : '–'} sub="Used by the server">
+      <${Stat} icon="memory" label="Memory" value=${fmtGb(server.ramMb)} sub="Used by the server">
         <${Spark} points=${h.map(p => p.ram)} max=${0} color="var(--violet)" /><//>
-    </div>
+    </div>`}
     <${Performance} key=${`perf-${server.id}`} server=${server} />
-    <div class="ov-grid">
-      <div class="ov-col">
-        ${lobby && html`<${LobbyCard} key=${`lobby-${server.id}`} server=${server} onJob=${onJob} onPlayers=${setInside} />`}
-        <${HowFriendsJoin} server=${server} />
-      </div>
+    <div class=${`ov-grid ${lobby ? '' : 'even'}`}>
+      ${lobby && html`<div class="ov-col"><${LobbyCard} key=${`lobby-${server.id}`} server=${server} onJob=${onJob} onPlayers=${setInside} /></div>`}
       <div class="ov-col">
         <section class="card">
           <h3><${Icon} name="bolt" /> Quick actions</h3>
@@ -298,77 +288,4 @@ function Checkup({ server }) {
         <span class="sub">Everyone online sees a countdown in chat first.</span>`}
     </div>`}
   </section>`;
-}
-
-/** Can friends reach this PC directly (low ping), or only through a Tailscale relay, and what helps either way. */
-function Connection({ server }) {
-  const [ts, setTs] = useState(null);
-  const [check, setCheck] = useState(null);
-  const [busy, setBusy] = useState(false);
-  const [tuned, setTuned] = useState(null);
-  const load = async fresh => {
-    setBusy(true);
-    try {
-      const t = await api('GET', '/tailscale');
-      setTs(t);
-      if (t.installed) setCheck(await api('GET', `/tailscale/check${fresh ? '?fresh=true' : ''}`));
-    } catch { /* shown as unknown */ } finally { setBusy(false); }
-  };
-  useEffect(() => { load(false); }, []);
-  const tune = async () => { setTuned('working'); setTuned(await api('POST', `/servers/${server.id}/relay-tune`).catch(e => [e.message])); };
-  if (!ts) return null;
-  return html`<section class="card">
-    <h3><${Icon} name="link" /> Friends' connection</h3>
-    ${!ts.installed ? html`<p class="sub" style="margin:0">Install <a href="https://tailscale.com/download" target="_blank" rel="noopener">Tailscale</a> so friends can join with low ping and no port forwarding.</p>`
-      : !ts.running ? html`<p class="sub">Tailscale isn't connected, so friends can't reach this PC right now.</p>
-          <button class="btn primary" onClick=${() => api('POST', '/tailscale/open').then(() => setTimeout(() => load(true), 8000))}>Open Tailscale</button>`
-      : html`
-        ${!check && html`<div class="skeleton" aria-busy="true" aria-label="Checking the connection"></div>`}
-        ${check && html`<div class=${`conn-verdict ${check.good ? 'good' : 'warn'}`}>${check.verdict}</div>`}
-        ${check?.sharedAddress && html`<details class="conn-more"><summary>What can I do?</summary>
-          <ul>
-            <li><b>Keep the relay</b> (now): it works; friends just have more ping. "Smooth over relay" below makes it steadier.</li>
-            <li><b>Your own relay</b> (free): a Tailscale "peer relay" on a free Oracle Cloud server in Johannesburg. Steadier than the shared one.</li>
-            <li><b>Ask your internet provider</b> for a public IPv4 address, or IPv6: then friends connect directly.</li>
-          </ul></details>`}
-        ${check?.nearestRelay && html`<p class="sub" style="margin:8px 0 0">Relayed friends go through Tailscale's ${check.nearestRelay} relay${check.relayMs ? ` (${Math.round(check.relayMs)} ms from you)` : ''}. HostPilot keeps nudging them onto a direct path while they play.</p>`}
-        ${check && !check.good && html`<div class="tune">
-          <button class="btn" disabled=${tuned === 'working'} onClick=${tune}><${Icon} name="bolt" /> ${tuned === 'working' ? 'Tuning…' : 'Smooth over relay'}</button>
-          <span class="sub">Sends less data per player, so the relay stutters less. Only lowers settings; restart to apply.</span>
-          ${Array.isArray(tuned) && html`<ul class="tune-list">${tuned.length ? tuned.map(t => html`<li>${t}</li>`) : html`<li>Already tuned: nothing to change.</li>`}</ul>`}
-        </div>`}
-        <${Friends} firewall=${check?.firewall} />
-        <button class="btn ghost small" style="margin-top:10px" disabled=${busy} onClick=${() => load(true)}><${Icon} name="restart" size=${14} /> ${busy ? 'Checking…' : 'Check again'}</button>`}
-  </section>`;
-}
-
-/** Friends online on Tailscale, direct or relayed, with a button that keeps trying until it's direct. */
-function Friends({ firewall }) {
-  const [peers, setPeers] = useState(null);
-  const [tries, setTries] = useState({}); // ip → 'trying' | { direct, via }
-  const [all, setAll] = useState(false);
-  const load = () => api('GET', '/tailscale/peers').then(setPeers).catch(() => {});
-  useEffect(() => { load(); }, []);
-  const force = async ip => {
-    setTries(t => ({ ...t, [ip]: 'trying' }));
-    const r = await api('POST', '/tailscale/direct', { path: ip }).catch(() => ({ direct: false }));
-    setTries(t => ({ ...t, [ip]: r }));
-    load();
-  };
-  if (!peers?.length) return null;
-  const failed = Object.values(tries).some(r => r && r !== 'trying' && !r.direct);
-  return html`<div class="friends">
-    <div class="side-label" style="padding:0;margin:12px 0 4px">On Tailscale now</div>
-    ${(all ? peers : peers.slice(0, 4)).map(p => { const t = tries[p.ip]; return html`<div class="friend">
-      <span class="avatar small" style=${`--h:${hue(p.user)}`}>${p.user[0]?.toUpperCase()}</span>
-      <span class="grow">${p.user}<div class="sub">${t === 'trying' ? 'Trying to connect directly… (up to 30 s)'
-        : t ? (t.direct ? `Direct now: ${t.via}` : `Still relayed${t.via ? `: ${t.via}` : ''}`)
-        : p.direct ? 'Direct' : `Relayed through ${p.relay || 'Tailscale'}`}</div></span>
-      ${!p.direct && html`<button class="btn small" disabled=${t === 'trying'} onClick=${() => force(p.ip)}>Connect directly</button>`}
-    </div>`; })}
-    ${peers.length > 4 && html`<button class="btn ghost small" style="justify-self:start" onClick=${() => setAll(a => !a)}>${all ? 'Show fewer' : `Show all ${peers.length}`}</button>`}
-    ${failed && html`<div class="conn-verdict warn" style="margin-top:8px">
-      Direct didn't work. ${firewall ? html`If <b>${firewall}</b>'s firewall is on, allow <code>tailscaled.exe</code> in it.` : ''}
-      With a shared internet address (above), a direct path only works to friends whose own internet isn't shared.</div>`}
-  </div>`;
 }

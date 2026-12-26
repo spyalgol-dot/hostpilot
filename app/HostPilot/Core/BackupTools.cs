@@ -115,7 +115,7 @@ public static class BackupTools
         if (Backups.Facts(s).Values.Max(f => f.Tested) > DateTime.UtcNow.AddDays(-7)) return;
         var newest = (await Backups.ListAsync(s)).FirstOrDefault(b => b.Here);
         if (newest == null || await TestAsync(s, newest.File, null, ct) is not { } problem) return;
-        s.AppendLog([$"[HostPilot] The newest backup has a problem: {problem} Make a new one under World & backups."]);
+        s.AppendLog([$"[HostPilot] The newest backup has a problem: {problem} Make a new one on the Backups page."]);
         Notices.BackupFailed(s, problem);
     }
 

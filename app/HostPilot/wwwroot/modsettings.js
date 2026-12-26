@@ -1,6 +1,7 @@
 import { html, useState, useEffect } from './vendor/preact-htm.js';
 import { api } from './api.js';
 import { copyText } from './pc.js';
+import { ask } from './ui.js';
 
 /** "max-players" and "maxPlayers" read as "Max players"; the file's own spelling stays in the tooltip. */
 export const nice = key => {
@@ -34,7 +35,7 @@ export function ModSettingsCard({ server }) {
   const count = Object.keys(edits).length;
   const show = f => { setForm(f); setEdits({}); };
   const open = async path => {
-    if (count && !confirm('Leave without saving your changes?')) return;
+    if (count && !await ask({ title: 'Leave without saving?', body: 'Your changes on this page are lost.', yes: 'Leave', danger: true })) return;
     setErr(''); setMsg(''); setQ('');
     if (!path) return show(null);
     try { show(await api('GET', `/servers/${server.id}/mod-settings/file?path=${encodeURIComponent(path)}`)); } catch (e) { show(null); setErr(e.message); }
@@ -93,7 +94,7 @@ export function ModSyncCard({ server, onJob }) {
   const act = async fn => { setErr(''); try { await fn(); load(); } catch (e) { setErr(e.message); } };
   return html`<div class="card">
     <div class="row"><h3 class="grow">Keep friends' mods current${d.on && html` <span class="badge ok">On</span>`}</h3>
-      ${d.on ? html`<button class="btn small" disabled=${running} title=${running ? 'Stop the server first' : ''} onClick=${() => confirm("Turn it off? Friends keep the mods they have, but later changes don't reach them.") && act(() => api('DELETE', `/servers/${server.id}/mod-sync`))}>Turn off</button>`
+      ${d.on ? html`<button class="btn small" disabled=${running} title=${running ? 'Stop the server first' : ''} onClick=${async () => await ask({ title: 'Turn it off?', body: "Friends keep the mods they have, but later changes don't reach them.", yes: 'Turn it off' }) && act(() => api('DELETE', `/servers/${server.id}/mod-sync`))}>Turn off</button>`
         : html`<button class="btn small primary" disabled=${running} title=${running ? 'Stop the server first' : ''} onClick=${() => act(async () => onJob(await api('POST', `/servers/${server.id}/mod-sync`), load))}>Turn on</button>`}</div>
     <p class="sub">Friends add one mod, AutoModpack, and join. Their game then gets the server's mods, and gets every later change by itself when they join again. It uses the server's own port, so there's nothing else to open.</p>
     ${err && html`<div class="err" key="err">${err}</div>`}

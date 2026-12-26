@@ -73,7 +73,7 @@ public sealed partial class ConsoleLink : LinkSession, IDisposable
 
     /// <summary>
     /// Some servers write every command that comes in this way into their log. HostPilot's own questions would bury the
-    /// rest, so they're left out of the Console tab, and asked less often to keep the file small.
+    /// rest, so they're left out of the Console page, and asked less often to keep the file small.
     /// </summary>
     public bool Logged { get; private set; }
 

@@ -29,7 +29,7 @@ export function Palette({ commands, onClose }) {
   return html`<div class="backdrop palette-back" onClick=${e => e.target === e.currentTarget && onClose()}>
     <div class="palette" role="dialog" aria-label="Command palette">
       <div class="palette-input"><${Icon} name="search" size=${18} />
-        <input ref=${box} type="text" placeholder="Jump to a server or tab, or type an action…" value=${q}
+        <input ref=${box} type="text" placeholder="Go to a server or page, or type what you want to do…" value=${q}
           onInput=${e => { setQ(e.target.value); setI(0); }} onKeyDown=${key}
           role="combobox" aria-expanded="true" aria-controls="palette-list" aria-activedescendant=${shown[pick] ? `pal-${pick}` : undefined} />
         <kbd>Esc</kbd></div>
