@@ -299,6 +299,8 @@ one file you send in any chat app, with copy buttons and what to do when joining
 - With Tailscale, paste your share link once and every invite has it. With ZeroTier or Radmin VPN it's the network's ID or name.
 - A game's join password and the share link are in the invite, so send it only to people you want on the server.
 - If the address changes, make a new invite.
+- Once HostPilot's website is online there's also **Copy a link**. The whole invite sits in the link itself, after the `#`,
+  which browsers never send to a website, so nobody keeps a copy of it. A page is still needed when friends need a file from you.
 
 ## Who can join, phones, voice chat and a live map
 
@@ -334,14 +336,27 @@ Each has a port of its own that HostPilot picks and keeps in the add-on's settin
     HostPilot puts both back when a server leaves the lobby, and refuses to change them while it's in. Servers that let
     TLauncher players in can't join a lobby.
 
+## Reporting a problem
+
+**Report a problem**, at the bottom of the sidebar, writes a report: the version, this PC, and if you like one server's type,
+mods and last lines. Names, addresses, passwords and keys that HostPilot knows are taken out, and you see and can change all of
+it. HostPilot sends nothing: the button copies the report and opens GitHub in your browser, where you paste it.
+
+## Updates
+
+HostPilot updates itself from GitHub's releases. It compares the installer with the fingerprint GitHub publishes for it, and
+doesn't run one that differs.
+
 ## Releasing
 
-From this PC (GitHub Actions doesn't run on this account): commit, then
+Push a tag like `v0.2.0` and `.github/workflows/release.yml` builds, tests and publishes the release. Or do it from a PC:
+commit, then
 
 ```
-.uild
-elease.ps1 -Version 0.2.0
+.\build\release.ps1 -Version 0.2.0
 ```
 
 It runs the tests, builds the versioned installer, tags, and publishes the GitHub release that installed copies
-update from. `.github/workflows/release.yml` does the same on a pushed tag if Actions is ever enabled.
+update from. HostPilot checks each update against the SHA-256 GitHub lists for it, and runs nothing that differs.
+
+[docs/PUBLISHING.md](docs/PUBLISHING.md) has the website, winget and signing: ready, and waiting for a decision each.

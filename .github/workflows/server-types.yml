@@ -13,6 +13,10 @@ on:
       - app/HostPilot/Core/Extras.cs
       - app/HostPilot/Core/Hangar.cs
       - app/HostPilot/Core/ModSync.cs
+      - app/HostPilot/Core/Community.cs
+      - app/HostPilot/Core/Lobby.cs
+      - app/HostPilot.Tests/CommunityTests.cs
+      - app/HostPilot.Tests/LobbyTests.cs
       - app/HostPilot.Tests/LiveServerTypeTests.cs
       - .github/workflows/server-types.yml
 
