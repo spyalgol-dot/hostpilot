@@ -30,16 +30,25 @@ export function getTheme() {
 }
 
 const listeners = new Set();
+/** Shows a theme, and tells the desktop window its colours, so the title bar matches (MainWindow.xaml.cs). */
+function show(theme) {
+  document.documentElement.dataset.theme = theme;
+  const bridge = window.chrome?.webview;
+  if (!bridge) return;
+  const css = getComputedStyle(document.documentElement), of = name => css.getPropertyValue(name).trim();
+  bridge.postMessage({ side: of('--side'), text: of('--text') });
+}
 export function setTheme(id) {
   if (!known(id)) return;
   try { localStorage.setItem(KEY, id); } catch { }
-  document.documentElement.dataset.theme = resolveTheme(id);
+  show(resolveTheme(id));
   listeners.forEach(f => f(id));
 }
 // The computer switched between light and dark: follow it, but only while the choice is "Match my computer".
 darkMq?.addEventListener?.('change', () => {
-  if (getTheme() === 'auto') document.documentElement.dataset.theme = resolveTheme('auto');
+  if (getTheme() === 'auto') show(resolveTheme('auto'));
 });
+show(resolveTheme(getTheme()));
 
 export function useTheme() {
   const [t, set] = useState(getTheme);
