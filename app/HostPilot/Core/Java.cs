@@ -9,15 +9,19 @@ namespace HostPilot.Core;
 /// </summary>
 public static class Java
 {
+    /// <summary>Two servers that need the same Java at once wait for one download instead of fighting over it.</summary>
+    static readonly SemaphoreSlim Gate = new(1, 1);
+
     public static async Task<string> ResolveAsync(int major, IProgress<string>? log = null, CancellationToken ct = default)
     {
-        foreach (var home in Candidates())
-        {
-            var exe = Path.Combine(home, "bin", "java.exe");
-            if (File.Exists(exe) && MajorOf(home) == major) return exe;
-        }
-        return await DownloadAsync(major, log, ct);
+        if (Find(major) is { } have) return have;
+        await Gate.WaitAsync(ct);
+        try { return Find(major) ?? await DownloadAsync(major, log, ct); }
+        finally { Gate.Release(); }
     }
+
+    static string? Find(int major) => Candidates().Where(home => MajorOf(home) == major)
+        .Select(home => Path.Combine(home, "bin", "java.exe")).FirstOrDefault(File.Exists);
 
     static IEnumerable<string> Candidates()
     {

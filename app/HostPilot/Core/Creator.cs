@@ -80,15 +80,21 @@ public static class Creator
             throw new InvalidOperationException("Use up to 64 characters without quotes (\") in the name and password.");
         if (r.Port is < 1024 or > 65000) throw new InvalidOperationException("Pick a port between 1024 and 65000.");
         if (game.NeedsPassword && password == null) throw new InvalidOperationException($"{game.Name} needs a password.");
-        var max = Math.Clamp(r.MaxPlayers, 1, 64);
+        var max = Math.Clamp(r.MaxPlayers, 1, game.Id == Games.Lobby ? 500 : 64);
         if (game.Check(new GameSetup("", name, r.Port, password, max, 0)) is { } problem) throw new InvalidOperationException(problem);
 
         var dir = Paths.NewServerDir(name);
         try
         {
-            log.Report($"Downloading the {game.Name} dedicated server with SteamCMD. The first download can be a few GB.");
-            await SteamCmd.InstallAsync(game.SteamAppId, dir, log, ct);
-            if (!File.Exists(Path.Combine(dir, game.Exe)))
+            var lobby = game.Id == Games.Lobby;
+            string? build = null;
+            if (lobby) build = await Lobby.InstallAsync(dir, log, ct);
+            else
+            {
+                log.Report($"Downloading the {game.Name} dedicated server with SteamCMD. The first download can be a few GB.");
+                await SteamCmd.InstallAsync(game.SteamAppId, dir, log, ct);
+            }
+            if (!lobby && !File.Exists(Path.Combine(dir, game.Exe)))
                 throw new InvalidOperationException($"The download finished, but {game.Exe} isn't there. Try creating it again.");
             new ServerConfig
             {
@@ -99,6 +105,8 @@ public static class Creator
                 MaxPlayers = max,
                 ConsolePort = game.TelnetConsole ? Net.FreePort(8081) : 0,
                 Loader = "",
+                LoaderVersion = build,
+                RamMb = lobby ? 512 : 4096,
                 // No save folder of its own (Satisfactory): the game keeps its own autosaves.
                 BackupEveryHours = game.SaveDir == null ? 0 : 12,
             }.Save(dir);

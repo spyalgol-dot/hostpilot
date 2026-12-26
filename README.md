@@ -315,6 +315,25 @@ On a server's **Overview**:
 
 Each has a port of its own that HostPilot picks and keeps in the add-on's settings. The invite gets the matching steps.
 
+## Bigger groups: the Community tab, and one address for several servers
+
+- **Who broke it** remembers every block broken or placed and everything taken from a chest (CoreProtect on Paper and Purpur,
+  Ledger on Fabric). Pick a time and a person, see what they did, and undo it. A backup is made first unless you untick it.
+  It only knows what happened after it was added.
+- **Land claims** let players mark their own land with a golden shovel or hoe (GriefPrevention on Paper and Purpur, Flan on
+  Fabric, NeoForge and Forge).
+- **Ranks** show in colour in front of a name, given by you or earned by hours played. They need no add-on. With LuckPerms
+  (one button, on Paper, Purpur and Fabric) a rank may also do single things, like setting the time.
+- **Leaderboards** read Minecraft's own statistics: time played, blocks mined, mobs killed and six more, for all time and per
+  week. One of them can stand at the side of everyone's screen in the game.
+- **Lobby**: New server → Lobby makes one address for several Minecraft servers (it's the Velocity proxy, downloaded from
+  PaperMC). Pick the servers on its Overview. Friends join the lobby and type `/server name` to change servers.
+  - Paper and Purpur (1.13 and newer) work as they are. Fabric and newer NeoForge and Forge servers get a small mod for it.
+    Vanilla servers can't be behind a lobby.
+  - The lobby checks everyone's Minecraft account, so servers in it stop doing that themselves and only listen on this PC.
+    HostPilot puts both back when a server leaves the lobby, and refuses to change them while it's in. Servers that let
+    TLauncher players in can't join a lobby.
+
 ## Releasing
 
 From this PC (GitHub Actions doesn't run on this account): commit, then

@@ -16,7 +16,7 @@ public static class Skins
     {
         var mods = Path.Combine(s.Dir, "mods");
         var installed = Directory.Exists(mods) ? Directory.GetFiles(mods, $"{Mod}-*.jar") : [];
-        var want = s.Config.Skins && s.Config.Loader == "fabric" && s.Props().Get("online-mode") == "false";
+        var want = s.Config.Skins && s.Config.Loader == "fabric" && s.Cracked;
         if (!want)
         {
             // Turned off: take the mod out again rather than leave a surprise in the mods folder.

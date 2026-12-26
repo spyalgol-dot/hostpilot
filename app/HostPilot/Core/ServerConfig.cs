@@ -28,6 +28,20 @@ public sealed class ServerConfig
     public Dictionary<string, int> ExtraPorts { get; set; } = [];
     /// <summary>The address a tunnel gave an extra, where it needs one of its own.</summary>
     public Dictionary<string, string> ExtraAddresses { get; set; } = [];
+    /// <summary>The lobby this Minecraft server is behind, by server ID. See <see cref="Core.Lobby"/>.</summary>
+    public string? Lobby { get; set; }
+    /// <summary>What "server-ip" said before the lobby, for when it leaves.</summary>
+    public string? LobbyWasIp { get; set; }
+    /// <summary>A lobby's servers, by ID: friends arrive on the first one that's on.</summary>
+    public List<string> LobbyServers { get; set; } = [];
+    /// <summary>Ranks, top one first. See <see cref="Core.Ranks"/>.</summary>
+    public List<Rank> Ranks { get; set; } = [];
+    public RanksDone RanksDone { get; set; } = new();
+    /// <summary>The leaderboard at the side of everyone's screen (an id from Leaderboards), or null.</summary>
+    public string? Board { get; set; }
+    public bool BoardWeekly { get; set; }
+    /// <summary>The game still has a board on screen that HostPilot put there.</summary>
+    public bool BoardShown { get; set; }
     /// <summary>The fingerprint friends' games check before they take mods from this server (see <see cref="ModSync"/>).</summary>
     public string? ModSyncPin { get; set; }
     /// <summary>What a friend needs besides the address, per way of connecting: Tailscale's share link, ZeroTier's network ID or Radmin VPN's network name.</summary>

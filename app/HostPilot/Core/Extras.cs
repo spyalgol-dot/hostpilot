@@ -44,7 +44,7 @@ public static partial class Extras
     public static IEnumerable<(int port, string proto, string what)> Every(ServerConfig c) =>
         All.Where(e => c.ExtraPorts.ContainsKey(e.Id)).SelectMany(e => e.Protos.Select(proto => (c.ExtraPorts[e.Id], proto, e.What)));
 
-    static bool Is(Mods.Installed m, string id) =>
+    internal static bool Is(Mods.Installed m, string id) =>
         m.Id?.StartsWith(id, StringComparison.OrdinalIgnoreCase) == true || m.Name.StartsWith(id, StringComparison.OrdinalIgnoreCase);
 
     static List<Mods.Installed> Jars(ServerInstance s, Extra e, List<Mods.Installed> mods) =>
@@ -154,6 +154,9 @@ public static partial class Extras
             var path = Path.Combine(Folder(s, "voicechat", "voicechat"), "voicechat-server.properties");
             var props = PropertiesFile.Load(path);
             props.Set("port", voice.ToString());
+            // In a lobby the server itself listens on this PC only, and voice would do the same.
+            if (s.Config.Lobby != null) props.Set("bind_address", "*");
+            else if (props.Get("bind_address") == "*") props.Set("bind_address", "");
             // A tunnel has an address of its own for voice. Every other way, the game finds it beside the server.
             props.Set("voice_host", s.Config.Connection == Connections.Playit ? s.Config.ExtraAddresses.GetValueOrDefault(Voice) ?? "" : "");
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);

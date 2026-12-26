@@ -47,7 +47,7 @@ public static class PlayerDirectory
             foreach (var (_, v) in m) mined += (long?)v ?? 0;
         return new JsonObject
         {
-            ["playTime"] = C("minecraft:play_time"),
+            ["playTime"] = C("minecraft:play_time") + C("minecraft:play_one_minute") /* its name before 1.17 */,
             ["deaths"] = C("minecraft:deaths"),
             ["mobKills"] = C("minecraft:mob_kills"),
             ["playerKills"] = C("minecraft:player_kills"),
