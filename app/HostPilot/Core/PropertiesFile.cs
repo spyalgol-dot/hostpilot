@@ -48,13 +48,12 @@ public sealed class PropertiesFile
     public void Set(string key, string value)
     {
         var line = Escape(key, true) + "=" + Escape(value, false);
-        for (var i = 0; i < _lines.Count; i++)
-            if (TrySplit(_lines[i], out var k, out _) && k == key)
-            {
-                _lines[i] = line;
-                return;
-            }
-        _lines.Add(line);
+        // Of a key that's there twice (edited by hand) Minecraft goes by the last, so only one is left.
+        var last = _lines.FindLastIndex(l => TrySplit(l, out var k, out _) && k == key);
+        if (last < 0) { _lines.Add(line); return; }
+        _lines[last] = line;
+        for (var i = last - 1; i >= 0; i--)
+            if (TrySplit(_lines[i], out var k, out _) && k == key) _lines.RemoveAt(i);
     }
 
     static bool TrySplit(string line, out string key, out string raw)

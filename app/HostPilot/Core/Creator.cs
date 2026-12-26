@@ -16,6 +16,7 @@ public static class Creator
         if (!r.AcceptEula) throw new InvalidOperationException("Tick the box to accept the Minecraft EULA first.");
         if (string.IsNullOrWhiteSpace(r.Name)) throw new InvalidOperationException("Give the server a name.");
         if (r.RamMb < 1024) throw new InvalidOperationException("Give the server at least 1 GB of RAM.");
+        if (r.Port is < 1024 or > 65535) throw new InvalidOperationException("Pick a port between 1024 and 65535.");
         var type = ServerTypes.Get(r.Template == null ? r.Loader : Templates.Get(r.Template).Loader);
         // The panel only offers these versions; a modpack can ask for any.
         if (type.Id != "fabric" && !ServerTypes.Safe(type.Id, r.McVersion, await Versions.ReleasesAsync(ct)))
@@ -141,7 +142,8 @@ public static class Creator
             if (!Directory.Exists(from)) throw new InvalidOperationException("That folder doesn't exist. Paste the full path of the server's folder.");
             if (Path.GetPathRoot(from) is { } driveRoot && string.Equals(from.TrimEnd('\\'), driveRoot.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase))
                 throw new InvalidOperationException("Pick the server's own folder, not a whole drive.");
-            if (from.StartsWith(Path.GetFullPath(Paths.Root), StringComparison.OrdinalIgnoreCase))
+            // Nor a folder with HostPilot's own in it: the copy would copy itself, over and over.
+            if (Backups.Inside(from, Paths.Root) || Backups.Inside(Paths.Root, from))
                 throw new InvalidOperationException("That folder is already part of HostPilot. Pick the server's own folder.");
         }
         var max = Math.Clamp(r.MaxPlayers, 1, 256);

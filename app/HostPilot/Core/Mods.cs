@@ -242,7 +242,11 @@ public static class Mods
         if ((string?)info["updateId"] is not { } updateId) throw new InvalidOperationException("It's already the newest version.");
         var update = await VersionAsync(updateId, ct);
         var kept = Retire(s, file);
-        try { await DownloadAsync(update, ModsDir(s), ct); }
+        try
+        {
+            var got = await DownloadAsync(update, ModsDir(s), ct);
+            if (!mod.Enabled) SetEnabled(s, got, false); // it was switched off, and stays so
+        }
         catch
         {
             // The download failed: put the old one back, or the server would start without it.
@@ -317,27 +321,36 @@ public static class Mods
     /// <summary>Makes a new server from a Modrinth .mrpack (Fabric, NeoForge or Forge): server-side files, then overrides.</summary>
     public static async Task<string> InstallPackAsync(string mrpack, string name, int ramMb, int port, bool cracked, IProgress<string> log, CancellationToken ct = default)
     {
-        using var zip = ZipFile.OpenRead(mrpack);
+        using var zip = OpenPack(mrpack);
         var index = JsonNode.Parse(zip.GetEntry("modrinth.index.json")?.Open() ?? throw new InvalidOperationException("Not a Modrinth pack (no modrinth.index.json)."))!;
-        var deps = index["dependencies"]!.AsObject();
+        var deps = index["dependencies"] as JsonObject ?? throw new InvalidOperationException("The pack doesn't say its Minecraft version.");
         var mc = (string?)deps["minecraft"] ?? throw new InvalidOperationException("The pack doesn't say its Minecraft version.");
         var (type, build) = ServerTypes.ForPack(deps);
 
         var dir = await Creator.CreateMinecraftAsync(new CreateRequest(name, mc, ramMb, port, cracked, true, Optimize: false, type, build), log, ct);
-        try { await FillFromPackAsync(zip, index, dir, port, cracked, log, ct); }
+        try
+        {
+            await FillFromPackAsync(zip, index, dir, port, cracked, log, ct);
+            File.Copy(mrpack, Path.Combine(dir, "modpack.mrpack"), true); // friends import this same file
+        }
         catch
         {
             // Half a pack isn't a server: a retry would otherwise leave a broken folder behind each time.
-            try { Directory.Delete(dir, true); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+            Files.TryDeleteFolder(dir);
             throw;
         }
-        File.Copy(mrpack, Path.Combine(dir, "modpack.mrpack"), true); // friends import this same file
         return dir;
+    }
+
+    static ZipArchive OpenPack(string file)
+    {
+        try { return ZipFile.OpenRead(file); }
+        catch (InvalidDataException) { throw new InvalidOperationException("That isn't a modpack file, or it didn't arrive whole."); }
     }
 
     static async Task FillFromPackAsync(ZipArchive zip, JsonNode index, string dir, int port, bool cracked, IProgress<string> log, CancellationToken ct)
     {
-        var files = index["files"]!.AsArray().OfType<JsonObject>()
+        var files = (index["files"] as JsonArray ?? []).OfType<JsonObject>()
             .Where(f => (string?)f["env"]?["server"] != "unsupported").ToList();
         var done = 0;
         foreach (var f in files)

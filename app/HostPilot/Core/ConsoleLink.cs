@@ -49,6 +49,7 @@ public sealed partial class ConsoleLink : LinkSession, IDisposable
         {
             var props = s.Props();
             var rcon = await RconClient.ConnectAsync("127.0.0.1", props.GetInt("rcon.port", 25575), props.Get("rcon.password") ?? "", ct);
+            _rcon?.Dispose(); // the one before, if an answer that never came ended it
             _rcon = rcon;
             return rcon.CommandAsync;
         };

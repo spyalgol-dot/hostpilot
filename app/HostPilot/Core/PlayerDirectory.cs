@@ -59,8 +59,8 @@ public static class PlayerDirectory
 
     static JsonArray ReadArray(string path)
     {
-        try { return File.Exists(path) ? JsonNode.Parse(File.ReadAllText(path)) as JsonArray ?? [] : []; }
-        catch (System.Text.Json.JsonException) { return []; }
+        try { return Json.ReadNode(path) as JsonArray ?? []; }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return []; } // the server is just writing it
     }
 
     static HashSet<string> Uuids(string path) =>

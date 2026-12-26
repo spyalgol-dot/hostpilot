@@ -295,7 +295,7 @@ public static class WebHost
                 foreach (var (left, wait) in new[] { (30, 20), (10, 10) })
                 {
                     try { await s.SendAsync(ScriptHost.Tellraw("@a", $"The server restarts in {left} seconds (applying new settings).", "yellow")); }
-                    catch (InvalidOperationException) { return; }
+                    catch (Exception e) when (e is InvalidOperationException or IOException or OperationCanceledException or System.Net.Sockets.SocketException) { return; }
                     await Task.Delay(TimeSpan.FromSeconds(wait));
                 }
                 if (s.State == ServerState.Running) await s.RestartAsync();
@@ -331,6 +331,8 @@ public static class WebHost
             {
                 if (k.StartsWith("rcon.") || k == "enable-rcon")
                     throw new InvalidOperationException("RCON settings are managed by HostPilot.");
+                if (k == "server-port" && !(int.TryParse(v, out var port) && port is >= 1024 and <= 65535))
+                    throw new InvalidOperationException("Pick a port between 1024 and 65535.");
                 props.Set(k, v);
             }
             props.Save(Path.Combine(s.Dir, "server.properties"));
@@ -373,6 +375,9 @@ public static class WebHost
         {
             var server = mgr.Get(id);
             if (u.RamMb is < 512) throw new InvalidOperationException("RAM must be at least 512 MB.");
+            if (u.DiscordWebhook is { Length: > 0 } hook && !Upkeep.ValidWebhook(hook))
+                throw new InvalidOperationException("That isn't a Discord webhook URL (Server Settings → Integrations → Webhooks → Copy URL).");
+            if (u.Name != null && u.Name.Trim().Length is 0 or > 64) throw new InvalidOperationException("Give the server a name of up to 64 characters.");
             if (u.Connection != null)
             {
                 if (!Connections.Known(u.Connection)) throw new InvalidOperationException("Pick one of the ways to connect.");
@@ -427,12 +432,7 @@ public static class WebHost
                 if (u.GamePort is { } port) c.GamePort = port;
                 if (u.GamePassword != null) c.GamePassword = u.GamePassword;
                 if (u.MaxPlayers is { } mp) c.MaxPlayers = mp;
-                if (u.DiscordWebhook != null)
-                {
-                    if (u.DiscordWebhook.Length > 0 && !Upkeep.ValidWebhook(u.DiscordWebhook))
-                        throw new InvalidOperationException("That isn't a Discord webhook URL (Server Settings → Integrations → Webhooks → Copy URL).");
-                    c.DiscordWebhook = u.DiscordWebhook;
-                }
+                if (u.DiscordWebhook != null) c.DiscordWebhook = u.DiscordWebhook;
             });
             _ = mgr.Get(id).Link?.PushSettingsAsync();
             if (u.AllowFastMovement != null) _ = mgr.Get(id).ApplyMovementRulesAsync();
@@ -581,7 +581,8 @@ public static class WebHost
             if (s.IsRunning) throw new InvalidOperationException("Stop the server first.");
             ctx.Features.Get<Microsoft.AspNetCore.Http.Features.IHttpMaxRequestBodySizeFeature>()!.MaxRequestBodySize = 8L << 30;
             var file = Path.Combine(Paths.Cache, $"world-upload-{Guid.NewGuid():n}.zip");
-            await using (var f = File.Create(file)) await ctx.Request.Body.CopyToAsync(f);
+            try { await using var f = File.Create(file); await ctx.Request.Body.CopyToAsync(f); }
+            catch { File.Delete(file); throw; } // closed halfway: gigabytes nobody will ask for again
             return Results.Ok(mgr.RunJob($"Import a world into {s.Config.Name}", async log => { await WorldImport.FromZipAsync(s, file, log); return s.Id; }));
         }));
         one.MapPost("/export-world", (string id) => Try(() =>
@@ -631,9 +632,18 @@ public static class WebHost
     internal static async Task<IResult> Try(Func<Task<IResult>> f)
     {
         try { return await f(); }
-        catch (Exception e) when (e is InvalidOperationException or KeyNotFoundException or IOException)
+        catch (Exception e) when (e is InvalidOperationException or KeyNotFoundException or IOException or UnauthorizedAccessException
+                                       or InvalidDataException or System.ComponentModel.Win32Exception or System.Net.Sockets.SocketException)
         {
             return Results.BadRequest(new { error = e.Message });
+        }
+        catch (OperationCanceledException)
+        {
+            return Results.BadRequest(new { error = "That took too long to answer. Try again in a moment." });
+        }
+        catch (System.Text.Json.JsonException)
+        {
+            return Results.BadRequest(new { error = "HostPilot got an answer it couldn't read. Try again in a moment." });
         }
         catch (HttpRequestException e)
         {

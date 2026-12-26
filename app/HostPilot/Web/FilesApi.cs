@@ -32,11 +32,15 @@ public static class FilesApi
             if (info.Length > MaxEdit) throw new InvalidOperationException("Too big to edit here; download it instead.");
             var bytes = await File.ReadAllBytesAsync(file);
             if (bytes.AsSpan().Contains((byte)0)) throw new InvalidOperationException("That isn't a text file; download it instead.");
-            return Results.Ok(new { text = System.Text.Encoding.UTF8.GetString(bytes) });
+            return Results.Ok(new { text = Words(bytes) });
         }));
         one.MapPut("/files/write", (string id, FileWrite req) => Try(() =>
         {
-            Files.WriteAtomic(Resolve(mgr.Get(id).Dir,req.Path), req.Text);
+            var file = Resolve(mgr.Get(id).Dir, req.Path);
+            // An old settings file that isn't in UTF-8 stays as it is, or its other letters would turn into question marks.
+            if (File.Exists(file) && new FileInfo(file).Length <= MaxEdit && !IsUtf8(File.ReadAllBytes(file)) && req.Text.All(c => c < 256))
+                Files.WriteAtomic(file, System.Text.Encoding.Latin1.GetBytes(req.Text));
+            else Files.WriteAtomic(file, req.Text);
             return Task.FromResult(Results.Ok());
         }));
         one.MapGet("/files/download", (string id, string path) => Try(() =>
@@ -53,8 +57,12 @@ public static class FilesApi
             ctx.Features.Get<IHttpMaxRequestBodySizeFeature>()!.MaxRequestBodySize = 1L << 30;
             var dest = Resolve(mgr.Get(id).Dir,Path.Combine(path ?? "", Path.GetFileName(name)));
             var tmp = dest + ".upload";
-            await using (var f = File.Create(tmp)) await ctx.Request.Body.CopyToAsync(f);
-            Files.MoveOver(tmp, dest);
+            try
+            {
+                await using (var f = File.Create(tmp)) await ctx.Request.Body.CopyToAsync(f);
+                Files.MoveOver(tmp, dest);
+            }
+            catch { File.Delete(tmp); throw; }
             return Results.Ok();
         }));
         one.MapPost("/files/mkdir", (string id, PathRequest req) => Try(() =>
@@ -66,7 +74,9 @@ public static class FilesApi
         {
             var s = mgr.Get(id);
             var (from, to) = (Resolve(s.Dir,req.From), Resolve(s.Dir,req.To));
-            if (File.Exists(to) || Directory.Exists(to)) throw new InvalidOperationException("Something with that name is already there.");
+            if (from == Path.GetFullPath(s.Dir)) throw new InvalidOperationException("Rename the server from Settings instead.");
+            // Only the capitals may differ: then "there already" is the file itself.
+            if (!from.Equals(to, StringComparison.OrdinalIgnoreCase) && (File.Exists(to) || Directory.Exists(to))) throw new InvalidOperationException("Something with that name is already there.");
             Files.Move(from, to);
             return Task.FromResult(Results.Ok());
         }));
@@ -103,6 +113,16 @@ public static class FilesApi
             return Task.FromResult(Results.Ok());
         }));
     }
+
+    static readonly System.Text.UTF8Encoding Strict = new(false, true);
+
+    static bool IsUtf8(byte[] bytes)
+    {
+        try { Strict.GetCharCount(bytes); return true; }
+        catch (System.Text.DecoderFallbackException) { return false; }
+    }
+
+    internal static string Words(byte[] bytes) => (IsUtf8(bytes) ? System.Text.Encoding.UTF8 : System.Text.Encoding.Latin1).GetString(bytes);
 
     /// <summary>A PNG of exactly 64 by 64: Minecraft ignores any other size.</summary>
     internal static bool IsIcon(byte[] png) => png.Length is > 57 and < 256 * 1024 && png.AsSpan(0, 8).SequenceEqual((byte[])[0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A])

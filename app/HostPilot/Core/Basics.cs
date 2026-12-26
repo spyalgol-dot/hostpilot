@@ -33,12 +33,21 @@ public static class Paths
     public static string NewServerDir(string name)
     {
         var slug = Regex.Replace(name.Trim().ToLowerInvariant(), "[^a-z0-9]+", "-").Trim('-');
+        // Short: Windows allows 260 letters for a whole path, and mods bring long ones.
+        if (slug.Length > 40) slug = slug[..40].Trim('-');
         if (slug.Length == 0) slug = "server";
-        var dir = Path.Combine(Servers, slug);
-        for (var i = 2; Directory.Exists(dir); i++) dir = Path.Combine(Servers, $"{slug}-{i}");
-        Directory.CreateDirectory(dir);
-        return dir;
+        // Names Windows keeps for itself: no folder can be called "con".
+        if (Regex.IsMatch(slug, "^(con|prn|aux|nul|com[0-9]|lpt[0-9])$")) slug = "server-" + slug;
+        lock (NewDir) // two at once would be given the same one
+        {
+            var dir = Path.Combine(Servers, slug);
+            for (var i = 2; Directory.Exists(dir) || File.Exists(dir); i++) dir = Path.Combine(Servers, $"{slug}-{i}");
+            Directory.CreateDirectory(dir);
+            return dir;
+        }
     }
+
+    static readonly object NewDir = new();
 }
 
 public static class Json
@@ -94,7 +103,9 @@ public static class Files
     static readonly object[] Writing = Enumerable.Range(0, 64).Select(_ => new object()).ToArray();
 
     /// <summary>The new text or the old one, never half of it: also when the power goes out, or two parts of HostPilot save the same file.</summary>
-    public static void WriteAtomic(string path, string text)
+    public static void WriteAtomic(string path, string text) => WriteAtomic(path, System.Text.Encoding.UTF8.GetBytes(text));
+
+    public static void WriteAtomic(string path, byte[] bytes)
     {
         path = Path.GetFullPath(path);
         var tmp = path + ".tmp";
@@ -104,7 +115,7 @@ public static class Files
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
             using (var f = File.Create(tmp))
             {
-                f.Write(System.Text.Encoding.UTF8.GetBytes(text));
+                f.Write(bytes);
                 f.Flush(true); // on the disk before it takes the old one's place
             }
             MoveOver(tmp, path);
