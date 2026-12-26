@@ -15,6 +15,7 @@ public static class Program
 
     public static async Task<int> Main(string[] args)
     {
+        PlainNumbers.Use();
         try
         {
             return args.FirstOrDefault() switch

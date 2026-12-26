@@ -149,7 +149,7 @@ public static class ModsApi
                 Packs.Add(s, file, new Progress<string>());
                 return Results.Ok();
             }
-            finally { Directory.Delete(dir, true); }
+            finally { Files.TryDeleteFolder(dir); }
         }));
         one.MapPost("/packs/{file}/enabled", (string id, string file, EnabledRequest req) => Try(() =>
         {

@@ -98,7 +98,7 @@ public static class UuidMigration
                 log.Report($"Kept {Path.GetFileName(to)}: it's newer than {Path.GetFileName(from)}.");
                 continue;
             }
-            File.Move(from, to, overwrite: true);
+            Files.MoveOver(from, to);
             moved++;
         }
         foreach (var l in lists.Select(l => Path.Combine(s.Dir, l)).Where(File.Exists))

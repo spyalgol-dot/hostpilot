@@ -446,7 +446,7 @@ public static partial class MoveIn
             {
                 var on = fits && (a.Known || r.TurnOnUnknown) || a.File.EndsWith(".disabled", StringComparison.OrdinalIgnoreCase);
                 if (!on) off.Add(a.File);
-                File.Move(Path.Combine(server, addonDir, a.File), Path.Combine(dir, addonDir, on ? a.File : a.File + ".disabled"), true);
+                Files.MoveOver(Path.Combine(server, addonDir, a.File), Path.Combine(dir, addonDir, on ? a.File : a.File + ".disabled"));
             }
             if (off.Count > 0)
                 notes.Add(fits ? $"Switched off until you've checked them, because Modrinth doesn't know these files: {string.Join(", ", off)}. Turn on the ones you trust on the {(plugins ? "Plugins" : "Mods")} page."
@@ -454,7 +454,7 @@ public static partial class MoveIn
             foreach (var d in plugins ? new[] { "plugins", "config" } : ["config", "defaultconfigs"]) MoveAll(Path.Combine(server, d), Path.Combine(dir, d));
             if (plugins)
                 foreach (var f in new[] { "bukkit.yml", "spigot.yml", "paper.yml", "purpur.yml", "commands.yml", "permissions.yml" })
-                    if (File.Exists(Path.Combine(server, f))) File.Move(Path.Combine(server, f), Path.Combine(dir, f), true);
+                    if (File.Exists(Path.Combine(server, f))) Files.MoveOver(Path.Combine(server, f), Path.Combine(dir, f));
             if (plugins) notes.AddRange(Tame(dir));
         }
         else if (found.Addons.Count > 0) notes.Add($"The {found.AddonDir} from the {found.Was} server don't run on {ServerTypes.Get(r.Loader).Name}, so they stayed behind.");
@@ -463,19 +463,19 @@ public static partial class MoveIn
         var from = At(move.Dir, r.World);
         foreach (var (suffix, inside) in Dimensions)
             if (r.World.Length > 0 && Directory.Exists(Path.Combine(from + suffix, inside)) && !Directory.Exists(Path.Combine(from, inside)))
-                Directory.Move(Path.Combine(from + suffix, inside), Path.Combine(from, inside));
-        Directory.Move(from, Path.Combine(dir, "world"));
+                Files.Move(Path.Combine(from + suffix, inside), Path.Combine(from, inside));
+        Files.Move(from, Path.Combine(dir, "world"));
         // Plugins like Multiverse have worlds of their own beside the main one.
         if (plugins && same)
             foreach (var w in found.Worlds.Where(w => w.Folder != r.World && w.Folder.Length > 0))
             {
                 var to = Path.Combine(dir, Path.GetFileName(w.Folder));
-                if (!Directory.Exists(to)) Directory.Move(At(move.Dir, w.Folder), to);
+                if (!Directory.Exists(to)) Files.Move(At(move.Dir, w.Folder), to);
             }
 
         foreach (var f in new[] { "whitelist.json", "banned-players.json", "banned-ips.json", "usercache.json" }.Concat(r.KeepOps ? ["ops.json"] : []))
-            if (List(Path.Combine(server, f)).Count > 0) File.Move(Path.Combine(server, f), Path.Combine(dir, f), true);
-        if (File.Exists(Path.Combine(server, "server-icon.png"))) File.Move(Path.Combine(server, "server-icon.png"), Path.Combine(dir, "server-icon.png"), true);
+            if (List(Path.Combine(server, f)).Count > 0) Files.MoveOver(Path.Combine(server, f), Path.Combine(dir, f));
+        if (File.Exists(Path.Combine(server, "server-icon.png"))) Files.MoveOver(Path.Combine(server, "server-icon.png"), Path.Combine(dir, "server-icon.png"));
 
         var props = PropertiesFile.Load(Path.Combine(dir, "server.properties"));
         foreach (var (key, allowed) in Settings)
@@ -493,7 +493,7 @@ public static partial class MoveIn
             if (f.EndsWith(".jar", StringComparison.OrdinalIgnoreCase)) continue; // the ones that come along were moved already
             var dest = Path.Combine(to, Path.GetRelativePath(from, f));
             Directory.CreateDirectory(Path.GetDirectoryName(dest)!);
-            File.Move(f, dest, true);
+            Files.MoveOver(f, dest);
         }
     }
 

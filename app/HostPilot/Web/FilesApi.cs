@@ -67,7 +67,7 @@ public static class FilesApi
             var s = mgr.Get(id);
             var (from, to) = (Resolve(s.Dir,req.From), Resolve(s.Dir,req.To));
             if (File.Exists(to) || Directory.Exists(to)) throw new InvalidOperationException("Something with that name is already there.");
-            if (Directory.Exists(from)) Directory.Move(from, to); else File.Move(from, to);
+            Files.Move(from, to);
             return Task.FromResult(Results.Ok());
         }));
         one.MapPost("/files/delete", (string id, PathRequest req) => Try(() =>

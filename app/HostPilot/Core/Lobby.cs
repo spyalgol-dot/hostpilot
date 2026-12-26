@@ -58,7 +58,7 @@ public static partial class Lobby
     {
         var fresh = Path.Combine(dir, Jar + ".new");
         await Http.DownloadAsync(build.Url, fresh, build.Checksum, log, ct);
-        File.Move(fresh, Path.Combine(dir, Jar), true);
+        Files.MoveOver(fresh, Path.Combine(dir, Jar));
     }
 
     /// <summary>

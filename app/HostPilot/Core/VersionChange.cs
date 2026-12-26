@@ -149,10 +149,10 @@ public static class VersionChange
                 if (name == "user_jvm_args.txt" && File.Exists(here)) continue;
                 if (Path.Exists(here))
                 {
-                    Directory.Move(here, Path.Combine(Old(s), name));
+                    Files.Move(here, Path.Combine(Old(s), name));
                     moved.Add(name);
                 }
-                Directory.Move(item, here);
+                Files.Move(item, here);
                 added.Add(name);
             }
             s.UpdateConfig(x =>
@@ -177,7 +177,7 @@ public static class VersionChange
                 if (Directory.Exists(here)) Directory.Delete(here, true);
                 else File.Delete(here);
             }
-            foreach (var name in moved) Directory.Move(Path.Combine(Old(s), name), Path.Combine(s.Dir, name));
+            foreach (var name in moved) Files.Move(Path.Combine(Old(s), name), Path.Combine(s.Dir, name));
             s.UpdateConfig(x => (x.McVersion, x.LoaderVersion, x.LaunchArgs, x.JavaPath) = before);
             if (undo != null) ModUpdates.WriteNote(s, undo);
         }, log, ct);
@@ -186,7 +186,6 @@ public static class VersionChange
     static void Clean(ServerInstance s)
     {
         foreach (var dir in new[] { New(s), Old(s) })
-            try { if (Directory.Exists(dir)) Directory.Delete(dir, true); }
-            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { } // the next change clears it
+            Files.TryDeleteFolder(dir); // or the next change does
     }
 }

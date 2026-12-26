@@ -17,7 +17,7 @@ public sealed partial class ServerInstance
     public string Id { get; }
     public string Dir { get; }
     public ServerConfig Config { get; private set; }
-    public ServerState State { get; private set; } = ServerState.Stopped;
+    public ServerState State { get; internal set; } = ServerState.Stopped;
     public string? Error { get; private set; }
     public List<string> Players { get; private set; } = [];
     public double Cpu { get; private set; }
@@ -44,7 +44,9 @@ public sealed partial class ServerInstance
     LogTail? _tail;
     SleepListener? _sleeper;
     DateTime? _emptySince;
-    bool _stopRequested;
+    volatile bool _stopRequested;
+    int _startNumber;
+    readonly SemaphoreSlim _preparing = new(1, 1);
     bool _readyAnnounced;
     volatile bool _restarting;
     TimeSpan _lastCpu;
@@ -61,11 +63,19 @@ public sealed partial class ServerInstance
         Performance = new PerfHistory(dir);
         ChatLog = new LineLog(Path.Combine(dir, ".hostpilot", "chat.jsonl"));
         CommandLog = new LineLog(Path.Combine(dir, ".hostpilot", "commands.jsonl"));
-        WorldFiles.Recover(this); // the PC was switched off while a world was being swapped
+        try { Recover(); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidOperationException) { Error = e.Message; } // tried again before it starts
         Shared = SharedWorld.Load(this);
         Asks = new JoinAsks(this);
         Scripts = new ScriptHost(this);
         Scripts.LoadAll();
+    }
+
+    /// <summary>Puts the world back when the PC was switched off in the middle of a restore, or while a shared world was being swapped.</summary>
+    void Recover()
+    {
+        Backups.Recover(this);
+        WorldFiles.Recover(this);
     }
 
     public ScriptHost Scripts { get; }
@@ -86,7 +96,18 @@ public sealed partial class ServerInstance
     /// <summary>HostPilot started it only to see whether it works (SafeChange), and handles a crash itself.</summary>
     internal bool Trying { get; set; }
     /// <summary>In the middle of a <see cref="SafeChange"/>: a shared world stays with this PC until that's over.</summary>
-    internal bool Changing { get; set; }
+    internal bool Changing { get; private set; }
+    /// <summary>Marks the start of a <see cref="SafeChange"/>; false when one is on already.</summary>
+    internal bool BeginChange()
+    {
+        lock (_gate) return !Changing && (Changing = true);
+    }
+    internal void EndChange()
+    {
+        lock (_gate) Changing = false;
+    }
+    /// <summary>When the schedule was last looked at, so a minute that comes late doesn't skip anything.</summary>
+    internal DateTime? ScheduleSeen { get; set; }
     /// <summary>Windows is shutting down: servers that stop now were on, and none restarts.</summary>
     internal static volatile bool PcEnding;
 
@@ -252,25 +273,26 @@ public sealed partial class ServerInstance
             return;
         }
         StopSleeping();
+        int mine;
         lock (_gate)
         {
             if (_work != null || State is ServerState.Starting or ServerState.Running or ServerState.Stopping) return;
+            mine = ++_startNumber;
             State = ServerState.Starting;
             _stopRequested = false;
             Error = null;
             _readyAnnounced = false;
         }
         Push();
+        await _preparing.WaitAsync(); // Stop and Start again while the first one is still downloading: never two at once
         try
         {
+            CalledOff(mine);
+            Recover();
             if (!IsMinecraft)
             {
-                if (Game.Id == Games.Lobby)
-                {
-                    await Lobby.PrepareAsync(this, new Progress<string>(m => AppendLog([$"[HostPilot] {m}"])));
-                    if (State != ServerState.Starting) return; // Stop was pressed meanwhile
-                }
-                StartGame();
+                if (Game.Id == Games.Lobby) await Lobby.PrepareAsync(this, new Lines(m => AppendLog([$"[HostPilot] {m}"])));
+                StartGame(mine);
                 return;
             }
             if (Files.IsLocked(Path.Combine(WorldDir, "session.lock")))
@@ -278,23 +300,19 @@ public sealed partial class ServerInstance
             if (Shared is { } shared)
             {
                 await shared.BeforeStartAsync();
-                if (State != ServerState.Starting) // Stop was pressed while the world was on its way
-                {
-                    if (!Changing) _ = shared.AfterStopAsync();
-                    return;
-                }
+                CalledOff(mine);
             }
-            await Lobby.PrepareServerAsync(this, new Progress<string>(m => AppendLog([$"[HostPilot] {m}"])));
+            await Lobby.PrepareServerAsync(this, new Lines(m => AppendLog([$"[HostPilot] {m}"])));
             var props = Props();
             var port = props.GetInt("server-port", 25565);
             if (!Net.PortFree(port))
                 throw new InvalidOperationException($"Port {port} is already in use by another server. Change the port in Settings.");
             EnsureRcon(props);
             if (Config.ResetMapOnStart && MapPreset.SavedAt(this) != null)
-                await MapPreset.ResetAsync(this, new Progress<string>(m => AppendLog([$"[HostPilot] {m}"])));
+                await MapPreset.ResetAsync(this, new Lines(m => AppendLog([$"[HostPilot] {m}"])));
 
             var major = await Versions.JavaMajorAsync(Config.McVersion);
-            var java = Config.JavaPath ?? await Java.ResolveAsync(major, new Progress<string>(s => AppendLog([$"[HostPilot] {s}"])));
+            var java = Config.JavaPath ?? await Java.ResolveAsync(major, new Lines(s => AppendLog([$"[HostPilot] {s}"])));
             var psi = new ProcessStartInfo(java) { WorkingDirectory = Dir, UseShellExecute = false, CreateNoWindow = true };
             foreach (var a in Java.Flags(Config.RamMb, major)) psi.ArgumentList.Add(a);
             foreach (var a in Extras.JavaArgs(this)) psi.ArgumentList.Add(a);
@@ -311,27 +329,30 @@ public sealed partial class ServerInstance
                     $"This PC can only spare {freeCommit / 1024.0:0.0} GB of memory and this server needs about {need / 1024.0:0.0} GB to start. " +
                     "Close something, or lower this server's RAM in Settings.");
 
-            var setupLog = new Progress<string>(m => AppendLog([$"[HostPilot] {m}"]));
+            var setupLog = new Lines(m => AppendLog([$"[HostPilot] {m}"]));
             Extras.Prepare(this, setupLog);
             Ranks.Prepare(this);
             await LinkSetup.PrepareAsync(this, setupLog);
             await Skins.PrepareAsync(this, setupLog);
             AppendLog([$"[HostPilot] Starting with Java {major}, {Config.RamMb / 1024.0:0.#} GB RAM…"]);
             StartTail(replayTail: false); // the latest.log there is the last run's: skip it; log4j replaces it and the tail rewinds
-            var proc = Process.Start(psi) ?? throw new InvalidOperationException("Java did not start.");
+            var proc = Launch(mine, () => Process.Start(psi) ?? throw new InvalidOperationException("Java did not start."));
             // Normal on purpose: the host plays on this PC too, and above-normal let chunk bursts and GC on the
             // server steal frames from their own game. The server has spare headroom; the game client doesn't.
             try { proc.PriorityClass = ProcessPriorityClass.Normal; } catch (Exception e) when (e is InvalidOperationException or System.ComponentModel.Win32Exception) { }
-            _proc = proc;
-            NoteStarted(proc);
-            Watch(proc);
             _ = ConnectRconAsync(proc);
             Scripts.Fire("start", _ => []);
+        }
+        catch (CalledOffException)
+        {
+            AppendLog(["[HostPilot] Stopped before it had started."]);
+            if (!Changing && Shared is { } shared) _ = shared.AfterStopAsync(); // the world was fetched for nothing: let the others have it
         }
         catch (Exception e)
         {
             lock (_gate)
             {
+                if (mine != _startNumber) return; // stopped by now, and perhaps started again: this one's trouble is old news
                 State = ServerState.Stopped;
                 Error = e.Message;
             }
@@ -339,10 +360,40 @@ public sealed partial class ServerInstance
             Push();
             if (!Changing && Shared is { } shared) _ = shared.AfterStopAsync(); // it may have taken the world already: let the others have it
         }
+        finally { _preparing.Release(); }
+    }
+
+    /// <summary>Stop was pressed while the server was still being prepared.</summary>
+    sealed class CalledOffException : Exception;
+
+    void CalledOff(int start)
+    {
+        lock (_gate) if (start != _startNumber) throw new CalledOffException();
+    }
+
+    /// <summary>Starts the program, unless Stop came first. From here on Stop finds a process to stop.</summary>
+    Process Launch(int start, Func<Process> run)
+    {
+        Process p;
+        lock (_gate)
+        {
+            if (start != _startNumber) throw new CalledOffException();
+            _proc = p = run();
+        }
+        Quietly("Noting that the server is on", () => NoteStarted(p)); // it runs, whatever the disk says
+        Watch(p);
+        return p;
+    }
+
+    /// <summary>Bookkeeping that mustn't stop what comes after it.</summary>
+    void Quietly(string what, Action work)
+    {
+        try { work(); }
+        catch (Exception e) { ServerManager.NoteProblem($"{Config.Name}, {what}: {e.Message}"); }
     }
 
     /// <summary>Another game's server: its exe straight from the folder, in a hidden console (for Ctrl+C on stop).</summary>
-    void StartGame()
+    void StartGame(int start)
     {
         var game = Game;
         var exe = Path.Combine(Dir, game.Exe);
@@ -382,11 +433,8 @@ public sealed partial class ServerInstance
         StartTail(replayTail: false);
         Process proc;
         lock (ConsoleCtrl.Gate) // never while HostPilot is ignoring Ctrl+C: the server would inherit that
-            proc = Process.Start(psi) ?? throw new InvalidOperationException($"{game.Name} did not start.");
+            proc = Launch(start, () => Process.Start(psi) ?? throw new InvalidOperationException($"{game.Name} did not start."));
         try { proc.PriorityClass = ProcessPriorityClass.Normal; } catch (Exception e) when (e is InvalidOperationException or System.ComponentModel.Win32Exception) { }
-        _proc = proc;
-        NoteStarted(proc);
-        Watch(proc);
         _ = MarkUpLaterAsync(proc);
     }
 
@@ -408,7 +456,7 @@ public sealed partial class ServerInstance
         Push();
         if (_readyAnnounced) return;
         _readyAnnounced = true;
-        _ = Upkeep.DiscordAsync(this, "🟢 The server is up.");
+        if (!Trying) _ = Upkeep.DiscordAsync(this, "🟢 The server is up.");
     }
 
     /// <summary>Asks the server to save and shut down: "stop" for Minecraft, the game's own command where it takes one (Ctrl+C while that isn't up yet), Ctrl+C for the rest.</summary>
@@ -438,29 +486,51 @@ public sealed partial class ServerInstance
             Push();
             return;
         }
-        var p = _proc;
-        if (p == null || p.HasExited)
+        Process? p;
+        var patience = 90;
+        lock (_gate)
         {
-            State = ServerState.Stopped;
-            if (!PcEnding) MarkOn(false); // it had crashed and was about to restart
-            Push();
-            return;
+            _stopRequested = true;
+            p = _proc is { HasExited: false } on ? on : null;
+            if (p == null)
+            {
+                _startNumber++; // still being prepared, or about to restart after a crash: not any more
+                State = ServerState.Stopped;
+            }
+            else
+            {
+                if (State == ServerState.Starting) patience = 180; // it only listens once the world is there
+                State = ServerState.Stopping;
+            }
         }
-        _stopRequested = true;
-        State = ServerState.Stopping;
+        if (p == null && !PcEnding) Quietly("Noting that the server is off", () => MarkOn(false));
         Push();
-        try { await RequestStopAsync(p); }
-        catch (Exception) { /* not reachable yet: fall through to the kill timer */ }
-        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(90));
+        if (p == null) return;
+        using var over = new CancellationTokenSource();
+        _ = AskToStopAsync(p, over.Token);
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(patience));
         try { await p.WaitForExitAsync(timeout.Token); }
         catch (OperationCanceledException)
         {
-            AppendLog(["[HostPilot] Server did not stop in 90 s; killing it."]);
-            p.Kill(entireProcessTree: true);
+            AppendLog([$"[HostPilot] Server did not stop in {patience} s; killing it."]);
+            try { p.Kill(entireProcessTree: true); }
+            catch (Exception e) when (e is InvalidOperationException or System.ComponentModel.Win32Exception or AggregateException) { AppendLog([$"[HostPilot] Killing it: {e.Message}"]); }
         }
+        over.Cancel();
         // Java has exited, but the watcher may not have marked it Stopped yet; Restart's start would see
         // "Stopping" and quietly do nothing (found 2026-10-28: Restart left servers off).
         await _exited.WaitAsync(TimeSpan.FromSeconds(10)).ContinueWith(_ => { });
+    }
+
+    /// <summary>Keeps asking until the server hears it: while it's still starting there's nothing to talk to yet. One that hangs never answers, so nobody waits for this.</summary>
+    async Task AskToStopAsync(Process p, CancellationToken over)
+    {
+        while (!over.IsCancellationRequested && !p.HasExited)
+        {
+            try { await RequestStopAsync(p); return; }
+            catch (Exception) { /* not reachable yet */ }
+            await Task.Delay(1000, over).ContinueWith(_ => { });
+        }
     }
 
     public async Task RestartAsync()
@@ -483,14 +553,21 @@ public sealed partial class ServerInstance
 
     async Task OnExitAsync(Process p, TaskCompletionSource bookkept)
     {
+        try { await ExitedAsync(p, bookkept); }
+        catch (Exception e) { ServerManager.NoteProblem($"{Config.Name}, after it stopped: {e}"); }
+        finally { bookkept.TrySetResult(); }
+    }
+
+    async Task ExitedAsync(Process p, TaskCompletionSource bookkept)
+    {
         await p.WaitForExitAsync();
         int? code = null;
         try { code = p.ExitCode; } catch (InvalidOperationException) { }
         _rcon?.Dispose();
         _rcon = null;
-        (Link as IDisposable)?.Dispose();
+        Quietly("Closing the live view", () => (Link as IDisposable)?.Dispose());
         Link = null;
-        if (File.Exists(PidFile)) File.Delete(PidFile);
+        Quietly("Clearing the process note", () => File.Delete(PidFile));
         Players = [];
         var (restart, restarting) = (false, _restarting);
         lock (_gate)
@@ -508,12 +585,12 @@ public sealed partial class ServerInstance
                 restart = Config.AutoRestart && _crashes.Count <= 3 && !PcEnding && !Trying;
             }
             var pcWentDown = PcEnding || !_stopRequested && EndedByWindows(code);
-            if (!restart && !pcWentDown) MarkOn(false);
-            if (State == ServerState.Crashed && !pcWentDown && !Trying) Notices.Crashed(this, restart);
+            if (!restart && !pcWentDown) Quietly("Noting that the server is off", () => MarkOn(false));
+            if (State == ServerState.Crashed && !pcWentDown && !Trying) Quietly("Telling about the crash", () => Notices.Crashed(this, restart));
         }
         AppendLog([$"[HostPilot] {(State == ServerState.Crashed ? Error : "Server stopped.")}"]);
         if (BotPlayer.ServerId == Id) BotPlayer.Stop(); // it comes back when the server runs again and someone joins
-        _ = Upkeep.DiscordAsync(this, State == ServerState.Crashed ? $"💥 {Error}" : "🔴 The server stopped.");
+        if (!Trying) _ = Upkeep.DiscordAsync(this, State == ServerState.Crashed ? $"💥 {Error}" : "🔴 The server stopped.");
         Push();
         Scripts.Fire("stop", r => [r.Wrap(State == ServerState.Crashed)]);
         bookkept.TrySetResult();
@@ -567,6 +644,16 @@ public sealed partial class ServerInstance
         Push();
     }
 
+    /// <summary>The server is being removed: nothing listens on its port or starts it any more.</summary>
+    internal IDisposable Retire()
+    {
+        var hold = Exclusive("deleting it");
+        lock (_gate) _startNumber++;
+        Interlocked.Exchange(ref _sleeper, null)?.Dispose();
+        _tail?.Dispose();
+        return hold;
+    }
+
     /// <summary>True if it was asleep.</summary>
     bool StopSleeping()
     {
@@ -610,7 +697,10 @@ public sealed partial class ServerInstance
             try
             {
                 var props = Props();
-                _rcon = await RconClient.ConnectAsync("127.0.0.1", props.GetInt("rcon.port", 25575), props.Get("rcon.password") ?? "");
+                var rcon = await RconClient.ConnectAsync("127.0.0.1", props.GetInt("rcon.port", 25575), props.Get("rcon.password") ?? "");
+                if (p.HasExited || p != _proc) { rcon.Dispose(); return; }
+                _rcon = rcon;
+                if (_stopRequested) return; // it only came up to be stopped: nothing to announce or set up
                 lock (_gate)
                     if (State == ServerState.Starting) State = ServerState.Running;
                 Push();
@@ -619,7 +709,7 @@ public sealed partial class ServerInstance
                 if (!_readyAnnounced)
                 {
                     _readyAnnounced = true;
-                    _ = Upkeep.DiscordAsync(this, "🟢 The server is up.");
+                    if (!Trying) _ = Upkeep.DiscordAsync(this, "🟢 The server is up.");
                     Scripts.Fire("ready", _ => []);
                     // An imported or reset world brings its own game rules; only touch them when the setting is on.
                     if (Config.AllowFastMovement) _ = ApplyMovementRulesAsync();
@@ -653,11 +743,11 @@ public sealed partial class ServerInstance
         {
             return await rcon.CommandAsync(command);
         }
-        catch (IOException)
+        catch (Exception e) when (e is IOException or ObjectDisposedException)
         {
             rcon.Dispose();
-            _rcon = null;
-            if (_proc is { HasExited: false } p) _ = ConnectRconAsync(p);
+            // Several commands can fail together: only the first one connects again.
+            if (Interlocked.CompareExchange(ref _rcon, null, rcon) == rcon && _proc is { HasExited: false } p) _ = ConnectRconAsync(p);
             throw new InvalidOperationException("Lost the connection to the server; reconnecting.");
         }
     }
@@ -893,7 +983,7 @@ public sealed partial class ServerInstance
             }
             else
             {
-                if (l.Contains("Stopping the server")) _stopRequested = true; // /stop typed in-game or in the console
+                if (SaysStopping(l)) _stopRequested = true; // /stop typed in-game or in the console
                 if (l.Contains("]: Done (") && State == ServerState.Starting)
                 {
                     State = ServerState.Running;
@@ -924,6 +1014,16 @@ public sealed partial class ServerInstance
                 _ = RefreshPlayersAsync();
         }
         _hub.Broadcast(new { t = "log", id = Id, lines });
+    }
+
+    /// <summary>The server's own word that someone typed /stop. Not a player saying the same in chat: that would hide a crash.</summary>
+    internal static bool SaysStopping(string line)
+    {
+        var at = line.IndexOf("]: ", StringComparison.Ordinal);
+        if (at < 0) return false;
+        var said = line.AsSpan(at + 3).TrimEnd();
+        if (said.SequenceEqual("Stopping the server")) return true;
+        return said.StartsWith("[") && said.EndsWith(": Stopping the server]") && !said[1..^1].ContainsAny("[]<>"); // [Steve: Stopping the server]
     }
 
     [System.Text.RegularExpressions.GeneratedRegex(@"\]: (\.?\w{1,16}) has (?:made the advancement|completed the challenge|reached the goal) \[(.+)\]$")]

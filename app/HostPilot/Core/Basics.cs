@@ -119,6 +119,22 @@ public static class Files
             catch (Exception e) when (tries < 12 && (e is UnauthorizedAccessException || e is IOException and not (FileNotFoundException or DirectoryNotFoundException))) { Thread.Sleep(20 * tries); }
     }
 
+    /// <summary>Moves a file or a whole folder to a name that's free. A folder can't move while a scanner has one file in it open, so this waits a little too.</summary>
+    public static void Move(string from, string to)
+    {
+        for (var tries = 1; ; tries++)
+            try { Directory.Move(from, to); return; } // moves a file too
+            catch (Exception e) when (tries < 12 && (e is UnauthorizedAccessException or IOException) && Path.Exists(from) && !Path.Exists(to)) { Thread.Sleep(20 * tries); }
+    }
+
+    /// <summary>Clears a work folder of ours. What a scanner still holds stays behind until the next time: tidying up never makes finished work fail.</summary>
+    public static bool TryDeleteFolder(string dir)
+    {
+        for (var tries = 1; ; tries++)
+            try { if (Directory.Exists(dir)) Directory.Delete(dir, true); return true; }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { if (tries == 4) return false; Thread.Sleep(30 * tries); }
+    }
+
     /// <summary>True while a running Minecraft server holds the world's session.lock.</summary>
     public static bool IsLocked(string path)
     {
@@ -257,6 +273,22 @@ public static class Http
             catch (Exception e) when (tries < 10 && (e is IOException or UnauthorizedAccessException)) { await Task.Delay(300, ct); }
         }
     }
+}
+
+/// <summary>Progress lines passed on at once and in order. .NET's own Progress hands each to another thread, where they can overtake each other.</summary>
+public sealed class Lines(Action<string> to) : IProgress<string>
+{
+    public void Report(string value) => to(value);
+}
+
+/// <summary>
+/// Numbers and dates the same on every PC. A German Windows writes 1,5, and some count years or write digits their own
+/// way: none of that may end up in a server's settings, a command or a file name. The panel shows people their own way.
+/// </summary>
+public static class PlainNumbers
+{
+    public static void Use() => System.Globalization.CultureInfo.CurrentCulture = System.Globalization.CultureInfo.DefaultThreadCurrentCulture =
+        System.Globalization.CultureInfo.InvariantCulture;
 }
 
 public static class SystemInfo

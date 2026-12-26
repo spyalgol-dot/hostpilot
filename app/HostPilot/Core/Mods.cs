@@ -274,7 +274,7 @@ public static class Mods
             await Http.DownloadAsync((string)file["url"]!, temp, hash, null, ct);
             var id = About(temp, ServerTypes.AddonDir(s.Config) == "plugins").id;
             foreach (var old in List(s).Where(m => m.File == name || m.File == name + ".disabled" || (id != null && m.Id == id)).ToList()) Retire(s, old.File);
-            File.Move(temp, Path.Combine(ModsDir(s), name), true);
+            Files.MoveOver(temp, Path.Combine(ModsDir(s), name));
         }
         return left;
     }
@@ -293,7 +293,7 @@ public static class Mods
         var dest = Path.Combine(Paths.Backups, s.Id, "removed-mods");
         Directory.CreateDirectory(dest);
         var kept = Path.Combine(dest, $"{DateTime.Now:yyyyMMdd-HHmmss}-{Path.GetFileName(src)}");
-        File.Move(src, kept, true);
+        Files.MoveOver(src, kept);
         return kept;
     }
 
@@ -302,7 +302,7 @@ public static class Mods
         var src = SafeFile(s, file);
         var dest = enabled ? src.EndsWith(".disabled") ? src[..^".disabled".Length] : src
                            : src.EndsWith(".disabled") ? src : src + ".disabled";
-        if (dest != src) File.Move(src, dest);
+        if (dest != src) Files.Move(src, dest);
     }
 
     static string SafeFile(ServerInstance s, string file)

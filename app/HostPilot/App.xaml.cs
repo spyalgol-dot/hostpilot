@@ -26,6 +26,7 @@ public partial class App : Application
     protected override async void OnStartup(StartupEventArgs e)
     {
         ShutdownMode = ShutdownMode.OnExplicitShutdown;
+        PlainNumbers.Use();
         // The window is only a frame around WebView2: no Direct3D device needed to draw it.
         System.Windows.Media.RenderOptions.ProcessRenderMode = System.Windows.Interop.RenderMode.SoftwareOnly;
         // Never vanish silently: say what broke and keep a log to send.

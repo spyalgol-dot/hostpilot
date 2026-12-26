@@ -77,7 +77,7 @@ public static class Packs
             var file = await Modrinth.InstallAsync(v, stage, ct);
             return Take(s, Path.Combine(stage, file), log);
         }
-        finally { Directory.Delete(stage, true); }
+        finally { Files.TryDeleteFolder(stage); }
     }
 
     /// <summary>Adds a data pack from a zip the host picked.</summary>
@@ -109,7 +109,7 @@ public static class Packs
         var name = Path.GetFileName(from);
         if (File.Exists(Path.Combine(On(s), name)) || File.Exists(Path.Combine(Off(s), name))) throw new InvalidOperationException("That's already there.");
         Directory.CreateDirectory(On(s));
-        File.Move(from, Path.Combine(On(s), name));
+        Files.Move(from, Path.Combine(On(s), name));
         log.Report($"Added the data pack {name}.");
         return name;
     }
@@ -127,7 +127,7 @@ public static class Packs
         var to = Path.Combine(on ? On(s) : Off(s), file);
         if (from == to) return;
         Directory.CreateDirectory(Path.GetDirectoryName(to)!);
-        Directory.Move(from, to); // moves a file too
+        Files.Move(from, to); // moves a file too
     }
 
     /// <summary>Takes a data pack out of the world and keeps it with the server's backups.</summary>
@@ -137,7 +137,7 @@ public static class Packs
         var dir = Path.Combine(Paths.Backups, s.Id, "removed-packs");
         Directory.CreateDirectory(dir);
         var to = Path.Combine(dir, $"{DateTime.Now:yyyyMMdd-HHmmss}-{file}");
-        if (File.Exists(from)) File.Move(from, to, true);
+        if (File.Exists(from)) Files.MoveOver(from, to);
         else
         {
             WorldImport.Copy(from, to); // a folder can't move to another drive
@@ -195,7 +195,7 @@ public static class Packs
                 await using var f = File.OpenRead(zip);
                 sha1 = Convert.ToHexString(await SHA1.HashDataAsync(f, ct)).ToLowerInvariant();
             }
-            finally { Directory.Delete(stage, true); }
+            finally { Files.TryDeleteFolder(stage); }
         }
         Write(s, url, sha1, required, prompt);
         return "Everyone who joins is offered the resource pack from the next start.";

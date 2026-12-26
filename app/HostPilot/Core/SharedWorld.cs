@@ -278,7 +278,7 @@ public sealed partial class SharedWorld
             if (mine == null) continue;
             Directory.CreateDirectory(cache!);
             await File.WriteAllBytesAsync(mine + ".part", data, ct);
-            File.Move(mine + ".part", mine, true);
+            Files.MoveOver(mine + ".part", mine);
         }
         return list.OrderBy(k => k.Age).ToList();
     }
@@ -385,11 +385,11 @@ public sealed partial class SharedWorld
         }, log, ct);
         log.Report("Putting the world in place…");
         await Task.Run(() => WorldFiles.Swap(_s, v.Files, have, FetchDir), CancellationToken.None);
-        Directory.Delete(FetchDir, true);
-        UseSettings(_s, v);
-        _note.Base = v.Id;
+        _note.Base = v.Id; // first of all: from here on this PC has that version, whatever happens below
         _note.Conflict = false;
         Save();
+        Files.TryDeleteFolder(FetchDir);
+        UseSettings(_s, v);
         ReadHere(CancellationToken.None);
     }
 
@@ -531,7 +531,7 @@ public sealed partial class SharedWorld
             // Copied above, or in storage already (then it's never opened).
             await CommitAsync(world, path => Path.Combine(temp, world[path].Hash), newest, log, ct);
         }
-        finally { if (Directory.Exists(temp)) Directory.Delete(temp, true); }
+        finally { Files.TryDeleteFolder(temp); }
     }
 
     static void CopyShared(string from, string to)
@@ -629,6 +629,13 @@ public sealed partial class SharedWorld
         if (newest.Count == 0 || newest[0].Version is not { } v || v.Id == _note.Base) return;
         if (Unfit(v) is { } why) throw new InvalidOperationException(why);
         var here = await Task.Run(() => ReadHere(ct), ct);
+        if (here.Count > 0 && Same(here, v)) // it's here already, HostPilot was only closed before it could note that
+        {
+            _note.Base = v.Id;
+            Save();
+            UseSettings(_s, v);
+            return;
+        }
         if (here.Count > 0 && !(Base() is { } b && Same(here, b)))
         {
             _note.Conflict = true;
@@ -954,7 +961,7 @@ public sealed partial class SharedWorld
     }
 
     bool SameAs(JoinRequest r) => r.Code == null ? _note.Folder != null && string.Equals(_note.Folder, r.Folder, StringComparison.OrdinalIgnoreCase)
-        : _note.Folder == null && SharedKeys.Load(_s.Id) is var k && ReadCode(r.Code) is var c && (k.Endpoint, k.Bucket, k.Prefix) == (c.Endpoint, c.Bucket, c.Prefix);
+        : _note.Folder == null && SharedKeys.Has(_s.Id) && SharedKeys.Load(_s.Id) is var k && ReadCode(r.Code) is var c && (k.Endpoint, k.Bucket, k.Prefix) == (c.Endpoint, c.Bucket, c.Prefix);
 
     /// <summary>Stops sharing on this PC. The world here stays, and so does the group's copy.</summary>
     public async Task LeaveAsync()
@@ -967,7 +974,7 @@ public sealed partial class SharedWorld
             try { await _store.DeleteAsync(MyKey); }
             catch (Exception e) when (Unreachable(e)) { /* the note goes stale by itself */ }
             _note.Hosting = _claimed = false; // a minute check that's waiting has nothing left to do
-            foreach (var d in new[] { CacheDir, FetchDir }) if (Directory.Exists(d)) Directory.Delete(d, true);
+            foreach (var d in new[] { CacheDir, FetchDir }) Files.TryDeleteFolder(d);
             File.Delete(NotePath(_s.Dir));
             SharedKeys.Forget(_s.Id);
             _s.Shared = null;
@@ -1015,6 +1022,8 @@ internal static class SharedKeys
     static string At(string serverId) => Path.Combine(Paths.Root, "shared", $"{serverId}.key");
 
     public static void Save(string serverId, BucketStorage.Keys keys) => PcSecret.Write(At(serverId), JsonSerializer.SerializeToUtf8Bytes(keys));
+
+    public static bool Has(string serverId) => File.Exists(At(serverId));
 
     public static BucketStorage.Keys Load(string serverId)
     {

@@ -399,7 +399,7 @@ public static class WebHost
                 try { await Connections.CloseRouterAsync(server, oldPorts); }
                 catch (InvalidOperationException) { server.UpdateConfig(c => c.RouterPortsOpen = false); }
             }
-            if (u.Schedule?.Any(t => !TimeSpan.TryParse(t.Time, out _) || t.Action is not ("restart" or "backup" or "command")) == true)
+            if (u.Schedule?.Any(t => !TimeSpan.TryParse(t.Time, System.Globalization.CultureInfo.InvariantCulture, out _) || t.Action is not ("restart" or "backup" or "command")) == true)
                 throw new InvalidOperationException("Each scheduled job needs a time like 05:00 and an action.");
             mgr.Get(id).UpdateConfig(c =>
             {
