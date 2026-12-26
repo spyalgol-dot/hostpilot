@@ -240,7 +240,7 @@ public static class WebHost
                 return Results.Ok();
             }
             if (!BotPlayer.Installed) throw new InvalidOperationException("The Bot isn't set up on this PC.");
-            if (!BotPlayer.CanJoin(s)) throw new InvalidOperationException("This server checks Minecraft accounts and the Bot doesn't have one. Turn on \"Allow TLauncher players\" first.");
+            if (!BotPlayer.CanJoin(s)) throw new InvalidOperationException("This server checks Minecraft accounts and the Bot doesn't have one. Switch on \"Let TLauncher players in\" on the Friends page first.");
             foreach (var other in mgr.All.Where(o => o != s && o.Config.Bot)) other.UpdateConfig(c => c.Bot = false);
             s.UpdateConfig(c => c.Bot = true);
             BotPlayer.Welcome();
@@ -322,10 +322,7 @@ public static class WebHost
             if (s.Config.Lobby != null && changes.Any(c => c.Key is "online-mode" or "server-ip" && props.Get(c.Key) != c.Value))
                 throw new InvalidOperationException("This server is in a lobby, which checks everyone's Minecraft account. Take it out of the lobby first.");
             // Same rule as picking the connection: no account checks on a public address.
-            if (changes.TryGetValue("online-mode", out var mode) && mode == "false" && props.Get("online-mode") != "false"
-                && Connections.IsPublic(s.Config.Connection))
-                throw new InvalidOperationException("Friends join this server over a public address, so without Minecraft account checks anyone could join as you. " +
-                                                    "Pick Tailscale, ZeroTier or Radmin VPN on the Friends page first.");
+            if (changes.TryGetValue("online-mode", out var mode) && ServerInstance.Unchecked(mode) && !s.Cracked) CheckPrivate(s);
             var oldPorts = s.Ports.Select(p => (p.port, p.proto)).ToList();
             foreach (var (k, v) in changes)
             {
@@ -603,7 +600,18 @@ public static class WebHost
             var s = mgr.Get(id);
             if (s.IsRunning) throw new InvalidOperationException("Stop the server first.");
             if (s.Config.Lobby != null) throw new InvalidOperationException("Take this server out of its lobby first.");
-            return Task.FromResult(Results.Ok(mgr.RunJob($"Move player IDs on {s.Config.Name}", log => UuidMigration.RunAsync(s, req.ToOffline, log)!)));
+            if (req.ToOffline) CheckPrivate(s);
+            return Task.FromResult(Results.Ok(mgr.RunJob($"Move player IDs on {s.Config.Name}", async log =>
+            {
+                using var _ = s.Exclusive("matching everyone's items to their player IDs");
+                var done = await UuidMigration.RunAsync(s, req.ToOffline, log);
+                // The server's own setting last: when the IDs couldn't be matched, everything stays the way it was.
+                var props = s.Props();
+                props.Set("online-mode", req.ToOffline ? "false" : "true");
+                props.Save(Path.Combine(s.Dir, "server.properties"));
+                s.Push();
+                return done;
+            })));
         }));
         PlayerApi.MapPlayers(one, mgr);
         ModsApi.Map(app, one, mgr);
@@ -627,6 +635,14 @@ public static class WebHost
         servers = mgr.All.Select(s => s.Summary()),
         jobs = mgr.Jobs,
     };
+
+    /// <summary>Same rule as picking the connection: no switching account checks off on a public address.</summary>
+    static void CheckPrivate(ServerInstance s)
+    {
+        if (Connections.IsPublic(s.Config.Connection) || s.Config.RouterPortsOpen)
+            throw new InvalidOperationException("Friends join this server over a public address, so without Minecraft account checks anyone could join as you. " +
+                                                "Pick Tailscale, ZeroTier or Radmin VPN on the Friends page first.");
+    }
 
     /// <summary>Errors the user can act on become a 400 with a readable message.</summary>
     internal static async Task<IResult> Try(Func<Task<IResult>> f)

@@ -437,6 +437,7 @@ public static partial class ModSettings
 
         void Members(char close)
         {
+            if (_path.Count > 60) throw new FormatException(); // nobody writes settings this deep
             while (true)
             {
                 Space();

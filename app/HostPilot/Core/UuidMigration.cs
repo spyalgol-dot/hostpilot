@@ -6,7 +6,7 @@ using System.Text.Json.Nodes;
 namespace HostPilot.Core;
 
 /// <summary>
-/// Turning "Allow TLauncher players" on or off changes every player's ID (offline IDs come from the name,
+/// Turning "Let TLauncher players in" on or off changes every player's ID (offline IDs come from the name,
 /// online ones from Mojang), so their items would seem to vanish. This renames their save files to the new IDs.
 /// </summary>
 public static class UuidMigration

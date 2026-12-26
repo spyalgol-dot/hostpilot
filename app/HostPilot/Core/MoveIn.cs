@@ -231,7 +231,7 @@ public static partial class MoveIn
 
         var players = PlayerIds(At(dir, worlds[0]));
         // Mojang's IDs are random (version 4); an offline server makes them from the name (version 3).
-        bool? cracked = settings.Get("online-mode") is { } mode ? mode.Trim().Equals("false", StringComparison.OrdinalIgnoreCase)
+        bool? cracked = settings.Get("online-mode") is { } mode ? ServerInstance.Unchecked(mode.Trim())
             : players.Count == 0 ? null : players.Count(p => p[14] == '3') > players.Count(p => p[14] == '4');
         var brought = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "mods", "plugins", "config", "defaultconfigs" };
         var left = props == null ? [] : inServer.Where(n => n.Contains('/')).Select(n => n[..n.IndexOf('/')]).Distinct()
@@ -391,7 +391,13 @@ public static partial class MoveIn
             if (found.Cracked is { } was && was != r.AllowCracked && found.KnowsNames)
             {
                 log.Report("Matching everyone's items to their new player IDs…");
-                await UuidMigration.RunAsync(s, r.AllowCracked, log);
+                // The server is made by now: a player's items not matched yet is no reason to call the whole move failed.
+                try { await UuidMigration.RunAsync(s, r.AllowCracked, log); }
+                catch (Exception e) when (e is InvalidOperationException or IOException or UnauthorizedAccessException)
+                {
+                    log.Report(e.Message);
+                    log.Report("Players would start with empty pockets for now. Before anyone joins, open the Friends page and change \"Let TLauncher players in\" twice, there and back. HostPilot matches everyone's items then.");
+                }
             }
             foreach (var n in notes) log.Report(n);
             log.Report("Moved in. Start the server, look around, and only then close the old one.");

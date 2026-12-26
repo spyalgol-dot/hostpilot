@@ -244,6 +244,26 @@ public static class Http
 
     static readonly System.Collections.Concurrent.ConcurrentDictionary<string, SemaphoreSlim> Downloading = new();
 
+    /// <summary>How long a download may send nothing at all before it's given up.</summary>
+    internal static TimeSpan Quiet = TimeSpan.FromSeconds(90);
+
+    /// <summary>Hands on what arrives, piece by piece. A line that went dead without saying so ends in an error instead of waiting forever.</summary>
+    internal static async Task ReadAllAsync(Stream from, int piece, Func<ReadOnlyMemory<byte>, ValueTask> use, CancellationToken ct)
+    {
+        var buf = new byte[piece];
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        while (true)
+        {
+            limit.CancelAfter(Quiet);
+            int n;
+            try { n = await from.ReadAsync(buf, limit.Token); }
+            catch (OperationCanceledException) when (!ct.IsCancellationRequested) { throw new IOException("The download stopped halfway. Check the internet connection, then try again."); }
+            limit.CancelAfter(Timeout.InfiniteTimeSpan);
+            if (n == 0) return;
+            await use(buf.AsMemory(0, n));
+        }
+    }
+
     static async Task DownloadOneAsync(string url, string dest, string? checksum, IProgress<string>? log, CancellationToken ct, Action<HttpRequestMessage>? configure)
     {
         using var req = new HttpRequestMessage(HttpMethod.Get, url);
@@ -256,20 +276,18 @@ public static class Http
         await using (var src = await res.Content.ReadAsStreamAsync(ct))
         await using (var dst = File.Create(tmp))
         {
-            var buf = new byte[81920];
             long done = 0, lastReport = 0;
-            int n;
-            while ((n = await src.ReadAsync(buf, ct)) > 0)
+            await ReadAllAsync(src, 81920, async got =>
             {
-                await dst.WriteAsync(buf.AsMemory(0, n), ct);
-                hash.AppendData(buf, 0, n);
-                done += n;
+                await dst.WriteAsync(got, ct);
+                hash.AppendData(got.Span);
+                done += got.Length;
                 if (total > 0 && done - lastReport > total / 10)
                 {
                     lastReport = done;
                     log?.Report($"  {done * 100 / total}%");
                 }
-            }
+            }, ct);
         }
         var got = Convert.ToHexString(hash.GetHashAndReset()).ToLowerInvariant();
         if (checksum != null && !string.Equals(got, checksum, StringComparison.OrdinalIgnoreCase))

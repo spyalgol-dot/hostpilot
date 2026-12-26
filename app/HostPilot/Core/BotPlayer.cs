@@ -186,7 +186,7 @@ public static class BotPlayer
     public static async Task StartAsync(ServerInstance s)
     {
         if (!Installed) throw new InvalidOperationException($"The Bot isn't set up on this PC ({Path.Combine(Dir, "launch.args")} is missing).");
-        if (!CanJoin(s)) throw new InvalidOperationException("This server checks Minecraft accounts and the Bot doesn't have one. It can join servers with \"Allow TLauncher players\" on.");
+        if (!CanJoin(s)) throw new InvalidOperationException("This server checks Minecraft accounts and the Bot doesn't have one. It can join servers with \"Let TLauncher players in\" switched on.");
         if (s.State != ServerState.Running) throw new InvalidOperationException("The server isn't running.");
         await OneStart.WaitAsync();
         try

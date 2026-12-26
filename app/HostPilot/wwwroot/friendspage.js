@@ -34,7 +34,6 @@ function Accounts({ server, onJob }) {
     if (!yes) return;
     setErr(''); setBusy(true);
     try {
-      await api('PUT', `/servers/${server.id}/properties`, { 'online-mode': on ? 'false' : 'true' });
       // Without Minecraft logins nobody's skin shows, so letting TLauncher players in brings skins along.
       if (on && server.loader === 'fabric' && !config?.skins) await save({ skins: true });
       onJob(await api('POST', `/servers/${server.id}/migrate-ids`, { toOffline: on }));

@@ -333,8 +333,8 @@ public sealed partial class SharedWorld
             return $"The group plays this world on {ServerTypes.Get(v.Type).Name} {v.Mc}, and this server is {ServerTypes.Find(_s.Config.Loader)?.Name ?? _s.Config.Loader} {_s.Config.McVersion}. " +
                    "Get it again as a new server (Get a friend's world, on the left).";
         if (v.Cracked != Cracked(_s))
-            return v.Cracked ? "The group's server lets TLauncher players in and this one doesn't, so everyone would lose their items here. Turn on \"Allow TLauncher players\" in Settings first."
-                : "The group's server only lets in Minecraft accounts and this one also takes TLauncher players, so everyone would lose their items here. Turn off \"Allow TLauncher players\" in Settings first.";
+            return v.Cracked ? "The group's server lets TLauncher players in and this one doesn't, so everyone would lose their items here. Switch on \"Let TLauncher players in\" on the Friends page first."
+                : "The group's server only lets in Minecraft accounts and this one also takes TLauncher players, so everyone would lose their items here. Switch off \"Let TLauncher players in\" on the Friends page first.";
         return null;
     }
 

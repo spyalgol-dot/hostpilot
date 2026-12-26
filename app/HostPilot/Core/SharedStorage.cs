@@ -43,6 +43,8 @@ internal static class StorageFiles
     }
 
     /// <summary>Copies from a stream nobody vouches for: stops at the size it should have, and keeps it only if the hash is right.</summary>
+    const string Damaged = "A file of the shared world is damaged or not completely uploaded yet. Nothing on this PC was changed; try again in a few minutes.";
+
     public static async Task SaveCheckedAsync(Stream from, string file, string sha256, long size, CancellationToken ct)
     {
         var part = file + ".part";
@@ -50,19 +52,17 @@ internal static class StorageFiles
         long done = 0;
         await using (var to = File.Create(part))
         {
-            var buf = new byte[1 << 17];
-            int n;
-            while ((n = await from.ReadAsync(buf, ct)) > 0)
+            await Http.ReadAllAsync(from, 1 << 17, async got =>
             {
-                if ((done += n) > size) break;
-                hash.AppendData(buf, 0, n);
-                await to.WriteAsync(buf.AsMemory(0, n), ct);
-            }
+                if ((done += got.Length) > size) throw new IOException(Damaged);
+                hash.AppendData(got.Span);
+                await to.WriteAsync(got, ct);
+            }, ct);
         }
         if (done != size || Convert.ToHexString(hash.GetHashAndReset()).ToLowerInvariant() != sha256)
         {
             File.Delete(part);
-            throw new IOException("A file of the shared world is damaged or not completely uploaded yet. Nothing on this PC was changed; try again in a few minutes.");
+            throw new IOException(Damaged);
         }
         Files.MoveOver(part, file);
     }
@@ -244,9 +244,11 @@ public sealed partial class BucketStorage : ISharedStorage
             HttpResponseMessage? res = null;
             try { res = await Client.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, ct); }
             catch (HttpRequestException) when (attempt < 4) { }
+            catch (OperationCanceledException) when (!ct.IsCancellationRequested) { throw new IOException("The storage took too long to answer. Try again in a few minutes."); }
             if (res != null)
             {
-                if (res.IsSuccessStatusCode || (res.StatusCode == HttpStatusCode.NotFound && key.Length > 0)) return res;
+                // Only a file that's looked for may be missing. A bucket that's gone says 404 too, and must not read as an empty world.
+                if (res.IsSuccessStatusCode || (res.StatusCode == HttpStatusCode.NotFound && key.Length > 0 && method != HttpMethod.Put && !await BucketGoneAsync(res, ct))) return res;
                 var busy = (int)res.StatusCode >= 500 || res.StatusCode is HttpStatusCode.TooManyRequests or HttpStatusCode.RequestTimeout;
                 if (!busy || attempt >= 4)
                 {
@@ -258,6 +260,12 @@ public sealed partial class BucketStorage : ISharedStorage
             }
             await Task.Delay(TimeSpan.FromSeconds(attempt * attempt), ct);
         }
+    }
+
+    static async Task<bool> BucketGoneAsync(HttpResponseMessage res, CancellationToken ct)
+    {
+        await res.Content.LoadIntoBufferAsync(); // read again for the message
+        return (await res.Content.ReadAsStringAsync(ct)).Contains("<Code>NoSuchBucket</Code>", StringComparison.Ordinal);
     }
 
     /// <summary>The storage's own answer in words a host can act on.</summary>
@@ -313,13 +321,12 @@ public sealed partial class BucketStorage : ISharedStorage
         if (res.StatusCode == HttpStatusCode.NotFound) return null;
         await using var from = await res.Content.ReadAsStreamAsync(ct);
         using var to = new MemoryStream();
-        var buf = new byte[1 << 16];
-        int n;
-        while ((n = await from.ReadAsync(buf, ct)) > 0)
+        await Http.ReadAllAsync(from, 1 << 16, got =>
         {
-            if (to.Length + n > max) throw new IOException("The shared world has a file that's far bigger than it should be.");
-            to.Write(buf, 0, n);
-        }
+            if (to.Length + got.Length > max) throw new IOException("The shared world has a file that's far bigger than it should be.");
+            to.Write(got.Span);
+            return ValueTask.CompletedTask;
+        }, ct);
         return to.ToArray();
     }
 

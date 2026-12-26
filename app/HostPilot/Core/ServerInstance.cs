@@ -154,7 +154,11 @@ public sealed partial class ServerInstance
     /// Players without a Minecraft account can join, under any name they type. A server in a lobby says online-mode=false
     /// too, but the lobby has checked everyone's account before they get here.
     /// </summary>
-    public bool Cracked => IsMinecraft && Config.Lobby == null && Props().Get("online-mode") == "false";
+    public bool Cracked => IsMinecraft && Config.Lobby == null && Unchecked(Props().Get("online-mode"));
+
+    /// <summary>Minecraft takes anything but "true" as false, so "no" or "False" in the file switches the account check off too.</summary>
+    internal static bool Unchecked(string? onlineMode) => onlineMode != null && !onlineMode.Equals("true", StringComparison.OrdinalIgnoreCase);
+
     /// <summary>The port friends connect to.</summary>
     public int Port => IsMinecraft ? Props().GetInt("server-port", 25565) : Config.GamePort;
     /// <summary>Every port the server listens on, with its protocol: what the router and tunnels need.</summary>
@@ -222,6 +226,7 @@ public sealed partial class ServerInstance
         public void Dispose() { lock (s._gate) s._work = null; }
     }
 
+    /// <summary>Changes the settings and saves them. A list or dictionary in them is replaced, never changed: others may be reading it right now.</summary>
     public void UpdateConfig(Action<ServerConfig> change)
     {
         lock (_gate)
@@ -304,6 +309,8 @@ public sealed partial class ServerInstance
             }
             await Lobby.PrepareServerAsync(this, new Lines(m => AppendLog([$"[HostPilot] {m}"])));
             var props = Props();
+            // The panel never lets these two go together, but server.properties can be changed by hand.
+            if (Connections.Blocked(this, Config.RouterPortsOpen ? Connections.Router : Config.Connection) is { } open) throw new InvalidOperationException(open);
             var port = props.GetInt("server-port", 25565);
             if (!Net.PortFree(port))
                 throw new InvalidOperationException($"Port {port} is already in use by another server. Change the port in Settings.");
@@ -887,7 +894,7 @@ public sealed partial class ServerInstance
             var (userId, _) = Tailscale.Who((string?)p.Info?["ip"]);
             var key = p.Name.ToLowerInvariant();
             if (userId == null || Config.NameLocks.ContainsKey(key)) continue;
-            UpdateConfig(c => c.NameLocks[key] = userId);
+            UpdateConfig(c => c.NameLocks = new(c.NameLocks) { [key] = userId });
             AppendLog([$"[HostPilot] Locked the name {p.Name} to {Tailscale.Who((string?)p.Info?["ip"]).user}'s Tailscale account."]);
             added = true;
         }

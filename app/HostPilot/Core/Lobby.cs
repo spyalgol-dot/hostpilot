@@ -215,7 +215,7 @@ public static partial class Lobby
             foreach (var s in go)
             {
                 Leave(s);
-                lobby.UpdateConfig(c => c.LobbyServers.Remove(s.Id));
+                lobby.UpdateConfig(c => c.LobbyServers = c.LobbyServers.Where(x => x != s.Id).ToList());
                 log.Report($"{s.Config.Name} is on its own again. Friends join it at port {s.Port}.");
             }
             foreach (var s in come)
@@ -224,7 +224,7 @@ public static partial class Lobby
                 {
                     await AddModAsync(s, log, ct);
                     var was = s.Props().Get("server-ip");
-                    lobby.UpdateConfig(c => c.LobbyServers.Add(s.Id));
+                    lobby.UpdateConfig(c => c.LobbyServers = [.. c.LobbyServers, s.Id]);
                     s.UpdateConfig(c => (c.Lobby, c.LobbyWasIp) = (lobby.Id, was));
                     Write(s, lobby);
                 }
@@ -339,7 +339,7 @@ public static partial class Lobby
             foreach (var m in servers) Leave(m);
             s.UpdateConfig(c => c.LobbyServers.Clear());
         }
-        else if (s.Config.Lobby is { } id && s.Sibling(id) is { } lobby) lobby.UpdateConfig(c => c.LobbyServers.Remove(s.Id));
+        else if (s.Config.Lobby is { } id && s.Sibling(id) is { } lobby) lobby.UpdateConfig(c => c.LobbyServers = c.LobbyServers.Where(x => x != s.Id).ToList());
     }
 
     /// <summary>The lobby and then its servers, one after the other: each needs the processor to itself for a moment.</summary>
