@@ -90,6 +90,7 @@ public static class ServerCopy
         {
             c.GamePort = port;
             if (c.ConsolePort != 0) c.ConsolePort = Net.FreePort(8081);
+            c.ConsoleSecret = null; // a new one is made at the first start
         }
         c.Save(dir);
     }

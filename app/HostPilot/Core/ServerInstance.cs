@@ -138,9 +138,9 @@ public sealed partial class ServerInstance
     public int Port => IsMinecraft ? Props().GetInt("server-port", 25565) : Config.GamePort;
     /// <summary>Every port the server listens on, with its protocol: what the router and tunnels need.</summary>
     public List<(int port, string proto, string what)> Ports => [.. Game.PortsFor(Port), .. IsMinecraft ? Extras.ForFriends(Config) : []];
-    /// <summary>Minecraft (RCON) and 7 Days to Die (telnet) take console commands; the other games only start and stop.</summary>
-    public bool TakesCommands => IsMinecraft || Game.TelnetConsole;
-    GameSetup Setup() => new(Dir, Config.Name, Config.GamePort, Config.GamePassword, Config.MaxPlayers, Config.ConsolePort);
+    /// <summary>Minecraft (RCON) and the games with a console HostPilot can reach take commands; the others only start and stop.</summary>
+    public bool TakesCommands => IsMinecraft || Game.Talk != GameTalk.None;
+    GameSetup Setup() => new(Dir, Config.Name, Config.GamePort, Config.GamePassword, Config.MaxPlayers, Config.ConsolePort) { Secret = Config.ConsoleSecret, RamMb = Config.RamMb };
 
     public bool Asleep => _sleeper != null;
 
@@ -150,10 +150,11 @@ public sealed partial class ServerInstance
         return new
         {
             Id, Shared = Shared is { } w ? new { w.Name, w.Busy, w.Problem, w.Ask, w.Conflict, w.Hosting } : null, Sending = Sending?.Now,
-            Config.Name, Config.McVersion, Config.Loader, Config.LoaderVersion, RamLimitMb = Config.RamMb,
+            Config.Name, Config.McVersion, Config.Loader, Config.LoaderVersion, RamLimitMb = IsMinecraft || Game.TakesRam || Game.Id == Games.Lobby ? Config.RamMb : 0, TakesRam = Game.TakesRam, NoPassword = Game.NoPassword, CanUpdate = !IsMinecraft && Game.CanUpdate,
             Game = Game.Id, GameName = Game.Name, TakesCommands, SteamAppId = Game.SteamAppId,
             Ports = Ports.Select(x => new { x.port, x.proto, x.what }),
             CanBackup = IsMinecraft || Game.SaveDir != null,
+            Needs = IsRunning ? null : Game.Missing(Dir),
             Config.Connection, Config.PublicAddress, Config.RouterPortsOpen,
             State = Asleep ? "sleeping" : State.ToString().ToLowerInvariant(), Error,
             Config.SleepAfterMinutes,
@@ -349,21 +350,24 @@ public sealed partial class ServerInstance
         if (!File.Exists(exe)) throw new InvalidOperationException(game.Id == Games.Custom
             ? $"{game.Exe} isn't in the server folder. Pick the program again in Settings → Custom server."
             : $"{game.Exe} is missing. Update the game from its Settings tab.");
+        if (game.Missing(Dir) is { } part) throw new InvalidOperationException(part.Why);
         foreach (var (port, proto, _) in Ports)
             if (proto == "tcp" ? !Net.PortFree(port) : !Net.UdpPortFree(port))
                 throw new InvalidOperationException($"Port {port} ({proto.ToUpperInvariant()}) is already in use. Change the port in Settings, or stop whatever is using it.");
-        if (game.TelnetConsole && (Config.ConsolePort == 0 || !Net.PortFree(Config.ConsolePort)))
+        if (game.ConsoleOnPort && (Config.ConsolePort == 0 || !Net.PortFree(Config.ConsolePort)))
             UpdateConfig(c => c.ConsolePort = Net.FreePort(8081));
+        if (game.Talk is GameTalk.Rcon or GameTalk.WebRcon && string.IsNullOrEmpty(Config.ConsoleSecret))
+            UpdateConfig(c => c.ConsoleSecret = Convert.ToHexString(System.Security.Cryptography.RandomNumberGenerator.GetBytes(16)).ToLowerInvariant());
         var setup = Setup();
         if (game.Check(setup) is { } problem) throw new InvalidOperationException(problem);
         game.Prepare?.Invoke(setup);
 
         ProcessStartInfo psi;
-        if (game.ArgLine != null)
+        if (game.ArgLine != null || game.CaptureOutput)
         {
             // Custom servers go through cmd.exe: it runs .bat files too, and saves what the program prints for the console.
-            // Ctrl+C on stop reaches the program, which shares cmd's hidden console.
-            var line = $"\"{exe}\" {CustomServers.FillArgs(game.ArgLine, setup)}".TrimEnd();
+            // Ctrl+C on stop, and typed commands, reach the program, which shares cmd's hidden console.
+            var line = $"\"{exe}\" {(game.ArgLine != null ? CustomServers.FillArgs(game.ArgLine, setup) : string.Join(' ', game.Args(setup).Select(a => $"\"{a}\"")))}".TrimEnd();
             if (game.CaptureOutput) line += $" > \"{Path.Combine(Dir, game.LogFile ?? CustomServers.OutputLog)}\" 2>&1";
             psi = new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "cmd.exe"), $"/d /s /c \"{line}\"")
                 { WorkingDirectory = Dir, UseShellExecute = false, CreateNoWindow = true };
@@ -407,7 +411,7 @@ public sealed partial class ServerInstance
         _ = Upkeep.DiscordAsync(this, "🟢 The server is up.");
     }
 
-    /// <summary>Asks the server to save and shut down: "stop" for Minecraft, telnet "shutdown" for 7 Days to Die (Ctrl+C if telnet isn't up yet), Ctrl+C for the rest.</summary>
+    /// <summary>Asks the server to save and shut down: "stop" for Minecraft, the game's own command where it takes one (Ctrl+C while that isn't up yet), Ctrl+C for the rest.</summary>
     async Task RequestStopAsync(Process p)
     {
         if (IsMinecraft)
@@ -415,10 +419,14 @@ public sealed partial class ServerInstance
             await SendAsync("stop");
             return;
         }
-        if (Game.TelnetConsole)
+        if (Game.StopWith.Length > 0)
         {
-            try { await TelnetConsole.SendAsync(Config.ConsolePort, "shutdown"); return; }
-            catch (InvalidOperationException) { /* telnet not up (still loading): Ctrl+C below */ }
+            try
+            {
+                foreach (var command in Game.StopWith) await GameConsole.SendAsync(Game.Talk, Config.ConsolePort, Config.ConsoleSecret, p.Id, command);
+                return;
+            }
+            catch (InvalidOperationException) { /* its console isn't up (still loading): Ctrl+C below */ }
         }
         if (!ConsoleCtrl.SendCtrlC(p.Id)) AppendLog(["[HostPilot] Couldn't press Ctrl+C in the server's console; it will be closed if it doesn't stop."]);
     }
@@ -635,10 +643,10 @@ public sealed partial class ServerInstance
     {
         if (!IsMinecraft)
         {
-            if (!Game.TelnetConsole) throw new InvalidOperationException($"HostPilot can't send commands to {Game.Name}. Use the game's own admin tools.");
-            if (State is not (ServerState.Running or ServerState.Starting or ServerState.Stopping))
+            if (Game.Talk == GameTalk.None) throw new InvalidOperationException($"HostPilot can't send commands to {Game.Name}. Use the game's own admin tools.");
+            if (State is not (ServerState.Running or ServerState.Starting or ServerState.Stopping) || _proc is not { } p)
                 throw new InvalidOperationException("The server isn't ready for commands yet.");
-            return await TelnetConsole.SendAsync(Config.ConsolePort, command);
+            return await GameConsole.SendAsync(Game.Talk, Config.ConsolePort, Config.ConsoleSecret, p.Id, command);
         }
         var rcon = _rcon ?? throw new InvalidOperationException("The server isn't ready for commands yet.");
         try
@@ -862,6 +870,8 @@ public sealed partial class ServerInstance
     void AppendLog(List<string> lines, bool history)
     {
         if (Link is ConsoleLink asker && lines.Any(asker.Mine)) lines = lines.Where(l => !asker.Mine(l)).ToList();
+        // Rust writes its whole command line to the log, with the password HostPilot gave its console.
+        if (Config.ConsoleSecret is { Length: > 0 } secret && lines.Any(l => l.Contains(secret))) lines = lines.Select(l => l.Replace(secret, "***")).ToList();
         lock (_log)
         {
             foreach (var l in lines)
@@ -934,11 +944,14 @@ public sealed partial class ServerInstance
             Cpu = 0;
             RamMb = 0;
             Performance.Flush();
+            _worker?.Dispose();
+            _worker = null;
             _lastSample = default; // the next run's process starts its CPU time from zero
             return;
         }
         try
         {
+            if (Game.ArgLine != null || Game.CaptureOutput) p = Worker(p); // cmd.exe only waits for the game
             p.Refresh();
             var now = DateTime.UtcNow;
             var cpu = p.TotalProcessorTime;
@@ -956,6 +969,20 @@ public sealed partial class ServerInstance
             }
         }
         catch (InvalidOperationException) { }
+    }
+
+    Process? _worker;
+    DateTime _looked;
+
+    /// <summary>The program that does the work for a server started through cmd.exe (found again when it changes, as launchers do).</summary>
+    Process Worker(Process p)
+    {
+        if (_worker is { HasExited: false } known && DateTime.UtcNow - _looked < TimeSpan.FromSeconds(30)) return known;
+        _looked = DateTime.UtcNow;
+        var found = ProcessTree.Biggest(p.Id);
+        if (found?.Id != _worker?.Id) _lastSample = default; // another process has its own clock
+        _worker?.Dispose();
+        return (_worker = found) ?? p;
     }
 
     public readonly Queue<object> History = new();

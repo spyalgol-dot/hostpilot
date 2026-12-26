@@ -89,12 +89,13 @@ public static class Creator
             var lobby = game.Id == Games.Lobby;
             string? build = null;
             if (lobby) build = await Lobby.InstallAsync(dir, log, ct);
+            else if (game.Download is { } download) await download(dir, log, ct);
             else
             {
                 log.Report($"Downloading the {game.Name} dedicated server with SteamCMD. The first download can be a few GB.");
                 await SteamCmd.InstallAsync(game.SteamAppId, dir, log, ct);
             }
-            if (!lobby && !File.Exists(Path.Combine(dir, game.Exe)))
+            if (!lobby && !File.Exists(Path.Combine(dir, game.Exe.Replace('\\', Path.DirectorySeparatorChar))))
                 throw new InvalidOperationException($"The download finished, but {game.Exe} isn't there. Try creating it again.");
             new ServerConfig
             {
@@ -103,7 +104,7 @@ public static class Creator
                 GamePort = r.Port,
                 GamePassword = password,
                 MaxPlayers = max,
-                ConsolePort = game.TelnetConsole ? Net.FreePort(8081) : 0,
+                ConsolePort = game.ConsoleOnPort ? Net.FreePort(8081) : 0,
                 Loader = "",
                 LoaderVersion = build,
                 RamMb = lobby ? 512 : 4096,
@@ -213,8 +214,13 @@ public static class Creator
     public static async Task UpdateGameAsync(ServerInstance s, IProgress<string> log, CancellationToken ct = default)
     {
         if (s.IsMinecraft) throw new InvalidOperationException("Minecraft servers update from the Mods tab.");
-        if (s.Game.SteamAppId <= 0) throw new InvalidOperationException("This server didn't come from Steam, so HostPilot can't update it. Replace its files in the Files tab.");
+        if (!s.Game.CanUpdate) throw new InvalidOperationException("This server didn't come from Steam, so HostPilot can't update it. Replace its files in the Files tab.");
         if (s.IsRunning) throw new InvalidOperationException("Stop the server first.");
+        if (s.Game.Download is { } download)
+        {
+            await download(s.Dir, log, ct);
+            return;
+        }
         log.Report($"Updating {s.Game.Name} with SteamCMD…");
         await SteamCmd.InstallAsync(s.Game.SteamAppId, s.Dir, log, ct);
         log.Report("Up to date.");

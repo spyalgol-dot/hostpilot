@@ -74,7 +74,7 @@ arrive switched off unless you say otherwise, because they run as programs on yo
 ## Other games
 
 **New server → Game** also offers these dedicated servers. HostPilot downloads each one with Valve's SteamCMD
-(anonymous login, no Steam account needed) into its own folder, and **Update** in Settings fetches the game's latest patch.
+(anonymous login, no Steam account needed; Terraria from terraria.org) into its own folder, and **Update** in Settings fetches the game's latest patch.
 
 | Game | Default ports | Notes |
 | --- | --- | --- |
@@ -83,6 +83,9 @@ arrive switched off unless you say otherwise, because they run as programs on yo
 | Satisfactory | 7777 UDP+TCP, 8888 TCP | Claim it in the game's Server Manager. The game keeps its own autosaves in `%LOCALAPPDATA%`. |
 | Enshrouded | 15637 UDP | Name, port and slots go into `enshrouded_server.json`. Backs up `savegame`. |
 | 7 Days to Die | 26900 TCP, 26900-26902 UDP | Console commands work (over the game's localhost-only telnet). Backs up `UserData`. |
+| Terraria | 7777 TCP | Makes a medium world on the first start; size and difficulty are in `hostpilot-serverconfig.txt`. Console commands are typed into the server's own hidden window, and answers show in the log. Backs up `worlds`. |
+| Project Zomboid | 16261-16262 UDP | Set its memory limit in Settings. Console commands work (RCON, with a random password). Make someone an admin with `setaccesslevel "name" admin`. Backs up `Zomboid`. |
+| Rust | 28015-28016 UDP | Needs about 12 GB of free memory and 15 GB of disk. No join password. Console commands work (web RCON on 127.0.0.1 only, with a random password). The map is in `server\hostpilot\cfg\server.cfg`. The Rust+ phone app is off. Backs up `server\hostpilot`. |
 
 These get the basics: start, stop (Ctrl+C or the game's own shutdown, so it saves), crash restarts, the game's log as
 the console, backups, a daily schedule, Discord posts and the ways to connect below. Players, chat, mods, scripts,
@@ -270,8 +273,8 @@ Each server picks one way in **Settings → How friends join**. All of them are 
 - **Tailscale** (default): a private network. Friends install Tailscale and you share this PC with them. Name locks
   and "only players on Tailscale" only work this way, because Tailscale tells HostPilot who each player is.
 - **playit.gg**: a free tunnel, and friends install nothing. Install playit on this PC, add a tunnel and paste its
-  address into HostPilot. The free plan has tunnel types for Minecraft Java, Valheim and Palworld (and others not
-  hosted here); custom TCP/UDP tunnels, which Satisfactory, Enshrouded and 7 Days to Die would need, are playit Premium
+  address into HostPilot. The free plan has tunnel types for Minecraft Java, Valheim, Palworld, 7 Days to Die, Terraria and Project
+  Zomboid; custom TCP/UDP tunnels, which Satisfactory, Enshrouded and Rust would need, are playit Premium
   ([playit.gg](https://playit.gg)).
 - **ZeroTier**: a virtual LAN like Tailscale. The free Personal plan is one network of up to 10 devices for
   non-commercial use ([zerotier.com/pricing](https://www.zerotier.com/pricing/)). HostPilot shows this PC's ZeroTier address.
