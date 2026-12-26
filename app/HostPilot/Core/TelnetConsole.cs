@@ -23,7 +23,8 @@ public static class TelnetConsole
         var stream = tcp.GetStream();
         // The welcome text comes first; read past it so the reply below is the command's own.
         await ReadForAsync(stream, TimeSpan.FromMilliseconds(400), ct);
-        await stream.WriteAsync(Encoding.UTF8.GetBytes(command + "\r\n"), ct);
+        try { await stream.WriteAsync(Encoding.UTF8.GetBytes(command + "\r\n"), ct); }
+        catch (IOException) { throw new InvalidOperationException("The server isn't ready for commands yet."); }
         var reply = await ReadForAsync(stream, TimeSpan.FromMilliseconds(1200), ct);
         try { await stream.WriteAsync(Encoding.UTF8.GetBytes("exit\r\n"), ct); } catch (IOException) { }
         return reply.Trim();

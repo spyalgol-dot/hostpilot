@@ -21,7 +21,7 @@ public static class UuidMigration
         return $"{hex[..8]}-{hex[8..12]}-{hex[12..16]}-{hex[16..20]}-{hex[20..]}";
     }
 
-    /// <summary>Mojang's ID for a name, or null for a name without a Minecraft account. Swappable for tests.</summary>
+    /// <summary>Mojang's ID for a name, or null for a name without a Minecraft account. Throws when Mojang doesn't answer. Swappable for tests.</summary>
     internal static Func<string, Task<string?>> OnlineLookup = OnlineUuidAsync;
 
     static async Task<string?> OnlineUuidAsync(string name)
@@ -32,7 +32,7 @@ public static class UuidMigration
             var id = (string?)r?["id"];
             return id is { Length: 32 } ? $"{id[..8]}-{id[8..12]}-{id[12..16]}-{id[16..20]}-{id[20..]}" : null;
         }
-        catch (HttpRequestException) { return null; } // 404: not a premium name
+        catch (HttpRequestException e) when (e.StatusCode is System.Net.HttpStatusCode.NotFound or System.Net.HttpStatusCode.BadRequest) { return null; } // not a premium name
     }
 
     public static async Task<string> RunAsync(ServerInstance s, bool toOffline, IProgress<string> log)
@@ -70,7 +70,15 @@ public static class UuidMigration
         foreach (var group in cache.Where(e => e?["name"] != null && e["uuid"] != null).GroupBy(e => (string)e!["name"]!, StringComparer.OrdinalIgnoreCase))
         {
             var name = group.Key;
-            var online = await OnlineLookup(name);
+            string? online = null;
+            try { online = await OnlineLookup(name); }
+            catch (Exception e) when (e is HttpRequestException or TaskCanceledException or InvalidOperationException)
+            {
+                // Going on would leave this player behind with an empty inventory. Nothing has moved yet.
+                // To offline IDs it isn't needed when the server's own list already has the old ID.
+                if (!toOffline || group.All(x => string.Equals((string?)x!["uuid"], OfflineUuid(name), StringComparison.OrdinalIgnoreCase)))
+                    throw new InvalidOperationException($"Mojang didn't answer when HostPilot asked for {name}'s player ID, so nothing was changed. Try again in a few minutes.", e);
+            }
             var next = toOffline ? OfflineUuid(name) : online;
             if (next == null)
             {

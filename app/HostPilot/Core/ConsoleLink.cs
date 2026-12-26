@@ -538,8 +538,8 @@ public sealed partial class ConsoleLink : LinkSession, IDisposable
         try { await use(hand); }
         finally
         {
-            await AskAsync(Own($"item replace entity {hand} weapon.mainhand with minecraft:air"), CancellationToken.None);
-            await AskAsync(Own("kill @e[type=minecraft:armor_stand,tag=hostpilot_hand]"), CancellationToken.None);
+            try { await AskAsync(Own($"item replace entity {hand} weapon.mainhand with minecraft:air"), CancellationToken.None); }
+            finally { await AskAsync(Own("kill @e[type=minecraft:armor_stand,tag=hostpilot_hand]"), CancellationToken.None); }
         }
     }
 

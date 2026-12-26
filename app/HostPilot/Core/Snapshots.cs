@@ -13,7 +13,14 @@ public sealed class Snapshots
 
     public Snapshots(string serverDir) => _root = Path.Combine(serverDir, ".hostpilot", "snapshots");
 
+    /// <summary>Keeps what a player has right now. A full or locked disk costs this one snapshot, never what the caller was doing.</summary>
     public void Take(string uuid, string name, string reason, JsonObject inv, JsonObject ender, string? note)
+    {
+        try { Write(uuid, name, reason, inv, ender, note); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+    }
+
+    void Write(string uuid, string name, string reason, JsonObject inv, JsonObject ender, string? note)
     {
         if (!Guid.TryParse(uuid, out _) || (inv.Count == 0 && ender.Count == 0)) return;
         var dir = Path.Combine(_root, uuid);

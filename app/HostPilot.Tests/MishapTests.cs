@@ -346,4 +346,67 @@ public sealed class MishapTests : IDisposable
             System.Globalization.CultureInfo.DefaultThreadCurrentCulture = all;
         }
     }
+
+    // ---------- names, files and settings ----------
+
+    [Fact]
+    public void NewServersGetAFolderOfTheirOwn()
+    {
+        var made = new System.Collections.Concurrent.ConcurrentBag<string>();
+        try
+        {
+            Parallel.For(0, 12, _ => made.Add(Paths.NewServerDir("Mishap twelve at once")));
+            Assert.Equal(12, made.Distinct().Count());
+            var con = Paths.NewServerDir("CON");
+            made.Add(con);
+            Assert.StartsWith("server-con", Path.GetFileName(con)); // Windows keeps "con" for itself
+            var name = Paths.NewServerDir("Mishap " + new string('x', 200));
+            made.Add(name);
+            Assert.True(Path.GetFileName(name).Length <= 44);
+        }
+        finally { foreach (var d in made) Directory.Delete(d); }
+    }
+
+    [Fact] // a setting written twice: Minecraft goes by the last one
+    public void ASettingWrittenTwiceIsChangedForReal()
+    {
+        Put("server.properties", "max-players=5\nmotd=hi\nmax-players=9\n");
+        var props = PropertiesFile.Load(Path.Combine(_s.Dir, "server.properties"));
+        props.Set("max-players", "20");
+        props.Save(Path.Combine(_s.Dir, "server.properties"));
+        Assert.Equal("20", PropertiesFile.Load(Path.Combine(_s.Dir, "server.properties")).Get("max-players"));
+        Assert.Equal(1, Read("server.properties").Split("max-players").Length - 1);
+    }
+
+    [Theory]
+    [InlineData(new byte[] { 0x63, 0x61, 0x66, 0xE9 }, "caf\u00e9")] // an old Windows program's file
+    [InlineData(new byte[] { 0x63, 0x61, 0x66, 0xC3, 0xA9 }, "caf\u00e9")]
+    public void OldTextFilesAreReadRight(byte[] bytes, string text) => Assert.Equal(text, FilesApi.Words(bytes));
+
+    [Fact]
+    public async Task AModpackThatIsntOneLeavesNoServerBehind()
+    {
+        var file = Path.Combine(_root, "pack.mrpack");
+        File.WriteAllText(file, "not a zip");
+        await Assert.ThrowsAsync<InvalidOperationException>(() => Mods.InstallPackAsync(file, "Mishap broken pack", 4096, 25565, false, new Quiet()));
+        Assert.False(Directory.Exists(Path.Combine(Paths.Servers, "mishap-broken-pack")));
+    }
+
+    [Fact]
+    public void ASnapshotThatCantBeWrittenStopsNothing()
+    {
+        Put(".hostpilot/snapshots", "a file where the folder should be");
+        var things = new System.Text.Json.Nodes.JsonObject { ["0"] = new System.Text.Json.Nodes.JsonObject { ["id"] = "minecraft:stone" } };
+        Assert.Null(Record.Exception(() => _s.Snapshots.Take(Guid.NewGuid().ToString(), "Steve", "leave", things, [], null)));
+    }
+
+    [Fact]
+    public async Task ASmallProgramThatHangsIsClosed()
+    {
+        var psi = OperatingSystem.IsWindows() ? new System.Diagnostics.ProcessStartInfo("ping.exe", "-n 60 127.0.0.1") : new System.Diagnostics.ProcessStartInfo("sleep", "61.7");
+        (psi.RedirectStandardOutput, psi.RedirectStandardError, psi.UseShellExecute, psi.CreateNoWindow) = (true, true, false, true);
+        var from = Environment.TickCount64;
+        Assert.Null(await HostPilot.Core.Tailscale.OutputAsync(psi, TimeSpan.FromMilliseconds(400)));
+        Assert.True(Environment.TickCount64 - from < 20_000);
+    }
 }

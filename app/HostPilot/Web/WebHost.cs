@@ -377,6 +377,8 @@ public static class WebHost
             if (u.RamMb is < 512) throw new InvalidOperationException("RAM must be at least 512 MB.");
             if (u.DiscordWebhook is { Length: > 0 } hook && !Upkeep.ValidWebhook(hook))
                 throw new InvalidOperationException("That isn't a Discord webhook URL (Server Settings → Integrations → Webhooks → Copy URL).");
+            if (u.Schedule?.Any(t => !TimeSpan.TryParse(t.Time, System.Globalization.CultureInfo.InvariantCulture, out var at) || at < TimeSpan.Zero || at >= TimeSpan.FromDays(1) || t.Action is not ("restart" or "backup" or "command")) == true)
+                throw new InvalidOperationException("Each scheduled job needs a time like 05:00 and an action.");
             if (u.Name != null && u.Name.Trim().Length is 0 or > 64) throw new InvalidOperationException("Give the server a name of up to 64 characters.");
             if (u.Connection != null)
             {
@@ -404,8 +406,6 @@ public static class WebHost
                 try { await Connections.CloseRouterAsync(server, oldPorts); }
                 catch (InvalidOperationException) { server.UpdateConfig(c => c.RouterPortsOpen = false); }
             }
-            if (u.Schedule?.Any(t => !TimeSpan.TryParse(t.Time, System.Globalization.CultureInfo.InvariantCulture, out _) || t.Action is not ("restart" or "backup" or "command")) == true)
-                throw new InvalidOperationException("Each scheduled job needs a time like 05:00 and an action.");
             mgr.Get(id).UpdateConfig(c =>
             {
                 if (u.Name is { Length: > 0 }) c.Name = u.Name.Trim();

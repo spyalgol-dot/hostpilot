@@ -47,7 +47,8 @@ public sealed class Sqlite : IDisposable
             throw new IOException($"The history file can't be opened: {why}");
         }
         sqlite3_busy_timeout(_db, 2000);
-        Rows("PRAGMA query_only = 1").Count();
+        try { Rows("PRAGMA query_only = 1").Count(); }
+        catch { Dispose(); throw; }
     }
 
     string Error() => Marshal.PtrToStringUTF8(sqlite3_errmsg(_db)) ?? "unknown error";

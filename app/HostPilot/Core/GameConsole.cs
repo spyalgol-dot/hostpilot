@@ -69,7 +69,8 @@ public static class GameConsole
         catch (Exception e) when (e is WebSocketException or OperationCanceledException && !ct.IsCancellationRequested) { throw new InvalidOperationException(NotYet); }
         var id = 1000 + Interlocked.Increment(ref _asked) % 1_000_000;
         var ask = new JsonObject { ["Identifier"] = id, ["Message"] = command, ["Name"] = "HostPilot" };
-        await ws.SendAsync(Encoding.UTF8.GetBytes(ask.ToJsonString()), WebSocketMessageType.Text, true, limit.Token);
+        try { await ws.SendAsync(Encoding.UTF8.GetBytes(ask.ToJsonString()), WebSocketMessageType.Text, true, limit.Token); }
+        catch (Exception e) when (e is WebSocketException or IOException or OperationCanceledException && !ct.IsCancellationRequested) { throw new InvalidOperationException(NotYet); }
         try
         {
             // The server's whole log comes down the same line; the answer carries our number.

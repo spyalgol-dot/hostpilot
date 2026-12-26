@@ -91,7 +91,7 @@ public static partial class LocalAi
             await p.WaitForExitAsync(limit.Token);
             if (p.ExitCode != 0) throw new InvalidOperationException($"The Ollama installer stopped with code {p.ExitCode}. Install it from ollama.com instead.");
         }
-        try { File.Delete(file); } catch (IOException) { }
+        try { File.Delete(file); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
         if (ExePath() == null) throw new InvalidOperationException("The installer finished, but Ollama isn't where it should be. Install it from ollama.com instead.");
         await StartAsync(log);
         log.Report("Ollama is set up.");
