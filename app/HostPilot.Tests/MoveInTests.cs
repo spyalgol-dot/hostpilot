@@ -67,7 +67,12 @@ public sealed class MoveInTests : IDisposable
     static byte[] Jar(string inside)
     {
         var m = new MemoryStream();
-        using (var z = new ZipArchive(m, ZipArchiveMode.Create, true)) z.CreateEntry(inside).Open().Dispose();
+        using (var z = new ZipArchive(m, ZipArchiveMode.Create, true))
+        {
+            var e = z.CreateEntry(inside);
+            e.LastWriteTime = new(2026, 1, 1, 0, 0, 0, TimeSpan.Zero); // the same bytes each time, whatever the clock says
+            e.Open().Dispose();
+        }
         return m.ToArray();
     }
 
