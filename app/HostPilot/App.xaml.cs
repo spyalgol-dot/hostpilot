@@ -16,6 +16,7 @@ public partial class App : Application
     Mutex? _single;
     WebApplication? _web;
     PhonePanel? _phones;
+    OwnerPanel? _away;
     ServerManager? _mgr;
     Forms.NotifyIcon? _tray;
     MainWindow? _window;
@@ -68,6 +69,8 @@ public partial class App : Application
         _web = WebHost.Build(_mgr, settings.Port, webRoot);
         _phones = new PhonePanel(_mgr, new People(), webRoot);
         _phones.MapHost(_web);
+        _away = new OwnerPanel(_mgr, new Owners(), _phones, webRoot, settings.Port);
+        _away.MapHost(_web);
         try
         {
             await _web.StartAsync();
@@ -80,6 +83,7 @@ public partial class App : Application
             return;
         }
         _phones.Start();
+        _away.Start();
         _url = $"http://127.0.0.1:{settings.Port}/";
         WebHost.Quit = () => Dispatcher.Invoke(Shutdown);
         WebHost.Show = () => Dispatcher.Invoke(ShowWindow);
@@ -200,7 +204,8 @@ public partial class App : Application
     protected override void OnExit(ExitEventArgs e)
     {
         if (_tray != null) _tray.Visible = false;
-        if (_phones is { } phones) Task.Run(() => phones.DisposeAsync().AsTask()).Wait(TimeSpan.FromSeconds(3));
+        Task.Run(() => Task.WhenAll(_phones?.DisposeAsync().AsTask() ?? Task.CompletedTask, _away?.DisposeAsync().AsTask() ?? Task.CompletedTask))
+            .Wait(TimeSpan.FromSeconds(3));
         _web?.StopAsync().Wait(TimeSpan.FromSeconds(3));
         base.OnExit(e);
     }

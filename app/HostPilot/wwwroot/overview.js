@@ -1,5 +1,6 @@
 import { html, useState, useRef, useEffect } from './vendor/preact-htm.js';
 import { api } from './api.js';
+import { asIcon } from './pc.js';
 import { Icon } from './icons.js';
 import { HowFriendsJoin } from './games.js';
 import { ExtrasCard, JoinRule } from './friends.js';
@@ -86,7 +87,7 @@ export function Overview({ server, live, hist, onJob, goto }) {
 
   const run = async f => { setErr(''); try { await f(); } catch (e) { setErr(e.message); } };
   const upload = file => run(async () => {
-    const r = await fetch(`/api/servers/${server.id}/icon`, { method: 'POST', headers: { 'X-HostPilot': '1' }, body: file });
+    const r = await fetch(`/api/servers/${server.id}/icon`, { method: 'POST', headers: { 'X-HostPilot': '1' }, body: await asIcon(file) });
     if (!r.ok) throw new Error((await r.json().catch(() => null))?.error || 'Upload failed.');
     setIconV(v => v + 1);
   });

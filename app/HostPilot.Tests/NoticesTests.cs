@@ -45,10 +45,11 @@ public sealed class NoticesTests : IDisposable
         {
             File.WriteAllText(Path.Combine(_dir, "server.properties"), "motd=x\n");
             var s = new ServerInstance(_dir, new Hub());
-            s.UpdateConfig(c => c.BackupCopyTo = Path.Combine(_dir, "gone"));
+            var name = "Broken copy " + Guid.NewGuid().ToString("N")[..6]; // other tests, running beside this one, break copies too
+            s.UpdateConfig(c => { c.Name = name; c.BackupCopyTo = Path.Combine(_dir, "gone"); });
             await Backups.CreateAsync(s, "manual");
             await Backups.CreateAsync(s, "manual");
-            lock (told) Assert.Single(told.Where(t => t.Contains("second backup copy") && t.Contains("isn't there")));
+            lock (told) Assert.Single(told.Where(t => t.StartsWith(name) && t.Contains("second backup copy") && t.Contains("isn't there")));
             Directory.Delete(Path.Combine(Paths.Backups, s.Id), true);
         }
         finally { Notices.Show -= show; }

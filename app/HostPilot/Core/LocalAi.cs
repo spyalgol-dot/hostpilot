@@ -35,6 +35,7 @@ public static partial class LocalAi
     /// <summary>Where Ollama's installer puts it (per user), or a machine-wide copy; null when it isn't on this PC.</summary>
     public static string? ExePath()
     {
+        if (!OperatingSystem.IsWindows()) return new[] { "/usr/local/bin/ollama", "/usr/bin/ollama" }.FirstOrDefault(File.Exists);
         string[] places =
         [
             Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs", "Ollama", "ollama.exe"),
@@ -73,6 +74,8 @@ public static partial class LocalAi
             await StartAsync(log);
             return;
         }
+        // Ollama's Linux installer asks for the administrator password, so that step is the owner's.
+        if (!OperatingSystem.IsWindows()) throw new InvalidOperationException("On Linux, install Ollama yourself: ollama.com/download/linux has the one line to run. HostPilot finds it by itself afterwards.");
         var file = Path.Combine(Paths.Cache, "OllamaSetup.exe");
         log.Report("Downloading Ollama from ollama.com. It's free, and a large download (about 1 GB).");
         await Http.DownloadAsync(InstallerUrl, file, null, log, ct);

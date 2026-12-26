@@ -20,6 +20,7 @@ public static partial class Tailscale
 
     static string? Exe()
     {
+        if (!OperatingSystem.IsWindows()) return new[] { "/usr/bin/tailscale", "/usr/local/bin/tailscale", "/snap/bin/tailscale" }.FirstOrDefault(File.Exists);
         var exe = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "Tailscale", "tailscale.exe");
         return File.Exists(exe) ? exe : null;
     }
@@ -220,6 +221,7 @@ public static partial class Tailscale
     /// <summary>The firewall Windows reports when it isn't its own (Norton, McAfee, …): those often drop friends' direct packets.</summary>
     public static async Task<string?> ThirdPartyFirewallAsync()
     {
+        if (!OperatingSystem.IsWindows()) return null;
         var psi = new ProcessStartInfo("powershell.exe", "-NoProfile -NonInteractive -Command \"(Get-CimInstance -Namespace root/SecurityCenter2 -ClassName FirewallProduct).displayName\"")
             { RedirectStandardOutput = true, CreateNoWindow = true, UseShellExecute = false };
         try

@@ -16,18 +16,32 @@ public static class WebHost
     /// <summary>Set by the desktop app: bring the window up (asked by a second launch, see App.ShowRunningCopyAsync).</summary>
     public static Action? Show { get; set; }
 
-    public static WebApplication Build(ServerManager mgr, int port, string webRoot)
+    /// <summary>
+    /// The whole panel. On its own it's for this PC only. With <paramref name="owners"/> it asks who's there first, which is
+    /// what lets it listen <paramref name="on"/> addresses that other computers can reach (OwnerPanel).
+    /// </summary>
+    public static WebApplication Build(ServerManager mgr, int port, string webRoot, Owners? owners = null, List<IPAddress>? on = null)
     {
+        if (on != null && owners == null) throw new ArgumentException("The panel never listens for other computers without a sign-in.");
         var builder = WebApplication.CreateSlimBuilder(new WebApplicationOptions
         {
             WebRootPath = webRoot,
             ContentRootPath = AppContext.BaseDirectory,
         });
-        builder.WebHost.UseKestrel(o => o.Listen(IPAddress.Loopback, port));
+        builder.WebHost.UseKestrel(o =>
+        {
+            foreach (var ip in on ?? [IPAddress.Loopback]) o.Listen(ip, port);
+            if (on != null) o.Limits.MaxConcurrentConnections = 200;
+        });
         builder.Logging.ClearProviders();
 
         var app = builder.Build();
-        app.Use(Guard(port));
+        app.Use(Guard(port, on));
+        if (owners != null)
+        {
+            app.Use(OwnerPanel.Gate(owners, fromAway: on != null));
+            OwnerPanel.MapSignIn(app, owners);
+        }
         app.UseWebSockets();
         app.UseDefaultFiles();
         app.UseStaticFiles(new StaticFileOptions
@@ -51,7 +65,11 @@ public static class WebHost
                 return;
             }
             using var ws = await ctx.WebSockets.AcceptWebSocketAsync();
-            await mgr.Hub.ServeAsync(ws, Hello(mgr), ctx.RequestAborted);
+            using var end = CancellationTokenSource.CreateLinkedTokenSource(ctx.RequestAborted);
+            var watch = owners == null ? Task.CompletedTask : OwnerPanel.WatchAsync(owners, ctx, end);
+            await mgr.Hub.ServeAsync(ws, Hello(mgr), end.Token);
+            await end.CancelAsync();
+            await watch;
         });
         // SkinRestorer on the servers asks here for TLauncher skins by player name (see Skins.cs).
         app.MapGet("/skins/tlauncher/{name}", async (string name, CancellationToken ct) =>
@@ -67,7 +85,7 @@ public static class WebHost
         api.MapGet("/system", () =>
         {
             var (total, free, commit) = SystemInfo.Memory();
-            return new { totalMb = total, freeMb = free, freeCommitMb = commit, cores = Environment.ProcessorCount, version = AppVersion, botInstalled = BotPlayer.Installed };
+            return new { totalMb = total, freeMb = free, freeCommitMb = commit, cores = Environment.ProcessorCount, version = AppVersion, windows = OperatingSystem.IsWindows(), botInstalled = BotPlayer.Installed };
         });
         api.MapPost("/show", () => { Show?.Invoke(); return Show == null ? Results.NotFound() : Results.Ok(); });
         api.MapGet("/update", async (bool? force) => new { current = Updater.Current.ToString(3), available = await Updater.CheckAsync(force == true) });
@@ -109,16 +127,20 @@ public static class WebHost
             return new { direct, via };
         });
         api.MapGet("/free-port", (string? game) => mgr.FreePort(game));
-        api.MapGet("/games", () => Games.All.Select(g => new
+        api.MapGet("/games", () => Games.Here.Select(g => new
         {
             id = g.Id, name = g.Name, defaultPort = g.DefaultPort, needsPassword = g.NeedsPassword, noPassword = g.NoPassword, takesRam = g.TakesRam, fromSite = g.Download != null, notes = g.Notes,
             playitTunnel = g.PlayitTunnel, ports = g.PortsFor(g.DefaultPort).Select(p => new { offset = p.port - g.DefaultPort, proto = p.proto, what = p.what }),
         }));
-        api.MapPost("/games/servers", (GameCreateRequest req) => Results.Ok(mgr.RunJob($"Create {req.Name}", async log =>
+        api.MapPost("/games/servers", (GameCreateRequest req) => Try(() =>
         {
-            var dir = await Creator.CreateGameAsync(req, log);
-            return mgr.Add(dir).Id;
-        })));
+            Games.CheckHere(req.Game);
+            return Task.FromResult(Results.Ok(mgr.RunJob($"Create {req.Name}", async log =>
+            {
+                var dir = await Creator.CreateGameAsync(req, log);
+                return mgr.Add(dir).Id;
+            })));
+        }));
 
         api.MapPost("/servers", (CreateRequest req) => Results.Ok(mgr.RunJob($"Create {req.Name}", async log =>
         {
@@ -624,10 +646,24 @@ public static class WebHost
     /// writes, which browsers can't add cross-origin without a preflight we never allow) and
     /// cross-site WebSockets (Origin must match).
     /// </summary>
-    static Func<HttpContext, RequestDelegate, Task> Guard(int port) => async (ctx, next) =>
+    static Func<HttpContext, RequestDelegate, Task> Guard(int port, List<IPAddress>? on) => async (ctx, next) =>
     {
+        if (on != null)
+        {
+            var h = ctx.Response.Headers;
+            h.XContentTypeOptions = "nosniff";
+            h.XFrameOptions = "DENY";
+            h["Referrer-Policy"] = "no-referrer";
+            var from = ctx.Connection.RemoteIpAddress is { } ip ? (ip.IsIPv4MappedToIPv6 ? ip.MapToIPv4() : ip) : null;
+            // Nobody from the internet, even if a router forwards the port here.
+            if (from == null || !(Connections.IsFriendAddress(from) || on.Contains(from)))
+            {
+                ctx.Response.StatusCode = 403;
+                return;
+            }
+        }
         var host = ctx.Request.Host.Value ?? "";
-        string[] allowed = [$"127.0.0.1:{port}", $"localhost:{port}"];
+        string[] allowed = on != null ? [.. on.Select(a => $"{a}:{port}")] : [$"127.0.0.1:{port}", $"localhost:{port}"];
         if (!allowed.Contains(host, StringComparer.OrdinalIgnoreCase))
         {
             ctx.Response.StatusCode = 403;

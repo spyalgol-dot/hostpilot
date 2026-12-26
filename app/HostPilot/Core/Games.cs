@@ -202,7 +202,7 @@ public static class Games
         },
         new(Lobby, "Lobby", 0, 25565, [new(0, "tcp", "game")])
         {
-            LogFile = @"logs\latest.log",
+            LogFile = "logs/latest.log",
             ReadyText = "Done (",
             PlayitTunnel = "Minecraft Java",
             Notes = "One address for several of your Minecraft servers. Friends join the lobby, arrive on your first server and type /server to go to another one.",
@@ -215,6 +215,16 @@ public static class Games
     ];
 
     public static IReadOnlyList<GameDef> All => _all;
+
+    /// <summary>What this computer can run. The other games' servers are Windows programs; Minecraft runs anywhere Java does.</summary>
+    public static IEnumerable<GameDef> Here => _all.Where(g => RunsHere(g.Id));
+
+    static bool RunsHere(string id) => OperatingSystem.IsWindows() || id is Minecraft or Lobby;
+
+    public static void CheckHere(string? id)
+    {
+        if (!RunsHere(Get(id).Id)) throw new InvalidOperationException("On Linux, HostPilot runs Minecraft servers. Other games need a Windows PC.");
+    }
 
     /// <summary>The game a server's settings describe: a custom server's own definition, else the built-in game.</summary>
     public static GameDef For(ServerConfig c) =>

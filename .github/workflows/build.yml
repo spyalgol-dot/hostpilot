@@ -31,3 +31,29 @@ jobs:
           path: |
             publish/HostPilot-Setup.exe
             link/build/libs/*.jar
+
+  linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "25"
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+      - name: Link mod (jar)
+        run: build/link-jar.sh
+      - name: App tests
+        run: dotnet test app/HostPilot.Linux.Tests -c Release
+      - name: Package
+        run: build/linux.sh x64 && build/linux.sh arm64
+      - name: Install it, run a real lobby, restart it, take it off again
+        run: build/linux-try.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: HostPilot-linux
+          path: |
+            publish/*.tar.gz
+            build/install.sh

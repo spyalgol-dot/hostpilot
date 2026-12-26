@@ -9,6 +9,7 @@ on:
       - app/HostPilot/Core/ServerTypes.cs
       - app/HostPilot/Core/Versions.cs
       - app/HostPilot/Core/Java.cs
+      - app/HostPilot.Linux.Tests/HostPilot.Linux.Tests.csproj
       - app/HostPilot/Core/Templates.cs
       - app/HostPilot/Core/Extras.cs
       - app/HostPilot/Core/Hangar.cs
@@ -25,13 +26,19 @@ permissions:
 
 jobs:
   live:
-    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { on: windows-latest, tests: HostPilot.Tests }
+          - { on: ubuntu-latest, tests: HostPilot.Linux.Tests }
+    runs-on: ${{ matrix.on }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 8.0.x
       - name: Install and start each type
-        run: dotnet test app/HostPilot.Tests -c Release --filter "FullyQualifiedName~LiveServerTypeTests|FullyQualifiedName~EveryPartIsOnModrinth|FullyQualifiedName~EveryExtraCanBeDownloaded|FullyQualifiedName~EveryCommunityAddonCanBeDownloaded|FullyQualifiedName~LobbyTests" --logger "console;verbosity=normal"
+        run: dotnet test app/${{ matrix.tests }} -c Release --filter "FullyQualifiedName~LiveServerTypeTests|FullyQualifiedName~EveryPartIsOnModrinth|FullyQualifiedName~EveryExtraCanBeDownloaded|FullyQualifiedName~EveryCommunityAddonCanBeDownloaded|FullyQualifiedName~LobbyTests" --logger "console;verbosity=normal"
         env:
           HOSTPILOT_LIVE: "1"

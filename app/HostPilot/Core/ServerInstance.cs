@@ -108,7 +108,7 @@ public sealed partial class ServerInstance
     /// <summary>The process runs: note its id (to find it again) and that this server is meant to be on.</summary>
     void NoteStarted(Process p)
     {
-        File.WriteAllText(PidFile, $"{p.Id} {p.StartTime.ToUniversalTime().Ticks.ToString(CultureInfo.InvariantCulture)}");
+        File.WriteAllText(PidFile, $"{p.Id} {ProcessTree.Started(p)}");
         MarkOn(true);
     }
 
@@ -221,7 +221,7 @@ public sealed partial class ServerInstance
         {
             var parts = File.ReadAllText(PidFile).Split(' ');
             var p = Process.GetProcessById(int.Parse(parts[0]));
-            if (p.StartTime.ToUniversalTime().Ticks.ToString(CultureInfo.InvariantCulture) != parts[1])
+            if (ProcessTree.Started(p) != parts[1])
                 throw new InvalidOperationException("pid reused");
             _proc = p;
             MarkOn(true); // a HostPilot from before this existed started it
@@ -308,7 +308,7 @@ public sealed partial class ServerInstance
             var need = Config.RamMb / 2 + 400;
             if (freeCommit < need)
                 throw new InvalidOperationException(
-                    $"Windows can only spare {freeCommit / 1024.0:0.0} GB of memory and this server needs about {need / 1024.0:0.0} GB to start. " +
+                    $"This PC can only spare {freeCommit / 1024.0:0.0} GB of memory and this server needs about {need / 1024.0:0.0} GB to start. " +
                     "Close something, or lower this server's RAM in Settings.");
 
             var setupLog = new Progress<string>(m => AppendLog([$"[HostPilot] {m}"]));

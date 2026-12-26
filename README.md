@@ -1,6 +1,7 @@
 # HostPilot
 
 **Download:** [latest release](https://github.com/spyalgol-dot/hostpilot/releases/latest) → run `HostPilot-Setup.exe` (Windows, no admin needed).
+For a Linux PC, see [On a spare PC or Linux](#on-a-spare-pc-or-linux).
 HostPilot checks for new versions itself and updates in one click; your servers keep running while it does.
 
 Host Minecraft servers for your friends from one desktop app: create Fabric, Paper, Purpur, NeoForge, Forge or
@@ -10,7 +11,7 @@ can join over Tailscale or one of the free alternatives below.
 
 - `app/` .NET 8 desktop app (WPF + WebView2) with the backend built in
 - `app/HostPilot/wwwroot/` the panel UI (Preact + htm, no build step)
-- `link/` the server-side Fabric companion mod (`gradlew jar`, `gradlew runGameTest`)
+- `link/` the server-side Fabric companion mod (`gradlew jar`, `gradlew runGameTest`; on Linux `build/link-jar.sh`)
 - `build/publish.ps1` packages the app folder and `publish/HostPilot-Setup.exe` (per-user installer)
 
 Data lives in `%LOCALAPPDATA%\HostPilot`. `HOSTPILOT_HOME` overrides it (handy for test runs).
@@ -198,6 +199,25 @@ Add helpers the same way and pick what each may do and on which servers.
 - A link works once, for two days. **Sign out** and **Remove** work at once. You can see what each person did.
 - Phones get a small panel of their own. Files, scripts, server settings and adding people exist only on this PC.
 - HostPilot has to be running on the PC. On your home network the traffic isn't encrypted; over the VPNs it is.
+
+## On a spare PC or Linux
+
+HostPilot can run on a computer that stays on in a corner, with its panel open on the one you sit at. In the app: Phone and
+helpers → Make a link for my other computer. The link works once, within an hour, and that browser stays signed in until you
+sign it out. It opens everything, so it's for your own computers; for a friend, add a helper. It works over Tailscale or
+ZeroTier, and on your home network if you allow that there. Nothing is open to the internet.
+
+**On Linux** (64-bit Intel, AMD or ARM: Debian, Ubuntu, Fedora, Raspberry Pi OS and others with systemd), as yourself and
+without sudo:
+
+```
+curl -fsSL https://github.com/spyalgol-dot/hostpilot/releases/latest/download/install.sh | sh
+```
+
+It runs in the background, starts with the computer and brings back the servers that were on. `hostpilot link` prints a link
+for your other computer, also one that goes through SSH. Servers keep running while HostPilot restarts or updates itself.
+Minecraft of every type and the lobby work there; the other games and the Bot need Windows. A server you delete is kept for
+30 days in `~/.local/share/HostPilot/removed`. `hostpilot uninstall` takes the program off and leaves servers and backups.
 
 ## Updating mods, and fixing a crash
 

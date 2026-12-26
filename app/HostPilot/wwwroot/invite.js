@@ -1,5 +1,6 @@
 import { html, useState, useEffect } from './vendor/preact-htm.js';
 import { api } from './api.js';
+import { copyText, openResult } from './pc.js';
 import { Icon } from './icons.js';
 import { Backdrop } from './ui.js';
 
@@ -26,12 +27,12 @@ export function InviteDialog({ server, onClose, onJob }) {
   useEffect(() => { load(); }, [server.id, server.connection]);
   const run = async f => { setErr(''); setNote(''); try { await f(); } catch (e) { setErr(e.message); } };
   const saveKey = () => run(async () => { await api('PUT', `/servers/${server.id}/invite`, { key }); await load(); });
-  const copy = () => run(async () => { await navigator.clipboard.writeText(inv.message); setNote('Copied. Paste it to your friend in any chat app.'); });
+  const copy = () => run(async () => { await copyText(inv.message); setNote('Copied. Paste it to your friend in any chat app.'); });
   const copyLink = () => run(async () => {
-    await navigator.clipboard.writeText(link);
+    await copyText(link);
     setNote(inv.needsMods ? 'Link copied. Friends also need the mod file: Make the page gives you that one.' : 'Link copied. Paste it to your friend in any chat app.');
   });
-  const page = () => run(async () => { onJob(await api('POST', `/servers/${server.id}/invite`), null, dir => api('POST', '/reveal', { path: dir })); onClose(); });
+  const page = () => run(async () => { onJob(await api('POST', `/servers/${server.id}/invite`), null, dir => openResult(dir)); onClose(); });
   const ask = inv && KEYS[inv.connection];
   const unsaved = !!ask && key.trim() !== (inv.key || '');
   return html`<${Backdrop} onClose=${onClose}><div class="modal" role="dialog" aria-label="Invite a friend"><h2>Invite a friend</h2>

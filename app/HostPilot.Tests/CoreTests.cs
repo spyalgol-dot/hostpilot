@@ -768,7 +768,7 @@ public class BotPlayerTests
         {
             Assert.False(BotPlayer.Installed);
             File.WriteAllText(Path.Combine(dir, "launch.args"), "-Xmx1G\r\n-cp\r\n\"a.jar\"\r\nnet.fabricmc.devlaunchinjector.Main\r\n--username\r\n\"Buddy\"\r\n");
-            Assert.True(BotPlayer.Installed);
+            Assert.Equal(OperatingSystem.IsWindows(), BotPlayer.Installed); // the bot is a Minecraft window of its own: not on a server PC
             Assert.Equal("Buddy", BotPlayer.Name());
             // Renamed while HostPilot runs (Bot → Scarlett): picked up without a restart.
             var args = Path.Combine(dir, "launch.args");
@@ -1157,6 +1157,7 @@ public class CustomServerTests : IDisposable
         Assert.Contains("outside 1024", def.Check(setup with { Port = 65535 })); // its query port would be 65536
     }
 
+#if !LINUX // a server for a game's Windows program: only offered on Windows (Games.RunsHere)
     [Fact]
     public void CustomSettingsStayInsideTheServerFolder()
     {
@@ -1188,7 +1189,9 @@ public class CustomServerTests : IDisposable
         Bad(new() { Title = "T", Ports = [new() { Offset = 0, Proto = "sctp" }] }, "UDP or TCP");
         Bad(new() { Title = "T", Ports = Enumerable.Range(0, 9).Select(i => new CustomPort { Offset = i }).ToList() }, "up to 8");
     }
+#endif
 
+#if !LINUX // a server for a game's Windows program: only offered on Windows (Games.RunsHere)
     [Fact]
     public void ProgramsListTheServerFirstAndSkipInstallers()
     {
@@ -1201,6 +1204,7 @@ public class CustomServerTests : IDisposable
         Assert.Equal(["start.bat", "bin\\DedicatedServer.exe", "Game.exe"], CustomServers.Programs(_dir));
         Assert.Empty(CustomServers.Programs(Path.Combine(_dir, "nope")));
     }
+#endif
 
     [Fact]
     public async Task CreatesAnEmptyCustomServer()
@@ -1219,6 +1223,7 @@ public class CustomServerTests : IDisposable
         finally { Directory.Delete(dir, true); }
     }
 
+#if !LINUX // a server for a game's Windows program: only offered on Windows (Games.RunsHere)
     [Fact]
     public async Task CopiesAFolderAndPicksItsServerProgram()
     {
@@ -1234,6 +1239,7 @@ public class CustomServerTests : IDisposable
         }
         finally { Directory.Delete(dir, true); }
     }
+#endif
 
     [Theory]
     [InlineData("steam", 0, null, "Steam app ID")]

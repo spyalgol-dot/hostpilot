@@ -1,6 +1,3 @@
-using System.Drawing;
-using System.Drawing.Drawing2D;
-using System.Drawing.Imaging;
 using HostPilot.Core;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
@@ -87,26 +84,14 @@ public static class FilesApi
             var file = Path.Combine(mgr.Get(id).Dir, "server-icon.png");
             return File.Exists(file) ? Results.File(File.ReadAllBytes(file), "image/png") : Results.NotFound();
         });
-        // Minecraft only shows a 64×64 PNG, so any picture is cropped to a square and scaled down here.
+        // Minecraft only shows a 64×64 PNG. The panel crops and shrinks the picture before it sends it.
         one.MapPost("/icon", (HttpContext ctx, string id) => Try(async () =>
         {
             var s = mgr.Get(id);
             using var ms = new MemoryStream();
             await ctx.Request.Body.CopyToAsync(ms);
-            Image src;
-            try { src = Image.FromStream(ms); }
-            catch (ArgumentException) { throw new InvalidOperationException("That isn't a picture HostPilot can read (use PNG or JPG)."); }
-            using (src)
-            using (var bmp = new Bitmap(64, 64))
-            {
-                using (var g = Graphics.FromImage(bmp))
-                {
-                    g.InterpolationMode = InterpolationMode.HighQualityBicubic;
-                    var side = Math.Min(src.Width, src.Height);
-                    g.DrawImage(src, new Rectangle(0, 0, 64, 64), (src.Width - side) / 2, (src.Height - side) / 2, side, side, GraphicsUnit.Pixel);
-                }
-                bmp.Save(Path.Combine(s.Dir, "server-icon.png"), ImageFormat.Png);
-            }
+            if (!IsIcon(ms.ToArray())) throw new InvalidOperationException("That isn't a picture HostPilot can use. Try a PNG or JPG.");
+            await File.WriteAllBytesAsync(Path.Combine(s.Dir, "server-icon.png"), ms.ToArray());
             s.Push();
             return Results.Ok();
         }));
@@ -119,12 +104,18 @@ public static class FilesApi
         }));
     }
 
+    /// <summary>A PNG of exactly 64 by 64: Minecraft ignores any other size.</summary>
+    internal static bool IsIcon(byte[] png) => png.Length is > 57 and < 256 * 1024 && png.AsSpan(0, 8).SequenceEqual((byte[])[0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A])
+        && png.AsSpan(12, 4).SequenceEqual("IHDR"u8) && png.AsSpan(16, 8).SequenceEqual((byte[])[0, 0, 0, 64, 0, 0, 0, 64]);
+
     /// <summary>A path inside the server's folder, or an error: "..", absolute paths and drive letters can't escape it.</summary>
     public static string Resolve(string dir, string? rel)
     {
         var root = Path.GetFullPath(dir);
         var full = Path.GetFullPath(Path.Combine(root, (rel ?? "").Replace('\\', '/').TrimStart('/')));
-        if (full != root && !full.StartsWith(root + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
+        // A drive letter points elsewhere on Windows and is just an odd name on Linux: never meant either way.
+        var drive = rel is { Length: > 1 } && rel[1] == ':' && char.IsAsciiLetter(rel[0]);
+        if (drive || full != root && !full.StartsWith(root + Path.DirectorySeparatorChar, OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal))
             throw new InvalidOperationException("That path is outside the server's folder.");
         return full;
     }
