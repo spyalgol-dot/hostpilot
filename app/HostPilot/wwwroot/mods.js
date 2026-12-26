@@ -1,8 +1,11 @@
-import { html, useState, useEffect, locale, dec } from './words.js';
-import { api } from './api.js';
+import { html, useState, useEffect, useRef, locale, dec } from './words.js';
+import { api, reach } from './api.js';
 import { openResult } from './pc.js';
 import { ModSettingsCard, ModSyncCard } from './modsettings.js';
 import { ask } from './ui.js';
+
+const first = name => [...(name || '?')][0]; // a whole character: half of an emoji shows as a box
+const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
 const fmtNum = n => n >= 1e6 ? `${dec(n / 1e6, 1)}M` : n >= 1e3 ? `${Math.round(n / 1e3)}k` : `${n}`;
 
@@ -29,7 +32,7 @@ export function ModrinthSearch({ mc, type, loader, what = NAMES[type], onPick, p
     ${err && html`<div class="err" key="err">${err}</div>`}
     <div class="hits">
       ${hits?.map(h => html`<div class="hit">
-        ${h.icon_url ? html`<img src=${h.icon_url} width="40" height="40" alt="" loading="lazy" />` : html`<span class="avatar">${h.title[0]}</span>`}
+        ${h.icon_url ? html`<img src=${h.icon_url} width="40" height="40" alt="" loading="lazy" />` : html`<span class="avatar">${first(h.title)}</span>`}
         <div class="grow"><b>${h.title}</b> <span class="sub">by ${h.author} · ${fmtNum(h.downloads)} downloads${h.page && html` · <a href=${h.page} target="_blank" rel="noreferrer">page</a>`}</span>
           <div class="sub clamp">${h.description}</div>
           ${type === 'mod' && what === 'mods' && h.client_side === 'required' && html`<span class="badge warn">players need it too</span>`}</div>
@@ -47,17 +50,20 @@ export function PacksCard({ server, onJob }) {
   const [msg, setMsg] = useState('');
   const [adding, setAdding] = useState('');
   const [look, setLook] = useState({ url: '', required: false, prompt: '' });
+  const loaded = useRef(look);
   const load = () => api('GET', `/servers/${server.id}/packs`).then(d => {
-    setData(d); setLook({ url: d.look.url || '', required: d.look.required, prompt: d.look.prompt || '' });
+    const was = loaded.current, now = { url: d.look.url || '', required: d.look.required, prompt: d.look.prompt || '' };
+    loaded.current = now;
+    setData(d); setLook(typed => same(typed, was) ? now : typed); // a refresh never wipes what's being typed
   }).catch(e => setErr(e.message));
   useEffect(() => { load(); }, [server.id, server.state]);
   const act = async (fn, done) => {
     setErr(''); setMsg('');
     try { await fn(); setMsg(done); load(); } catch (e) { setErr(e.message); }
   };
-  const job = (path, body, done) => act(async () => onJob(await api('POST', `/servers/${server.id}/${path}`, body), load), done);
+  const job = (path, body, done) => act(async () => onJob(await api('POST', `/servers/${server.id}/${path}`, body), () => { setMsg(''); load(); }), done);
   const upload = file => file && act(async () => {
-    const r = await fetch(`/api/servers/${server.id}/packs/upload?name=${encodeURIComponent(file.name)}`, { method: 'POST', headers: { 'X-HostPilot': '1', 'Content-Type': 'application/octet-stream' }, body: file });
+    const r = await reach(`/api/servers/${server.id}/packs/upload?name=${encodeURIComponent(file.name)}`, { method: 'POST', headers: { 'X-HostPilot': '1', 'Content-Type': 'application/octet-stream' }, body: file });
     if (!r.ok) throw new Error((await r.json().catch(() => null))?.error || `Couldn't add it (${r.status}).`);
   }, `Added ${file.name}.`);
   if (!data) return err ? html`<div class="card"><h3>Data packs</h3><div class="err">${err}</div></div>` : null;
@@ -109,7 +115,7 @@ export function ModsTab({ server, onJob }) {
   };
   const install = async h => {
     setErr('');
-    try { onJob(await api('POST', `/servers/${server.id}/mods/install`, { project: h.project_id }), load); setMsg(`Installing ${h.title}…`); }
+    try { onJob(await api('POST', `/servers/${server.id}/mods/install`, { project: h.project_id }), () => { setMsg(''); load(); }); setMsg(`Installing ${h.title}…`); }
     catch (e) { setErr(e.message); }
   };
   const everything = async undo => {
@@ -152,7 +158,7 @@ export function ModsTab({ server, onJob }) {
       ${data.mods.map(m => {
         const info = data.info[m.file];
         return html`<div class=${`list-item ${m.enabled ? '' : 'off'}`}>
-          ${info?.icon ? html`<img src=${info.icon} width="32" height="32" alt="" loading="lazy" />` : html`<span class="avatar">${m.name[0]}</span>`}
+          ${info?.icon ? html`<img src=${info.icon} width="32" height="32" alt="" loading="lazy" />` : html`<span class="avatar">${first(m.name)}</span>`}
           <div class="grow"><b translate="no">${m.name}</b> <span class="sub">${m.version || ''}</span>
             <div class="sub">${m.file}</div>
             ${clientOnly(m) && html`<span class="badge warn" title="It only changes the game screen, so on a server it just uses memory.">client-only: does nothing on a server</span>`}

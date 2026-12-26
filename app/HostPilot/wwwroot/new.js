@@ -1,5 +1,5 @@
 import { html, useState, useEffect } from './words.js';
-import { api, parse } from './api.js';
+import { api, parse, reach } from './api.js';
 import { Icon } from './icons.js';
 import { Modal, Check } from './ui.js';
 import { RamSlider, askAssistant } from './lib.js';
@@ -145,7 +145,7 @@ function NewMinecraftServer({ onClose, onCreated, picker }) {
 
   useEffect(() => {
     api('GET', '/server-types').then(setTypes).catch(e => setErr(e.message));
-    api('GET', '/system').then(s => { setSystem(s); set('ramMb', Math.max(2048, Math.min(4096, Math.floor((s.freeCommitMb - 1024) / 512) * 512))); }).catch(() => {});
+    api('GET', '/system').then(s => { setSystem(s); setF(x => ({ ...x, ramMb: Math.max(2048, Math.min(x.ramMb, Math.floor((s.freeCommitMb - 1024) / 512) * 512)) })); }).catch(() => {});
     api('GET', '/free-port').then(p => set('port', p)).catch(() => {}); // keeps 25565
   }, []);
 
@@ -196,7 +196,7 @@ function NewMinecraftServer({ onClose, onCreated, picker }) {
       if (mode === 'ready') return onCreated(await api('POST', '/modpacks/install', { project: template.pack, mcVersion: '', name: f.name, ramMb: f.ramMb, port: f.port, allowCracked: f.allowCracked, acceptEula: f.acceptEula }));
       if (pack) return onCreated(await api('POST', '/modpacks/install', { project: pack.project_id, mcVersion: '', name: f.name, ramMb: f.ramMb, port: f.port, allowCracked: f.allowCracked, acceptEula: f.acceptEula }));
       const q = new URLSearchParams({ name: f.name, ramMb: f.ramMb, port: f.port, allowCracked: f.allowCracked, acceptEula: f.acceptEula });
-      const r = await fetch(`/api/modpacks/upload?${q}`, { method: 'POST', headers: { 'X-HostPilot': '1', 'Content-Type': 'application/octet-stream' }, body: file });
+      const r = await reach(`/api/modpacks/upload?${q}`, { method: 'POST', headers: { 'X-HostPilot': '1', 'Content-Type': 'application/octet-stream' }, body: file });
       const data = parse(await r.text());
       if (!r.ok) throw new Error(data?.error || `Couldn't upload the modpack (${r.status}).`);
       if (!data) throw new Error("HostPilot sent a reply the panel couldn't read. Try again, or restart HostPilot.");

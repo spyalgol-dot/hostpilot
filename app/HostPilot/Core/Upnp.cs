@@ -36,6 +36,8 @@ public static class Upnp
         return new Router(new Uri(loc, svc.Groups[2].Value), svc.Groups[1].Value, local);
     }
 
+    sealed class RouterSilent(Exception why) : InvalidOperationException("The router stopped answering. Try again in a moment.", why);
+
     static async Task<string> CallAsync(Router r, string action, string args, CancellationToken ct)
     {
         using var req = new HttpRequestMessage(HttpMethod.Post, r.Control)
@@ -45,8 +47,15 @@ public static class Upnp
                 $"<s:Body><u:{action} xmlns:u=\"{r.Type}\">{args}</u:{action}></s:Body></s:Envelope>", Encoding.UTF8, "text/xml"),
         };
         req.Headers.Add("SOAPAction", $"\"{r.Type}#{action}\"");
-        using var res = await Http.Client.SendAsync(req, ct);
-        var body = await res.Content.ReadAsStringAsync(ct);
+        HttpResponseMessage res;
+        string body;
+        try
+        {
+            res = await Http.Client.SendAsync(req, ct);
+            body = await res.Content.ReadAsStringAsync(ct);
+        }
+        catch (Exception e) when (e is HttpRequestException or OperationCanceledException or IOException) { throw new RouterSilent(e); }
+        using var _ = res;
         if (!res.IsSuccessStatusCode)
         {
             var why = Regex.Match(body, @"<errorDescription>([^<]+)<").Groups[1].Value;
@@ -89,15 +98,20 @@ public static class Upnp
                 opened.Add((port, proto));
             }
         }
-        catch (Exception e) when (e is InvalidOperationException or HttpRequestException or OperationCanceledException)
+        catch (InvalidOperationException e)
         {
             // Half-open is worse than closed: nothing would record these, so nothing would ever close them.
             if (opened.Count > 0) try { await CloseAsync(opened); } catch (InvalidOperationException) { }
-            if (e is InvalidOperationException) throw;
+            if (e is not RouterSilent) throw;
             throw new InvalidOperationException("The router stopped answering while opening the ports. Try again, or use playit.gg instead.");
         }
-        var body = await CallAsync(r, "GetExternalIPAddress", "", wait.Token);
-        return Regex.Match(body, @"<NewExternalIPAddress>([^<]+)<").Groups[1].Value is { Length: > 0 } ip ? ip : null;
+        // The ports are open now, whether or not the router also tells its address.
+        try
+        {
+            var body = await CallAsync(r, "GetExternalIPAddress", "", wait.Token);
+            return Regex.Match(body, @"<NewExternalIPAddress>([^<]+)<").Groups[1].Value is { Length: > 0 } ip ? ip : null;
+        }
+        catch (InvalidOperationException) { return null; }
     }
 
     public static async Task CloseAsync(IEnumerable<(int port, string proto)> ports)
@@ -111,7 +125,7 @@ public static class Upnp
                 await CallAsync(r, "DeletePortMapping",
                     $"<NewRemoteHost></NewRemoteHost><NewExternalPort>{port}</NewExternalPort><NewProtocol>{proto.ToUpperInvariant()}</NewProtocol>", wait.Token);
             }
-            catch (InvalidOperationException) { /* already gone (router restarted): that's what we wanted */ }
+            catch (InvalidOperationException e) when (e is not RouterSilent) { /* already gone (router restarted): that's what we wanted */ }
         }
     }
 

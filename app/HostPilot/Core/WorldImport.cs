@@ -64,13 +64,13 @@ public static class WorldImport
             foreach (var (suffix, inside) in new[] { ("_nether", "DIM-1"), ("_the_end", "DIM1") })
             {
                 var (from, to) = (System.IO.Path.Combine(root + suffix, inside), System.IO.Path.Combine(root!, inside));
-                if (root != tmp && Directory.Exists(from) && !Directory.Exists(to)) Directory.Move(from, to);
+                if (root != tmp && Directory.Exists(from) && !Directory.Exists(to)) Files.Move(from, to);
             }
-            await ReplaceAsync(s, log, dest => Directory.Move(root!, dest));
+            await ReplaceAsync(s, log, dest => Files.Move(root!, dest));
         }
         finally
         {
-            if (Directory.Exists(tmp)) Directory.Delete(tmp, true);
+            Files.TryDeleteFolder(tmp);
             File.Delete(zipFile);
         }
     }
@@ -80,13 +80,33 @@ public static class WorldImport
         using var _ = s.Exclusive("importing a world");
         log.Report("Backing up the current world first…");
         await Backups.CreateAsync(s, "before-import");
-        var world = s.WorldDir;
-        if (Directory.Exists(world)) Directory.Delete(world, true);
-        foreach (var (beside, _) in s.DimensionsBesideWorld()) Directory.Delete(beside, true); // the old world's Nether and End
         log.Report("Copying the world in…");
-        await Task.Run(() => putWorldAt(world));
-        File.Delete(System.IO.Path.Combine(world, "session.lock"));
+        await Task.Run(() => Replace(s, putWorldAt));
         log.Report("World imported. Start the server to play it (older worlds are upgraded on the first start).");
+    }
+
+    /// <summary>The new world is complete before the old one goes: a full drive or a file that can't be read leaves everything as it was.</summary>
+    internal static void Replace(ServerInstance s, Action<string> putWorldAt)
+    {
+        var (world, work) = (s.WorldDir, System.IO.Path.Combine(s.Dir, ".hostpilot", "new-world"));
+        var (fresh, old) = (System.IO.Path.Combine(work, "new"), System.IO.Path.Combine(work, "old"));
+        if (!Files.TryDeleteFolder(work)) throw new InvalidOperationException("Files of the last try are still open somewhere. Close any program that has the server's folder open, then try again.");
+        Directory.CreateDirectory(work);
+        try
+        {
+            putWorldAt(fresh);
+            File.Delete(System.IO.Path.Combine(fresh, "session.lock"));
+            var beside = s.DimensionsBesideWorld().Select(d => d.Item1).ToList(); // the old world's Nether and End
+            if (Directory.Exists(world)) Files.Move(world, old);
+            try { Files.Move(fresh, world); }
+            catch
+            {
+                if (Directory.Exists(old)) Files.Move(old, world);
+                throw;
+            }
+            foreach (var d in beside) Directory.Delete(d, true);
+        }
+        finally { if (Directory.Exists(world)) Files.TryDeleteFolder(work); } // else the old world is still in there
     }
 
     internal static void Copy(string from, string to)

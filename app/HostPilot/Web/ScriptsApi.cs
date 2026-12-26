@@ -38,8 +38,8 @@ public static class ScriptsApi
             ScriptHost.CheckName(file);
             s.UpdateConfig(c =>
             {
-                c.DisabledScripts.RemoveAll(f => string.Equals(f, file, StringComparison.OrdinalIgnoreCase));
-                if (!req.Enabled) c.DisabledScripts.Add(file);
+                var others = c.DisabledScripts.Where(f => !string.Equals(f, file, StringComparison.OrdinalIgnoreCase));
+                c.DisabledScripts = req.Enabled ? [.. others] : [.. others, file]; // a new list: a script may be reading the old one
             });
             s.Scripts.Reload(file);
             return Task.FromResult(Results.Ok(s.Scripts.Describe(file)));

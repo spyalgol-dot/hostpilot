@@ -49,7 +49,7 @@ public sealed partial class ScriptAi(ScriptRuntime script)
         {
             string? reply = null, error = null;
             try { reply = await AskAsync(model, system, history, prompt, maxWords); }
-            catch (Exception e) when (e is HttpRequestException or TaskCanceledException or InvalidOperationException or System.Text.Json.JsonException)
+            catch (Exception e) // whatever it is: the script waits for an answer
             {
                 error = e is TaskCanceledException ? "the model took too long to answer" : e.Message;
             }

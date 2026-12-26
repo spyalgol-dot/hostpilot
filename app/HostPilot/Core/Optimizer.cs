@@ -31,7 +31,7 @@ public static class Optimizer
                 var file = await Modrinth.InstallLatestAsync(slug, mc, loader, modsDir, ct);
                 log.Report($"Added {file} ({why}).");
             }
-            catch (Exception e) when (e is InvalidOperationException or HttpRequestException)
+            catch (Exception e) when (e is InvalidOperationException or HttpRequestException or IOException or UnauthorizedAccessException or TaskCanceledException && !ct.IsCancellationRequested)
             {
                 log.Report($"Skipped {slug}: {e.Message}");
             }
@@ -62,7 +62,7 @@ public static class Optimizer
                 added.Add(await Modrinth.InstallLatestAsync(slug, s.Config.McVersion, "fabric", dir, ct));
                 log.Report($"Added {added[^1]}.");
             }
-            catch (InvalidOperationException e) { log.Report($"Skipped {slug}: {e.Message}"); } // none for this version yet
+            catch (Exception e) when (e is InvalidOperationException or HttpRequestException or IOException or UnauthorizedAccessException or TaskCanceledException && !ct.IsCancellationRequested) { log.Report($"Skipped {slug}: {e.Message}"); } // none for this version yet
         if (added.Count == 0) throw new InvalidOperationException($"There are no speed-up mods for Minecraft {s.Config.McVersion} yet.");
         return dir;
     }
@@ -97,7 +97,7 @@ public static class Optimizer
         if (s.Config.Loader == "fabric" && Directory.Exists(mods) && !Directory.GetFiles(mods, "krypton*.jar").Any())
         {
             try { changed.Add($"Added {await Modrinth.InstallLatestAsync("krypton", s.Config.McVersion, "fabric", mods, ct)} (lighter, batched networking)"); }
-            catch (Exception e) when (e is InvalidOperationException or HttpRequestException) { changed.Add($"Couldn't add Krypton: {e.Message}"); }
+            catch (Exception e) when (e is InvalidOperationException or HttpRequestException or IOException or UnauthorizedAccessException or TaskCanceledException && !ct.IsCancellationRequested) { changed.Add($"Couldn't add Krypton: {e.Message}"); }
         }
         s.Push();
         return changed;

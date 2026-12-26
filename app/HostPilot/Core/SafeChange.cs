@@ -23,11 +23,11 @@ public static class SafeChange
     /// <returns>What to tell the user after it worked.</returns>
     public static async Task<string> RunAsync(ServerInstance s, string what, string reason, Action change, Action? back, IProgress<string> log, CancellationToken ct = default)
     {
-        s.Changing = true;
+        if (!s.BeginChange()) throw new InvalidOperationException("HostPilot is still changing this server. Try again when that's done.");
         try { return await ChangeAsync(s, what, reason, change, back, log, ct); }
         finally
         {
-            s.Changing = false;
+            s.EndChange();
             // Only now can the others in a shared world have it: it works, or it is back to how it was.
             if (!s.IsRunning && s.Shared is { } shared) _ = shared.AfterStopAsync();
         }
@@ -51,10 +51,17 @@ public static class SafeChange
         if (wasOn) log.Report("Stopping the server…");
         await s.StopAsync(); // also wakes a sleeping one, and calls off a restart after a crash
         string backup;
-        using (s.Exclusive(what))
+        try
         {
+            using var hold = s.Exclusive(what);
             log.Report("Making a backup first…");
             backup = Path.GetFileName(await Backups.CreateAsync(s, reason, null, ct));
+        }
+        catch // a full drive, say: nothing changed yet, so it goes on as it was
+        {
+            if (wasOn) await s.StartAsync();
+            else BackToSleep();
+            throw;
         }
         try
         {

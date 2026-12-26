@@ -1,5 +1,5 @@
 import { html, useState, useEffect, useRef, locale, dec } from './words.js';
-import { api, parse } from './api.js';
+import { api, parse, reach } from './api.js';
 import { Backdrop } from './ui.js';
 import { FromBackups } from './backups.js';
 
@@ -40,7 +40,7 @@ export function MoveIn({ onClose, onStarted, system, RamSlider }) {
     if (!ctl.signal.aborted) setBusy('');
   };
   const fromFile = file => look(`Reading ${file.name} (${fmtSize(file.size)}). Big servers take a few minutes.`, async signal => {
-    const r = await fetch('/api/move-in/upload', { method: 'POST', headers: { 'X-HostPilot': '1', 'Content-Type': 'application/octet-stream' }, body: file, signal });
+    const r = await reach('/api/move-in/upload', { method: 'POST', headers: { 'X-HostPilot': '1', 'Content-Type': 'application/octet-stream' }, body: file, signal });
     const data = parse(await r.text());
     if (!r.ok || !data) throw new Error(data?.error || `Couldn't read that file (${r.status}).`);
     return data;
@@ -88,8 +88,9 @@ function Saves({ onPick }) {
 
 function AutoMcs({ onStarted, onErr }) {
   const [found, setFound] = useState(null);
+  const [busy, setBusy] = useState(false);
   useEffect(() => { api('GET', '/import/automcs').then(setFound).catch(e => { setFound([]); onErr(e.message); }); }, []);
-  const go = async s => { onErr(''); try { onStarted(await api('POST', '/import/automcs', { folder: s.folder })); } catch (e) { onErr(e.message); } };
+  const go = async s => { onErr(''); setBusy(true); try { onStarted(await api('POST', '/import/automcs', { folder: s.folder })); } catch (e) { onErr(e.message); } finally { setBusy(false); } };
   return html`<p class="sub">Servers are <b>copied</b>; your Auto-MCS folders stay untouched.</p>
     ${found === null && html`<p class="sub" role="status">Looking…</p>`}
     ${found?.length === 0 && html`<p class="sub">No Auto-MCS servers found on this PC.</p>`}
@@ -98,7 +99,7 @@ function AutoMcs({ onStarted, onErr }) {
         <div class="sub">${TYPES[s.type] || s.type} ${s.version}${s.ramGb ? ` · ${s.ramGb} GB` : ''}
           ${s.type !== 'fabric' && html` <span class="badge">no Bot</span>`}
           ${s.running && html` <span class="badge warn">running in Auto-MCS</span>`}</div></div>
-      <button class="btn" disabled=${s.running} title=${s.running ? 'Stop it in Auto-MCS first' : ''} onClick=${() => go(s)}>Import</button></div>`)}`;
+      <button class="btn" disabled=${busy || s.running} title=${s.running ? 'Stop it in Auto-MCS first' : ''} onClick=${() => go(s)}>Import</button></div>`)}`;
 }
 
 /** What HostPilot found, and the few things only the host can decide. */

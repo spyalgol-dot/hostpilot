@@ -820,6 +820,7 @@ static class TestHome
     internal static void Init() => Environment.SetEnvironmentVariable("HOSTPILOT_HOME", Path.Combine(Path.GetTempPath(), "hostpilot-tests"));
 }
 
+[Collection("Mojang")] // one stand-in for Mojang at a time
 public class UuidMigrationTests : IDisposable
 {
     readonly string _dir = Path.Combine(Path.GetTempPath(), "hp-ids-" + Guid.NewGuid().ToString("N"));
@@ -868,6 +869,30 @@ public class UuidMigrationTests : IDisposable
             Put(On("Steve"), "steve stale", 3);
             await UuidMigration.RunAsync(s, toOffline: false, new Progress<string>());
             Assert.Equal("steve played offline", Read(On("Steve")));
+        }
+        finally
+        {
+            UuidMigration.OnlineLookup = old;
+            s.Scripts.Dispose();
+        }
+    }
+
+    [Fact]
+    public async Task NobodyIsLeftBehindWhenMojangDoesntAnswer()
+    {
+        var data = Path.Combine(_dir, "world", "playerdata");
+        Directory.CreateDirectory(data);
+        var offline = UuidMigration.OfflineUuid("Steve");
+        File.WriteAllText(Path.Combine(data, offline + ".dat"), "steve");
+        File.WriteAllText(Path.Combine(_dir, "usercache.json"), $$"""[{"name":"Steve","uuid":"{{offline}}"}]""");
+        var old = UuidMigration.OnlineLookup;
+        UuidMigration.OnlineLookup = _ => throw new HttpRequestException("No such host is known.");
+        var s = new ServerInstance(_dir, new Hub());
+        try
+        {
+            var e = await Assert.ThrowsAsync<InvalidOperationException>(() => UuidMigration.RunAsync(s, toOffline: false, new Progress<string>()));
+            Assert.Contains("nothing was changed", e.Message);
+            Assert.Equal("steve", File.ReadAllText(Path.Combine(data, offline + ".dat")));
         }
         finally
         {

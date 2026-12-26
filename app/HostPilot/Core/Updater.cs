@@ -43,7 +43,8 @@ public static class Updater
             if (res0.StatusCode == System.Net.HttpStatusCode.NotFound && (token = await GhTokenAsync()) != null)
                 res = await Http.Client.SendAsync(Api(url, token), ct);
             using var _ = res;
-            if (!res.IsSuccessStatusCode) return _available = null;
+            // "Too many questions" says nothing about releases, so an update found before stays.
+            if (!res.IsSuccessStatusCode) return res.StatusCode == System.Net.HttpStatusCode.NotFound ? _available = null : _available;
             return _available = Newer(Json.ParseOrNull(await res.Content.ReadAsStringAsync(ct)), Current, token != null);
         }
         catch (Exception e) when (e is HttpRequestException or TaskCanceledException or System.Text.Json.JsonException)

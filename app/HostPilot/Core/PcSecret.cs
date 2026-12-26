@@ -18,9 +18,10 @@ internal static class PcSecret
         File.Delete(tmp); // an old one keeps its old rights
         using (var f = new FileStream(tmp, new FileStreamOptions { Mode = FileMode.CreateNew, Access = FileAccess.Write, UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite }))
             f.Write(secret);
-        File.Move(tmp, file, true);
+        Files.MoveOver(tmp, file);
 #else
-        File.WriteAllBytes(file, ProtectedData.Protect(secret, null, DataProtectionScope.CurrentUser));
+        File.WriteAllBytes(file + ".tmp", ProtectedData.Protect(secret, null, DataProtectionScope.CurrentUser));
+        Files.MoveOver(file + ".tmp", file); // never half a key
 #endif
     }
 

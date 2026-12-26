@@ -15,8 +15,12 @@ public static class Versions
     {
         if (_manifest == null || DateTime.UtcNow - _manifestAt > TimeSpan.FromHours(1))
         {
-            _manifest = await Http.GetJsonAsync<JsonNode>(Manifest, ct) ?? throw new InvalidOperationException("Empty version list.");
-            _manifestAt = DateTime.UtcNow;
+            try
+            {
+                _manifest = await Http.GetJsonAsync<JsonNode>(Manifest, ct) ?? throw new InvalidOperationException("Empty version list.");
+                _manifestAt = DateTime.UtcNow;
+            }
+            catch (Exception e) when (_manifest != null && !ct.IsCancellationRequested && e is HttpRequestException or InvalidOperationException or TaskCanceledException) { /* an hour-old list is better than none */ }
         }
         return _manifest;
     }

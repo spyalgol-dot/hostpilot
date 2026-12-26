@@ -24,7 +24,7 @@ public static class BackupTools
             var key = Backups.KeyFor(s, path);
             var work = Path.Combine(Paths.Cache, $"backup-test-{Guid.NewGuid():n}");
             try { problem = Look(path, key, s.IsMinecraft && File.Exists(Path.Combine(s.WorldDir, "level.dat")) ? Path.GetFileName(s.WorldDir) : null, work, ct); }
-            finally { if (Directory.Exists(work)) Directory.Delete(work, true); }
+            finally { Files.TryDeleteFolder(work); }
         }, ct);
         Backups.Note(s, file, f => (f.Tested, f.Problem) = (DateTime.UtcNow, problem));
         log?.Report(problem ?? "It's whole, and the world in it opens.");
@@ -138,10 +138,11 @@ public static class BackupTools
             }
             try
             {
+                File.Delete(to + ".part"); // left by a PC that was switched off meanwhile
                 var list = BackupStore.Read(path, key);
                 using (var zip = ZipFile.Open(to + ".part", ZipArchiveMode.Create))
                     new BackupStore(Path.GetDirectoryName(path)!, key).Extract(list.Files, e => zip.CreateEntry(e.Path, CompressionLevel.Fastest).Open(), ct);
-                File.Move(to + ".part", to, true);
+                Files.MoveOver(to + ".part", to);
             }
             catch (InvalidDataException) { throw new InvalidOperationException("That backup is damaged. Pick another one."); }
             finally { File.Delete(to + ".part"); }
@@ -232,9 +233,9 @@ public static class BackupTools
             foreach (var item in Directory.GetFileSystemEntries(stage))
             {
                 var to = Path.Combine(dir, Path.GetFileName(item));
-                if (!Path.Exists(to)) Directory.Move(item, to); // the host's own files stay
+                if (!Path.Exists(to)) Files.Move(item, to); // the host's own files stay
             }
-            Directory.Delete(stage, true);
+            Files.TryDeleteFolder(stage);
             (c.LoaderVersion, c.LaunchArgs) = (installed.Version, installed.LaunchArgs);
             c.JavaPath = null; // it was for the old server, maybe on another PC
             if (c.BackupCopyTo != null && !Directory.Exists(c.BackupCopyTo)) c.BackupCopyTo = null;

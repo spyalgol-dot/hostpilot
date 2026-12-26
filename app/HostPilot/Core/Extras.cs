@@ -75,7 +75,8 @@ public static partial class Extras
         catch
         {
             // Half of it is worse than none: Geyser without Floodgate would ask phone players for a Java account.
-            foreach (var m in Jars(s, e, Mods.List(s)).Where(m => had.All(h => h.File != m.File))) File.Delete(Path.Combine(Mods.ModsDir(s), m.File));
+            foreach (var m in Jars(s, e, Mods.List(s)).Where(m => had.All(h => h.File != m.File)))
+                try { File.Delete(Path.Combine(Mods.ModsDir(s), m.File)); } catch (Exception x) when (x is IOException or UnauthorizedAccessException) { /* the real reason matters more */ }
             throw;
         }
         var port = FreePort(e, taken);

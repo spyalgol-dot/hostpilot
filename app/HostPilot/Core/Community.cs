@@ -66,7 +66,8 @@ public static class Community
         catch
         {
             // Half of it would look installed and do nothing.
-            foreach (var m in Jars(s, a, Mods.List(s)).Where(m => had.All(h => h.File != m.File))) File.Delete(Path.Combine(Mods.ModsDir(s), m.File));
+            foreach (var m in Jars(s, a, Mods.List(s)).Where(m => had.All(h => h.File != m.File)))
+                try { File.Delete(Path.Combine(Mods.ModsDir(s), m.File)); } catch (Exception x) when (x is IOException or UnauthorizedAccessException) { /* the real reason matters more */ }
             throw;
         }
         log.Report($"{a.Name}: ready. It's on from the next start.");
@@ -102,7 +103,7 @@ public static class Community
             await Ranks.ApplyAsync(s);
             await Leaderboards.ShowAsync(s);
         }
-        catch (Exception e) when (e is InvalidOperationException or IOException or UnauthorizedAccessException)
+        catch (Exception e) // a plugin's file in a shape HostPilot doesn't know must not stop the look after everything else
         {
             s.AppendLog([$"[HostPilot] Ranks and leaderboards: {e.Message}"]);
         }

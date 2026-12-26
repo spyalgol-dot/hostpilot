@@ -25,14 +25,15 @@ public static class ScriptTemplates
             // !sethome saves where you stand; !home takes you back. Stored across restarts.
             command('sethome', player => {
               if (player.x == null) return player.tell('Try again in a second.', 'red');
-              store.set('home:' + player.name, { x: player.x, y: player.y, z: player.z });
+              store.set('home:' + player.name, { x: player.x, y: player.y, z: player.z, dimension: player.dimension });
               player.tell('Home saved!', 'green');
             }, { help: 'save your home here' });
 
             command('home', player => {
               const home = store.get('home:' + player.name);
               if (!home) return player.tell('Use !sethome first.', 'red');
-              player.teleport(home.x, home.y, home.z);
+              const command = `tp ${player.name} ${home.x} ${home.y} ${home.z}`;
+              server.run(home.dimension ? `execute in ${home.dimension} run ${command}` : command);
               player.tell('Welcome home.', 'green');
             }, { help: 'teleport to your home' });
             """),
@@ -52,7 +53,7 @@ public static class ScriptTemplates
               server.say('Server restarts in 60 seconds!', 'red');
               after(30, () => server.say('Restarting in 30 seconds…', 'red'));
               after(50, () => server.say('Restarting in 10 seconds…', 'red'));
-              after(60, () => server.run('stop'));
+              after(60, () => server.restart());
             }, { help: 'restart in a minute with warnings', ownerOnly: true });
             """, "Upkeep"),
         new("playtime", "Playtime rewards", "Gives online players a diamond every hour they play.", """

@@ -224,14 +224,8 @@ public static partial class Tailscale
         if (!OperatingSystem.IsWindows()) return null;
         var psi = new ProcessStartInfo("powershell.exe", "-NoProfile -NonInteractive -Command \"(Get-CimInstance -Namespace root/SecurityCenter2 -ClassName FirewallProduct).displayName\"")
             { RedirectStandardOutput = true, CreateNoWindow = true, UseShellExecute = false };
-        try
-        {
-            using var p = Process.Start(psi)!;
-            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
-            var names = (await p.StandardOutput.ReadToEndAsync(timeout.Token)).Split('\n', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
-            return names.FirstOrDefault(n => !n.Contains("Windows", StringComparison.OrdinalIgnoreCase));
-        }
-        catch (Exception e) when (e is OperationCanceledException or System.ComponentModel.Win32Exception) { return null; }
+        return (await OutputAsync(psi, TimeSpan.FromSeconds(10)))?.Split('\n', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)
+            .FirstOrDefault(n => !n.Contains("Windows", StringComparison.OrdinalIgnoreCase));
     }
 
     /// <summary>Opens the Tailscale app so the user can sign in or reconnect (HostPilot never changes its settings).</summary>
@@ -249,18 +243,29 @@ public static partial class Tailscale
         if (exe == null) return null;
         var psi = new ProcessStartInfo(exe) { RedirectStandardOutput = true, RedirectStandardError = true, CreateNoWindow = true, UseShellExecute = false };
         foreach (var a in args) psi.ArgumentList.Add(a);
+        return await OutputAsync(psi, limit);
+    }
+
+    /// <summary>What a small program prints, or null when it can't run or takes too long. It never stays behind.</summary>
+    internal static async Task<string?> OutputAsync(ProcessStartInfo psi, TimeSpan limit)
+    {
+        Process? p = null;
         try
         {
-            using var p = Process.Start(psi)!;
+            p = Process.Start(psi)!;
+            if (psi.RedirectStandardError) { p.ErrorDataReceived += (_, _) => { }; p.BeginErrorReadLine(); } // read, or a talkative one waits forever
             using var timeout = new CancellationTokenSource(limit);
             var output = await p.StandardOutput.ReadToEndAsync(timeout.Token);
             await p.WaitForExitAsync(timeout.Token);
             return output;
         }
-        catch (Exception e) when (e is OperationCanceledException or System.ComponentModel.Win32Exception or InvalidOperationException)
+        catch (Exception e) when (e is OperationCanceledException or System.ComponentModel.Win32Exception or InvalidOperationException or IOException)
         {
+            try { p?.Kill(true); }
+            catch (Exception x) when (x is InvalidOperationException or System.ComponentModel.Win32Exception or AggregateException) { /* it just ended */ }
             return null;
         }
+        finally { p?.Dispose(); }
     }
 
     /// <summary>The Tailscale account behind an address, or this PC's own account for local connections.</summary>

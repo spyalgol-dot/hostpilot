@@ -13,7 +13,10 @@ public sealed class ServerManager
     {
         public string Id { get; } = Guid.NewGuid().ToString("n")[..8];
         public string Title { get; init; } = "";
-        public List<string> Lines { get; } = [];
+        readonly List<string> _lines = [];
+        /// <summary>A copy: the work goes on adding lines while this is being sent.</summary>
+        public List<string> Lines { get { lock (_lines) return [.. _lines]; } }
+        internal void Add(string line) { lock (_lines) _lines.Add(line); }
         public bool Done { get; set; }
         public string? Error { get; set; }
         public string? Result { get; set; }
@@ -126,14 +129,24 @@ public sealed class ServerManager
     {
         var s = Get(id);
         if (s.IsRunning) throw new InvalidOperationException("Stop the server before deleting it.");
-        Lobby.Forget(s);
+        var hold = s.Retire(); // kept for good once it's gone: nothing may start it from the Recycle Bin
+        try
+        {
+            Lobby.Forget(s);
 #if LINUX
-        PutAside(s.Dir);
+            PutAside(s.Dir);
 #else
-        Microsoft.VisualBasic.FileIO.FileSystem.DeleteDirectory(s.Dir,
-            Microsoft.VisualBasic.FileIO.UIOption.OnlyErrorDialogs,
-            Microsoft.VisualBasic.FileIO.RecycleOption.SendToRecycleBin);
+            Microsoft.VisualBasic.FileIO.FileSystem.DeleteDirectory(s.Dir,
+                Microsoft.VisualBasic.FileIO.UIOption.OnlyErrorDialogs,
+                Microsoft.VisualBasic.FileIO.RecycleOption.SendToRecycleBin);
 #endif
+        }
+        catch
+        {
+            hold.Dispose();
+            if (s.Config.Asleep) s.Sleep();
+            throw;
+        }
         SharedKeys.Forget(id);
         _servers.TryRemove(id, out _);
         Hub.Broadcast(new { t = "deleted", id });
@@ -171,9 +184,9 @@ public sealed class ServerManager
     {
         var job = new Job { Title = title };
         _jobs[job.Id] = job;
-        var progress = new Progress<string>(line =>
+        var progress = new Lines(line =>
         {
-            lock (job.Lines) job.Lines.Add(line);
+            job.Add(line);
             Hub.Broadcast(new { t = "job", job });
         });
         Hub.Broadcast(new { t = "job", job });
@@ -202,6 +215,16 @@ public sealed class ServerManager
         {
             await Task.Delay(2000);
             tick++;
+            try { await RoundAsync(tick); }
+            catch (Exception e) { if (tick % 30 == 0 || e.Message != _lastTrouble) NoteProblem($"Every two seconds: {_lastTrouble = e.Message}"); }
+        }
+    }
+
+    string? _lastTrouble;
+
+    async Task RoundAsync(int tick)
+    {
+        {
             SystemInfo.SampleCpu();
             _ = DiscordBot.PresenceAsync();
             if (tick % 15 == 0 && ThisPc.ShouldStayAwake(AppSettings.Now.KeepAwake, _servers.Values)) ThisPc.StayAwake();

@@ -190,7 +190,7 @@ public sealed class BackupStore
             _f.Flush(true);
             _f.Dispose();
             _f = null;
-            File.Move(_path + ".part", _path);
+            Files.MoveOver(_path + ".part", _path);
             _made.Add(_path);
             foreach (var (name, place) in _rows) store.Add(name, place);
             _rows.Clear();
@@ -236,9 +236,13 @@ public sealed class BackupStore
                 }
                 using (src)
                 {
-                    var (pieces, size) = (new List<string>(), 0L);
-                    for (int n; (n = src.ReadAtLeast(buffer, Piece, false)) > 0;)
+                    var (pieces, size, whole) = (new List<string>(), 0L, true);
+                    while (true)
                     {
+                        int n;
+                        try { n = src.ReadAtLeast(buffer, Piece, false); }
+                        catch (IOException) { whole = false; break; } // a database locks its file without closing it to others
+                        if (n == 0) break;
                         ct.ThrowIfCancellationRequested();
                         var data = buffer.AsSpan(0, n);
                         var name = Name(data);
@@ -248,7 +252,8 @@ public sealed class BackupStore
                         var stored = Squeeze(data);
                         to.Put(name, _key == null ? stored : Seal(_key, stored), n);
                     }
-                    entries.Add(new(rel, size, File.GetLastWriteTimeUtc(path), pieces));
+                    if (whole) entries.Add(new(rel, size, File.GetLastWriteTimeUtc(path), pieces));
+                    else missed.Add(rel);
                 }
             }
             to.Close();
@@ -275,7 +280,7 @@ public sealed class BackupStore
                 f.Write(_key == null ? body.ToArray() : Seal(_key, body.ToArray()));
                 f.Flush(true);
             }
-            File.Move(file + ".part", file);
+            Files.MoveOver(file + ".part", file);
         }
         catch
         {
@@ -454,7 +459,7 @@ public static class BackupLock
             try { key = Open(dir, password); }
             catch (InvalidOperationException) // never replace the only way into the older ones
             {
-                File.Move(System.IO.Path.Combine(dir, FileName), System.IO.Path.Combine(dir, $"lock-{DateTime.Now:yyyyMMdd-HHmmss}.json"));
+                Files.Move(System.IO.Path.Combine(dir, FileName), System.IO.Path.Combine(dir, $"lock-{DateTime.Now:yyyyMMdd-HHmmss}.json"));
             }
         key ??= RandomNumberGenerator.GetBytes(32);
         PcSecret.Write(At(id), key);

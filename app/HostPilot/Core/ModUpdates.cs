@@ -58,7 +58,7 @@ public static class ModUpdates
             var file = await Mods.DownloadAsync(version, stage, ct);
             var name = old?.Name ?? (string?)version["name"] ?? file;
             swaps.Add(new(name, old?.File, old is { Enabled: false } ? file + ".disabled" : file, old?.Version, (string?)version["version_number"]));
-            if (old is { Enabled: false }) File.Move(Path.Combine(stage, file), Path.Combine(stage, file + ".disabled"), true);
+            if (old is { Enabled: false }) Files.MoveOver(Path.Combine(stage, file), Path.Combine(stage, file + ".disabled"));
             foreach (var id in Needs(version))
                 if (have.Add(id)) needs.Enqueue(id);
             log.Report(old == null ? $"Also needed: {file}" : $"Downloaded {name} {(string?)version["version_number"]}");
@@ -80,8 +80,7 @@ public static class ModUpdates
 
     internal static void ClearStage(ServerInstance s)
     {
-        try { if (Directory.Exists(Stage(s))) Directory.Delete(Stage(s), true); }
-        catch (IOException) { } // cleared by the next round
+        Files.TryDeleteFolder(Stage(s)); // or the next round does
     }
 
     /// <summary>After this there's nothing to undo: the old files don't fit the server any more.</summary>
@@ -94,7 +93,7 @@ public static class ModUpdates
     {
         var kept = new Dictionary<string, string>();
         foreach (var x in swaps.Where(x => x.Old != null)) kept[x.Old!] = Path.GetFileName(Mods.Retire(s, x.Old!));
-        foreach (var x in swaps) File.Move(Path.Combine(Stage(s), x.New), Path.Combine(Mods.ModsDir(s), x.New), true);
+        foreach (var x in swaps) Files.MoveOver(Path.Combine(Stage(s), x.New), Path.Combine(Mods.ModsDir(s), x.New));
         Json.Write(NoteFile(s), new Done(DateTime.Now, swaps, kept));
     }
 

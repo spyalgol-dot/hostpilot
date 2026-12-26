@@ -7,12 +7,13 @@ paint();
 dark.addEventListener?.('change', paint);
 
 class SignedOut extends Error { }
+class NoAnswer extends Error { }
 
 async function api(method, path, body) {
   let r;
   try {
     r = await fetch('/api' + path, { method, headers: { 'X-HostPilot': '1', ...(body ? { 'Content-Type': 'application/json' } : {}) }, body: body && JSON.stringify(body) });
-  } catch { throw new Error("Can't reach the PC. Is it on, with HostPilot running, and is this phone on the same network (Tailscale, for example)?"); }
+  } catch { throw new NoAnswer("Can't reach the PC. Is it on, with HostPilot running, and is this phone on the same network (Tailscale, for example)?"); }
   let data = null;
   try { data = await r.json(); } catch { /* no text to show */ }
   if (r.status === 401) throw new SignedOut(data?.error);
@@ -43,20 +44,27 @@ function App() {
   const load = async () => { try { setState(await api('GET', '/state')); setErr(''); } catch (e) { failed(e); } };
 
   useEffect(() => {
-    let t;
-    (async () => {
+    let t, gone = false;
+    const start = async () => {
       const code = location.hash.slice(1);
       if (code) {
-        history.replaceState(null, '', '/'); // the code is used up, and has no business in the history
+        let bad = null;
         try { await api('POST', '/in', { code }); }
-        catch (e) { if (!(e instanceof SignedOut)) return failed(e); /* used before: maybe by this phone, so look on */ }
+        catch (e) {
+          // The PC may only be waking up: the code is still good, so keep it and try again.
+          if (e instanceof NoAnswer) { if (!gone) { failed(e); t = setTimeout(start, 4000); } return; }
+          if (!(e instanceof SignedOut)) bad = e; // used before: maybe by this phone, so look on
+        }
+        history.replaceState(null, '', '/'); // the code is used up, and has no business in the history
+        if (bad) return failed(bad);
       }
       await load();
-      t = setInterval(() => document.hidden || load(), 4000);
-    })();
+      if (!gone) t = setInterval(() => document.hidden || load(), 4000);
+    };
+    start();
     const back = () => setOpen(null);
     addEventListener('popstate', back);
-    return () => { clearInterval(t); removeEventListener('popstate', back); };
+    return () => { gone = true; clearInterval(t); removeEventListener('popstate', back); };
   }, []);
 
   if (out) return html`<div class="p-door"><img src="icon.png" alt="" width="56" height="56" /><h1>HostPilot</h1><p role="alert">${out}</p></div>`;

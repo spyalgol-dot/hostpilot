@@ -253,7 +253,7 @@ function PlayerDetail({ server, player, live, dispatch, refreshList }) {
       <select class="btn" value="" onChange=${e => { const t = e.target.value; e.target.value = ''; if (t) run({ op: 'tpTo', target: t }, 'Teleported.'); }} aria-label="Teleport to player">
         <option value="">Teleport to…</option>
         ${live.players?.filter(p => p.uuid !== uuid).map(p => html`<option value=${p.uuid} translate="no">${p.name}</option>`)}</select>
-      <button class="btn" onClick=${() => { const xp = prompt(say('Set XP level to:'), info.xpLevel); if (xp !== null && !isNaN(+xp)) run({ op: 'xp', level: +xp }, 'XP set.'); }}>Set level</button>
+      <button class="btn" onClick=${() => { const xp = prompt(say('Set XP level to:'), info.xpLevel); if (xp?.trim() && +xp >= 0) run({ op: 'xp', level: Math.floor(+xp) }, 'XP set.'); }}>Set level</button>
       <button class="btn danger" onClick=${() => { const r = prompt(say(`Kick ${player.name}? Reason:`), 'Kicked by the server owner.'); if (r !== null) run({ op: 'kick', reason: r }, 'Kicked.'); }}>Kick</button>
     </div>`}
     <div class="row" style="margin-top:8px">
@@ -277,7 +277,7 @@ function PlayerDetail({ server, player, live, dispatch, refreshList }) {
       ${inv && canEdit && html`<p class="sub" style="margin:10px 0 0">Drag items between slots (including into the ender chest). Click one to change or remove it.</p>`}
       ${selItem && canEdit && html`<div class="row selbar">
         <b>${selItem.name}</b>${selItem.count > 1 ? ` ×${selItem.count}` : ''}<span class="spacer"></span>
-        <button class="btn" onClick=${() => { const n = prompt(say('How many?'), selItem.count); if (n && +n >= 1 && +n <= 99) setSlot(sel.where, sel.slot, { ...selItem.raw, count: +n }); }}>Change count</button>
+        <button class="btn" onClick=${() => { const n = prompt(say('How many?'), selItem.count); if (n && +n >= 1 && +n <= 99) setSlot(sel.where, sel.slot, { ...selItem.raw, count: Math.floor(+n) }); }}>Change count</button>
         <button class="btn danger" onClick=${() => { setSlot(sel.where, sel.slot, null); setSel(null); }}>Remove</button>
       </div>`}
     </div>

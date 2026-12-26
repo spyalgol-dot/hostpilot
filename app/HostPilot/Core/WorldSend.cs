@@ -377,7 +377,7 @@ public sealed class WorldSend : IDisposable
             WorldFiles.Swap(s, world.Files, WorldFiles.Read(WorldFiles.Scan(s), null), dir);
             SharedWorld.UseSettings(s, world);
         }
-        Directory.Delete(dir, true);
+        Files.TryDeleteFolder(dir);
     }
 
     /// <summary>
@@ -387,7 +387,7 @@ public sealed class WorldSend : IDisposable
     internal static async Task<SharedWorld.Version> DownloadAsync(CodeText code, string myName, string dir, IProgress<string> log, TimeSpan? retryFor = null)
     {
         if (Directory.Exists(Receiving)) // half a world nobody came back for
-            foreach (var old in Directory.GetDirectories(Receiving).Where(d => d != dir && Directory.GetLastWriteTimeUtc(d) < DateTime.UtcNow.AddDays(-3))) Directory.Delete(old, true);
+            foreach (var old in Directory.GetDirectories(Receiving).Where(d => d != dir && Directory.GetLastWriteTimeUtc(d) < DateTime.UtcNow.AddDays(-3))) Files.TryDeleteFolder(old);
         Directory.CreateDirectory(dir);
         var id = Convert.ToHexString(RandomNumberGenerator.GetBytes(16)).ToLowerInvariant();
         var (moved, tries) = (DateTime.UtcNow, 0);
@@ -507,7 +507,7 @@ public sealed class WorldSend : IDisposable
                 File.Delete(part);
                 throw new InvalidOperationException("A file arrived different from what your friend's PC listed, so nothing was changed. Ask them to stop sending, start again and give you the new code.");
             }
-            File.Move(part, Path.Combine(dir, f.Hash), true);
+            Files.MoveOver(part, Path.Combine(dir, f.Hash));
         }
         await SayAsync(tls, "done");
         return world;

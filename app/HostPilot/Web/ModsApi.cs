@@ -149,7 +149,7 @@ public static class ModsApi
                 Packs.Add(s, file, new Progress<string>());
                 return Results.Ok();
             }
-            finally { Directory.Delete(dir, true); }
+            finally { Files.TryDeleteFolder(dir); }
         }));
         one.MapPost("/packs/{file}/enabled", (string id, string file, EnabledRequest req) => Try(() =>
         {
@@ -200,12 +200,12 @@ public static class ModsApi
             ctx.Features.Get<IHttpMaxRequestBodySizeFeature>()!.MaxRequestBodySize = 512L << 20;
             var file = Path.Combine(Paths.Cache, "packs", $"upload-{Guid.NewGuid():n}.mrpack");
             Directory.CreateDirectory(Path.GetDirectoryName(file)!);
-            await using (var f = File.Create(file)) await ctx.Request.Body.CopyToAsync(f);
+            try { await using var f = File.Create(file); await ctx.Request.Body.CopyToAsync(f); }
+            catch { File.Delete(file); throw; }
             return Results.Ok(mgr.RunJob($"Install modpack {name}", async log =>
             {
-                var dir = await Mods.InstallPackAsync(file, name, ramMb, port, allowCracked, log);
-                File.Delete(file);
-                return mgr.Add(dir).Id;
+                try { return mgr.Add(await Mods.InstallPackAsync(file, name, ramMb, port, allowCracked, log)).Id; }
+                finally { File.Delete(file); }
             }));
         }));
         // The same for a panel that's open on another computer: what a job made, as a download.
@@ -219,7 +219,7 @@ public static class ModsApi
         app.MapPost("/api/reveal", (RevealRequest req) => Try(() =>
         {
             var full = Path.GetFullPath(req.Path);
-            if (!full.StartsWith(Path.GetFullPath(Paths.Root), StringComparison.OrdinalIgnoreCase) || !Directory.Exists(full))
+            if (!Backups.Inside(full, Paths.Root) || !Directory.Exists(full))
                 throw new InvalidOperationException("Can only open HostPilot's own folders.");
             if (!OperatingSystem.IsWindows()) throw new InvalidOperationException("Only HostPilot on a Windows PC can open its folders.");
             Process.Start(new ProcessStartInfo("explorer.exe", $"\"{full}\"") { UseShellExecute = true });

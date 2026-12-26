@@ -33,12 +33,21 @@ public static class Paths
     public static string NewServerDir(string name)
     {
         var slug = Regex.Replace(name.Trim().ToLowerInvariant(), "[^a-z0-9]+", "-").Trim('-');
+        // Short: Windows allows 260 letters for a whole path, and mods bring long ones.
+        if (slug.Length > 40) slug = slug[..40].Trim('-');
         if (slug.Length == 0) slug = "server";
-        var dir = Path.Combine(Servers, slug);
-        for (var i = 2; Directory.Exists(dir); i++) dir = Path.Combine(Servers, $"{slug}-{i}");
-        Directory.CreateDirectory(dir);
-        return dir;
+        // Names Windows keeps for itself: no folder can be called "con".
+        if (Regex.IsMatch(slug, "^(con|prn|aux|nul|com[0-9]|lpt[0-9])$")) slug = "server-" + slug;
+        lock (NewDir) // two at once would be given the same one
+        {
+            var dir = Path.Combine(Servers, slug);
+            for (var i = 2; Directory.Exists(dir) || File.Exists(dir); i++) dir = Path.Combine(Servers, $"{slug}-{i}");
+            Directory.CreateDirectory(dir);
+            return dir;
+        }
     }
+
+    static readonly object NewDir = new();
 }
 
 public static class Json
@@ -94,7 +103,9 @@ public static class Files
     static readonly object[] Writing = Enumerable.Range(0, 64).Select(_ => new object()).ToArray();
 
     /// <summary>The new text or the old one, never half of it: also when the power goes out, or two parts of HostPilot save the same file.</summary>
-    public static void WriteAtomic(string path, string text)
+    public static void WriteAtomic(string path, string text) => WriteAtomic(path, System.Text.Encoding.UTF8.GetBytes(text));
+
+    public static void WriteAtomic(string path, byte[] bytes)
     {
         path = Path.GetFullPath(path);
         var tmp = path + ".tmp";
@@ -104,7 +115,7 @@ public static class Files
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
             using (var f = File.Create(tmp))
             {
-                f.Write(System.Text.Encoding.UTF8.GetBytes(text));
+                f.Write(bytes);
                 f.Flush(true); // on the disk before it takes the old one's place
             }
             MoveOver(tmp, path);
@@ -117,6 +128,22 @@ public static class Files
         for (var tries = 1; ; tries++)
             try { File.Move(from, to, true); return; }
             catch (Exception e) when (tries < 12 && (e is UnauthorizedAccessException || e is IOException and not (FileNotFoundException or DirectoryNotFoundException))) { Thread.Sleep(20 * tries); }
+    }
+
+    /// <summary>Moves a file or a whole folder to a name that's free. A folder can't move while a scanner has one file in it open, so this waits a little too.</summary>
+    public static void Move(string from, string to)
+    {
+        for (var tries = 1; ; tries++)
+            try { Directory.Move(from, to); return; } // moves a file too
+            catch (Exception e) when (tries < 12 && (e is UnauthorizedAccessException or IOException) && Path.Exists(from) && !Path.Exists(to)) { Thread.Sleep(20 * tries); }
+    }
+
+    /// <summary>Clears a work folder of ours. What a scanner still holds stays behind until the next time: tidying up never makes finished work fail.</summary>
+    public static bool TryDeleteFolder(string dir)
+    {
+        for (var tries = 1; ; tries++)
+            try { if (Directory.Exists(dir)) Directory.Delete(dir, true); return true; }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { if (tries == 4) return false; Thread.Sleep(30 * tries); }
     }
 
     /// <summary>True while a running Minecraft server holds the world's session.lock.</summary>
@@ -217,6 +244,26 @@ public static class Http
 
     static readonly System.Collections.Concurrent.ConcurrentDictionary<string, SemaphoreSlim> Downloading = new();
 
+    /// <summary>How long a download may send nothing at all before it's given up.</summary>
+    internal static TimeSpan Quiet = TimeSpan.FromSeconds(90);
+
+    /// <summary>Hands on what arrives, piece by piece. A line that went dead without saying so ends in an error instead of waiting forever.</summary>
+    internal static async Task ReadAllAsync(Stream from, int piece, Func<ReadOnlyMemory<byte>, ValueTask> use, CancellationToken ct, TimeSpan? quiet = null)
+    {
+        var buf = new byte[piece];
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        while (true)
+        {
+            limit.CancelAfter(quiet ?? Quiet);
+            int n;
+            try { n = await from.ReadAsync(buf, limit.Token); }
+            catch (OperationCanceledException) when (!ct.IsCancellationRequested) { throw new IOException("The download stopped halfway. Check the internet connection, then try again."); }
+            limit.CancelAfter(Timeout.InfiniteTimeSpan);
+            if (n == 0) return;
+            await use(buf.AsMemory(0, n));
+        }
+    }
+
     static async Task DownloadOneAsync(string url, string dest, string? checksum, IProgress<string>? log, CancellationToken ct, Action<HttpRequestMessage>? configure)
     {
         using var req = new HttpRequestMessage(HttpMethod.Get, url);
@@ -229,20 +276,18 @@ public static class Http
         await using (var src = await res.Content.ReadAsStreamAsync(ct))
         await using (var dst = File.Create(tmp))
         {
-            var buf = new byte[81920];
             long done = 0, lastReport = 0;
-            int n;
-            while ((n = await src.ReadAsync(buf, ct)) > 0)
+            await ReadAllAsync(src, 81920, async got =>
             {
-                await dst.WriteAsync(buf.AsMemory(0, n), ct);
-                hash.AppendData(buf, 0, n);
-                done += n;
+                await dst.WriteAsync(got, ct);
+                hash.AppendData(got.Span);
+                done += got.Length;
                 if (total > 0 && done - lastReport > total / 10)
                 {
                     lastReport = done;
                     log?.Report($"  {done * 100 / total}%");
                 }
-            }
+            }, ct);
         }
         var got = Convert.ToHexString(hash.GetHashAndReset()).ToLowerInvariant();
         if (checksum != null && !string.Equals(got, checksum, StringComparison.OrdinalIgnoreCase))
@@ -257,6 +302,22 @@ public static class Http
             catch (Exception e) when (tries < 10 && (e is IOException or UnauthorizedAccessException)) { await Task.Delay(300, ct); }
         }
     }
+}
+
+/// <summary>Progress lines passed on at once and in order. .NET's own Progress hands each to another thread, where they can overtake each other.</summary>
+public sealed class Lines(Action<string> to) : IProgress<string>
+{
+    public void Report(string value) => to(value);
+}
+
+/// <summary>
+/// Numbers and dates the same on every PC. A German Windows writes 1,5, and some count years or write digits their own
+/// way: none of that may end up in a server's settings, a command or a file name. The panel shows people their own way.
+/// </summary>
+public static class PlainNumbers
+{
+    public static void Use() => System.Globalization.CultureInfo.CurrentCulture = System.Globalization.CultureInfo.DefaultThreadCurrentCulture =
+        System.Globalization.CultureInfo.InvariantCulture;
 }
 
 public static class SystemInfo

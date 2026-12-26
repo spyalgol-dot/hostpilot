@@ -303,7 +303,9 @@ public static class Games
         var ours = Path.Combine(s.Dir, "hostpilot-serverconfig.xml");
         var source = File.Exists(ours) ? ours : Path.Combine(s.Dir, "serverconfig.xml");
         if (!File.Exists(source)) throw new InvalidOperationException("serverconfig.xml is missing. Update the game from its Settings page.");
-        var doc = XDocument.Load(source);
+        XDocument doc;
+        try { doc = XDocument.Load(source); }
+        catch (System.Xml.XmlException e) { throw new InvalidOperationException($"{Path.GetFileName(source)} has a mistake on line {e.LineNumber}, so the game couldn't read it. Fix it on the Files page, or delete it to start from the game's own settings."); }
         var root = doc.Root ?? throw new InvalidOperationException("serverconfig.xml is empty.");
         void Set(string name, string value)
         {
@@ -320,6 +322,8 @@ public static class Games
         Set("TelnetPort", s.ConsolePort.ToString());
         Set("TelnetPassword", "");
         Set("UserDataFolder", Path.Combine(s.Dir, "UserData"));
-        doc.Save(ours);
+        using var made = new MemoryStream();
+        doc.Save(made);
+        Files.WriteAtomic(ours, made.ToArray());
     }
 }

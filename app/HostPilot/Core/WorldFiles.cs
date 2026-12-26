@@ -135,14 +135,16 @@ public static partial class WorldFiles
 
         var old = Path.Combine(Work(s), "old");
         Directory.CreateDirectory(old);
-        Json.Write(Path.Combine(Work(s), "journal.json"), new Journal(put.Select(p => p.Key).ToList()));
+        // Only files that are new here: undoing deletes them, and one that takes another's place goes away by moving the old one back.
+        var known = new HashSet<string>(have.Keys, StringComparer.OrdinalIgnoreCase);
+        Json.Write(Path.Combine(Work(s), "journal.json"), new Journal(put.Select(p => p.Key).Where(p => !known.Contains(p)).ToList()));
         try
         {
             foreach (var path in gone)
             {
                 var aside = Path.Combine(old, path.Replace('/', Path.DirectorySeparatorChar));
                 Directory.CreateDirectory(Path.GetDirectoryName(aside)!);
-                File.Move(Locate(s, beside, path), aside, true);
+                Files.MoveOver(Locate(s, beside, path), aside);
             }
             foreach (var (path, e) in put)
             {
@@ -156,8 +158,8 @@ public static partial class WorldFiles
             Recover(s);
             throw;
         }
-        File.Delete(Path.Combine(Work(s), "journal.json")); // from here on it's the new world
-        Directory.Delete(Work(s), true);
+        Files.MoveOver(Path.Combine(Work(s), "journal.json"), Path.Combine(Work(s), "done.json")); // from here on it's the new world
+        Files.TryDeleteFolder(Work(s));
     }
 
     /// <summary>Undoes a swap that didn't finish. Does nothing when there's none.</summary>
@@ -167,7 +169,8 @@ public static partial class WorldFiles
         if (File.Exists(journal))
         {
             var beside = s.DimensionsBesideWorld();
-            foreach (var path in (Json.Read<Journal>(journal)?.Added ?? []).Where(Safe)) File.Delete(Locate(s, beside, path));
+            foreach (var added in (Json.Read<Journal>(journal)?.Added ?? []).Where(Safe).Select(p => Locate(s, beside, p)))
+                if (File.Exists(added)) File.Delete(added);
             var old = Path.Combine(Work(s), "old");
             foreach (var f in Directory.Exists(old) ? Directory.GetFiles(old, "*", SearchOption.AllDirectories) : [])
             {
@@ -175,10 +178,10 @@ public static partial class WorldFiles
                 if (!Safe(path)) continue;
                 var to = Locate(s, beside, path);
                 Directory.CreateDirectory(Path.GetDirectoryName(to)!);
-                File.Move(f, to, true);
+                Files.MoveOver(f, to);
             }
             File.Delete(journal);
         }
-        if (Directory.Exists(Work(s))) Directory.Delete(Work(s), true);
+        Files.TryDeleteFolder(Work(s));
     }
 }

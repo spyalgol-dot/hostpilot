@@ -1,3 +1,5 @@
+using System.Collections.Concurrent;
+using System.Collections.Immutable;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
@@ -71,7 +73,7 @@ public sealed partial class ScriptHost : IDisposable
             events = r?.Handlers.Keys.Order().ToArray() ?? [],
             commands = r?.Commands.Keys.Order().Select(c => "!" + c).ToArray() ?? [],
             timers = r?.TimerCount ?? 0,
-            errors = r?.Errors.ToArray() ?? [],
+            errors = r?.ErrorList() ?? [],
         };
     }
 
@@ -157,9 +159,13 @@ public sealed partial class ScriptHost : IDisposable
             case "restart":
                 _ = Task.Run(async () =>
                 {
-                    await Say($"Restarting in 10 seconds ({p.Name} asked)…", "yellow");
-                    await Task.Delay(10_000);
-                    await _s.RestartAsync();
+                    try
+                    {
+                        await Say($"Restarting in 10 seconds ({p.Name} asked)…", "yellow");
+                        await Task.Delay(10_000);
+                        await _s.RestartAsync();
+                    }
+                    catch (Exception e) { _s.AppendLog([$"[HostPilot] The restart {p.Name} asked for didn't work: {e.Message}"]); }
                 });
                 break;
         }
@@ -190,9 +196,17 @@ public sealed partial class ScriptHost : IDisposable
 
     internal void Log(string script, string text) => _s.AppendLog([$"[Script {script}] {text}"]);
 
+    /// <summary>Reads or changes the stored values. All of a server's scripts share them and run side by side, so one at a time.</summary>
+    internal T Stored<T>(Func<JsonObject, T> use)
+    {
+        lock (_storeGate) return use(Store());
+    }
+
+    readonly object _storeGate = new();
+
     internal JsonObject Store()
     {
-        lock (_gate)
+        lock (_storeGate)
         {
             if (_store != null) return _store;
             var file = Path.Combine(Dir, "store.json");
@@ -205,15 +219,26 @@ public sealed partial class ScriptHost : IDisposable
     internal void StoreChanged()
     {
         // Saved a second after the last change: scripts may set many values in a row.
-        _saveStore ??= new Timer(_ =>
+        lock (_storeGate)
         {
-            lock (_gate)
-            {
-                Directory.CreateDirectory(Dir);
-                Files.WriteAtomic(Path.Combine(Dir, "store.json"), _store?.ToJsonString(Json.Opts) ?? "{}");
-            }
-        });
-        _saveStore.Change(1000, Timeout.Infinite);
+            if (_gone) return;
+            _unsaved = true;
+            _saveStore ??= new Timer(_ => SaveStore());
+            _saveStore.Change(1000, Timeout.Infinite);
+        }
+    }
+
+    bool _unsaved, _gone;
+
+    void SaveStore()
+    {
+        lock (_storeGate)
+        {
+            if (!_unsaved) return;
+            // A full disk mustn't end HostPilot: on a timer nobody else would catch it. The next change tries again.
+            try { Files.WriteAtomic(Path.Combine(Dir, "store.json"), _store?.ToJsonString(Json.Opts) ?? "{}"); _unsaved = false; }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { _s.AppendLog([$"[HostPilot] What the scripts remember couldn't be saved: {e.Message}"]); }
+        }
     }
 
     public void Dispose()
@@ -223,7 +248,12 @@ public sealed partial class ScriptHost : IDisposable
             foreach (var r in _scripts.Values) r.Dispose();
             _scripts.Clear();
         }
-        _saveStore?.Dispose();
+        lock (_storeGate)
+        {
+            if (Directory.Exists(Dir)) SaveStore(); // not when the server was just deleted
+            _gone = true;
+            _saveStore?.Dispose();
+        }
     }
 }
 
@@ -233,14 +263,16 @@ public sealed class ScriptRuntime : IDisposable
     readonly ScriptHost _host;
     readonly Engine _engine;
     readonly SemaphoreSlim _lock = new(1, 1);
-    readonly List<Timer> _timers = [];
-    bool _disposed;
+    readonly List<Timer> _timers = []; // also its own lock
+    volatile bool _disposed;
 
     public string Name { get; }
-    public Dictionary<string, List<JsValue>> Handlers { get; } = [];
-    public Dictionary<string, (JsValue fn, string help, bool owner)> Commands { get; } = [];
+    // A script can add to these while an event is being handed out on another thread.
+    public ConcurrentDictionary<string, ImmutableList<JsValue>> Handlers { get; } = [];
+    public ConcurrentDictionary<string, (JsValue fn, string help, bool owner)> Commands { get; } = [];
     public Queue<string> Errors { get; } = new();
-    public int TimerCount => _timers.Count;
+    public string[] ErrorList() { lock (Errors) return [.. Errors]; }
+    public int TimerCount { get { lock (_timers) return _timers.Count; } }
 
     public ScriptRuntime(ScriptHost host, string name, string code)
     {
@@ -267,8 +299,7 @@ public sealed class ScriptRuntime : IDisposable
         if (ev == null) throw new ArgumentException("on(event, handler): name the event, e.g. on('join', …).");
         if (!ScriptHost.Events.Contains(ev)) throw new ArgumentException($"Unknown event \"{ev}\". Use one of: {string.Join(", ", ScriptHost.Events)}.");
         if (fn is not Jint.Native.Function.Function) throw new ArgumentException("on(event, handler): the handler must be a function.");
-        if (!Handlers.TryGetValue(ev, out var list)) Handlers[ev] = list = [];
-        list.Add(fn);
+        Handlers.AddOrUpdate(ev, [fn], (_, list) => list.Add(fn));
     }
 
     void Command(string name, JsValue fn, JsValue options)
@@ -293,18 +324,34 @@ public sealed class ScriptRuntime : IDisposable
         };
         if (seconds < 1) throw new ArgumentException("every(): one second is the fastest a timer can run.");
         var period = TimeSpan.FromSeconds(seconds);
-        _timers.Add(new Timer(_ =>
+        var waiting = 0;
+        Keep(new Timer(_ =>
         {
-            if (_host.Server.State == ServerState.Running) Call(() => _engine.Invoke(fn));
+            // One that takes longer than its own period skips a turn: they'd pile up otherwise.
+            if (_host.Server.State == ServerState.Running && Interlocked.Exchange(ref waiting, 1) == 0)
+                Call(() => { Volatile.Write(ref waiting, 0); _engine.Invoke(fn); });
         }, null, period, period));
+    }
+
+    void Keep(Timer t)
+    {
+        lock (_timers)
+            if (_disposed) t.Dispose();
+            else _timers.Add(t);
     }
 
     void After(double seconds, JsValue fn)
     {
         if (fn is not Jint.Native.Function.Function) throw new ArgumentException("after(seconds, fn): the last part must be a function.");
-        Timer? t = null;
-        t = new Timer(_ => { Call(() => _engine.Invoke(fn)); t?.Dispose(); }, null, TimeSpan.FromSeconds(Math.Max(0, seconds)), Timeout.InfiniteTimeSpan);
-        _timers.Add(t);
+        Timer t = null!;
+        t = new Timer(_ =>
+        {
+            Call(() => _engine.Invoke(fn));
+            lock (_timers) _timers.Remove(t);
+            t.Dispose();
+        });
+        Keep(t);
+        t.Change(TimeSpan.FromSeconds(Math.Max(0, seconds)), Timeout.InfiniteTimeSpan);
     }
 
     public void Fire(string ev, Func<ScriptRuntime, JsValue[]> args)
@@ -366,9 +413,12 @@ public sealed class ScriptRuntime : IDisposable
 
     public void Dispose()
     {
-        _disposed = true;
-        foreach (var t in _timers) t.Dispose();
-        _timers.Clear();
+        lock (_timers)
+        {
+            _disposed = true;
+            foreach (var t in _timers) t.Dispose();
+            _timers.Clear();
+        }
     }
 }
 
@@ -397,7 +447,16 @@ public sealed class ScriptServer(ScriptHost host, ScriptRuntime script)
     }
 
     public void Log(object? text) => host.Log(script.Name, text?.ToString() ?? "");
-    public void Backup() => _ = Backups.CreateAsync(host.Server, "script");
+    public void Backup() => _ = Task.Run(async () =>
+    {
+        try { await Backups.CreateAsync(host.Server, "script"); }
+        catch (Exception e) { host.Log(script.Name, $"Backup failed: {e.Message}"); }
+    });
+    public void Restart() => _ = Task.Run(async () =>
+    {
+        try { await host.Server.RestartAsync(); }
+        catch (Exception e) { host.Log(script.Name, $"The restart didn't work: {e.Message}"); }
+    });
 }
 
 /// <summary>"player" in scripts: what the Link mod knows about them, plus ways to talk to and move them.</summary>
@@ -439,20 +498,21 @@ public sealed class ScriptStore(ScriptHost host, Engine engine)
 {
     public JsValue Get(string key, JsValue? fallback = null)
     {
-        var node = host.Store()[key];
-        return node == null ? fallback ?? JsValue.Undefined : new Jint.Native.Json.JsonParser(engine).Parse(node.ToJsonString());
+        var text = host.Stored(all => all[key]?.ToJsonString());
+        return text == null ? fallback ?? JsValue.Undefined : new Jint.Native.Json.JsonParser(engine).Parse(text);
     }
 
     public void Set(string key, JsValue value)
     {
         var json = new Jint.Native.Json.JsonSerializer(engine).Serialize(value).ToString();
-        host.Store()[key] = json == "undefined" ? null : JsonNode.Parse(json);
+        var node = json == "undefined" ? null : JsonNode.Parse(json);
+        host.Stored(all => all[key] = node);
         host.StoreChanged();
     }
 
     public void Delete(string key)
     {
-        host.Store().Remove(key);
+        host.Stored(all => all.Remove(key));
         host.StoreChanged();
     }
 }
