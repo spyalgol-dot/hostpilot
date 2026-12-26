@@ -325,7 +325,7 @@ public static class WebHost
             if (changes.TryGetValue("online-mode", out var mode) && mode == "false" && props.Get("online-mode") != "false"
                 && Connections.IsPublic(s.Config.Connection))
                 throw new InvalidOperationException("Friends join this server over a public address, so without Minecraft account checks anyone could join as you. " +
-                                                    "Pick Tailscale, ZeroTier or Radmin VPN under How friends join first.");
+                                                    "Pick Tailscale, ZeroTier or Radmin VPN on the Friends page first.");
             var oldPorts = s.Ports.Select(p => (p.port, p.proto)).ToList();
             foreach (var (k, v) in changes)
             {
@@ -348,7 +348,7 @@ public static class WebHost
         one.MapPost("/game-update", (string id) => Try(() =>
         {
             var s = mgr.Get(id);
-            if (s.IsMinecraft) throw new InvalidOperationException("Minecraft servers update from the Mods tab.");
+            if (s.IsMinecraft) throw new InvalidOperationException("Minecraft servers update from the Mods page.");
             if (s.IsRunning) throw new InvalidOperationException("Stop the server before updating it.");
             return Task.FromResult(Results.Ok(mgr.RunJob($"Update {s.Config.Name}", async log =>
             {

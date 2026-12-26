@@ -482,7 +482,7 @@ public sealed partial class SharedWorld
         {
             _note.Conflict = true;
             Save();
-            Say("someone else played on in the meantime, so this PC's copy wasn't sent. Pick which one to go on with in the World tab.");
+            Say("someone else played on in the meantime, so this PC's copy wasn't sent. Pick which one to go on with on the World page.");
             return;
         }
         var scan = WorldFiles.Scan(_s);
@@ -564,7 +564,7 @@ public sealed partial class SharedWorld
             var again = _note.Hosting; // restarted, or picking up after a crash: this PC still has it
             try
             {
-                if (_note.Conflict) throw new InvalidOperationException("This PC and the group each have play the other doesn't. Pick which one to go on with first: World tab → Shared world.");
+                if (_note.Conflict) throw new InvalidOperationException("This PC and the group each have play the other doesn't. Pick which one to go on with first, on the World page.");
                 Note_("Checking who's hosting");
                 await TakeAsync(ct);
                 await GetNewestAsync(ToConsole, ct);
@@ -624,7 +624,7 @@ public sealed partial class SharedWorld
         {
             _note.Conflict = true;
             Save();
-            throw new InvalidOperationException("Two people played on at the same time, so there are two newest copies. Pick which one to go on with: World tab → Shared world.");
+            throw new InvalidOperationException("Two people played on at the same time, so there are two newest copies. Pick which one to go on with, on the World page.");
         }
         if (newest.Count == 0 || newest[0].Version is not { } v || v.Id == _note.Base) return;
         if (Unfit(v) is { } why) throw new InvalidOperationException(why);
@@ -633,11 +633,11 @@ public sealed partial class SharedWorld
         {
             _note.Conflict = true;
             Save();
-            throw new InvalidOperationException("This PC and the group each have play the other doesn't. Pick which one to go on with first: World tab → Shared world.");
+            throw new InvalidOperationException("This PC and the group each have play the other doesn't. Pick which one to go on with first, on the World page.");
         }
         if (Missing(v) is { Count: > 0 } mods && !_allowed.Contains("mods"))
             throw new AskHostException("mods", $"The group added {mods.Count} mod{(mods.Count == 1 ? "" : "s")} this PC doesn't have: {string.Join(", ", mods.Take(5).Select(m => m.Name))}{(mods.Count > 5 ? "…" : "")}. " +
-                                               "Get them first (World tab → Shared world), or blocks and items from them can disappear.");
+                                               "Get them first (on the World page), or blocks and items from them can disappear.");
         log.Report($"getting the newest world, saved by {v.By}.");
         try { await FetchAsync(v, here, backUp: false, log, ct); } // no backup: what's here is a version the group has
         catch (Exception e) when (Unreachable(e) && !ct.IsCancellationRequested)
@@ -788,7 +788,7 @@ public sealed partial class SharedWorld
                 left.AddRange(missing.Where(m => gone.Contains(m.Sha1)).Select(m => m.Name));
             }
         });
-        if (left.Count > 0) log.Report($"Not on Modrinth, so ask your friend for the file and add it in the Mods tab: {string.Join(", ", left)}.");
+        if (left.Count > 0) log.Report($"Not on Modrinth, so ask your friend for the file and add it on the Mods page: {string.Join(", ", left)}.");
         return left;
     }
 
@@ -1007,7 +1007,7 @@ public sealed partial class SharedWorld
 }
 
 /// <summary>
-/// Buckets' keys, outside the server folder (which gets backed up, zipped and shown in the Files tab) and locked to this
+/// Buckets' keys, outside the server folder (which gets backed up, zipped and shown on the Files page) and locked to this
 /// Windows account.
 /// </summary>
 internal static class SharedKeys

@@ -18,8 +18,8 @@ public static partial class Zomboid
     public static IEnumerable<string> Args(GameSetup s)
     {
         var path = Path.Combine(s.Dir, Starter);
-        if (!File.Exists(path)) throw new InvalidOperationException($"{Starter} is missing. Update the game from its Settings tab.");
-        var args = Read(File.ReadAllText(path)) ?? throw new InvalidOperationException($"HostPilot can't read this version's {Starter}. Update the game from its Settings tab, or delete that file first if you changed it.");
+        if (!File.Exists(path)) throw new InvalidOperationException($"{Starter} is missing. Update the game from its Settings page.");
+        var args = Read(File.ReadAllText(path)) ?? throw new InvalidOperationException($"HostPilot can't read this version's {Starter}. Update the game from its Settings page, or delete that file first if you changed it.");
         var ram = Math.Clamp(s.RamMb, 1024, 65536);
         return
         [

@@ -6,7 +6,7 @@ using static HostPilot.WebHost;
 
 namespace HostPilot;
 
-/// <summary>The Community tab: who broke it, land claims, ranks and leaderboards.</summary>
+/// <summary>The Community page: who broke it, land claims, ranks and leaderboards.</summary>
 public static class CommunityApi
 {
     sealed record UndoRequest(string Who, int Hours, bool Restore, bool Backup);

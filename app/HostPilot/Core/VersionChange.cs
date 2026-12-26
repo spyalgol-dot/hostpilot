@@ -23,7 +23,7 @@ public static class VersionChange
 
     static string? WhyNot(ServerInstance s) =>
         !s.IsMinecraft ? "Only a Minecraft server has a Minecraft version."
-        : ServerTypes.Find(s.Config.Loader) == null ? $"HostPilot doesn't know how to download {(s.Config.Loader.Length > 0 ? s.Config.Loader : "this kind of")} servers. Swap its files by hand in the Files tab."
+        : ServerTypes.Find(s.Config.Loader) == null ? $"HostPilot doesn't know how to download {(s.Config.Loader.Length > 0 ? s.Config.Loader : "this kind of")} servers. Swap its files by hand on the Files page."
         : s.Shared != null ? "This server shares its world with friends, and all of you need the same version. Stop sharing it first, change the version, then share it again."
         : null;
 

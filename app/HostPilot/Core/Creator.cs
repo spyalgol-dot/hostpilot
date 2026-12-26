@@ -164,7 +164,7 @@ public static class Creator
             if (custom.Exe.Length == 0 && CustomServers.Programs(dir).FirstOrDefault() is { } guess)
             {
                 custom.Exe = guess;
-                log.Report($"Picked {guess} to start the server. Change it in Settings → Custom server if that's wrong.");
+                log.Report($"Picked {guess} to start the server. Change it in Settings, under How it starts if that's wrong.");
             }
             var cfg = new ServerConfig
             {
@@ -180,7 +180,7 @@ public static class Creator
             if (Games.For(cfg).Check(new GameSetup(dir, name, r.Port, password, max, 0)) is { } problem && custom.Exe.Length > 0)
                 throw new InvalidOperationException(problem);
             cfg.Save(dir);
-            log.Report(custom.Exe.Length > 0 ? "Server created." : "Server created. Add its files in the Files tab, then pick the program in Settings.");
+            log.Report(custom.Exe.Length > 0 ? "Server created." : "Server created. Add its files on the Files page, then pick the program in Settings.");
             return dir;
         }
         catch
@@ -213,8 +213,8 @@ public static class Creator
     /// <summary>Updates another game's server to Steam's latest build (the game updates; saves and settings stay).</summary>
     public static async Task UpdateGameAsync(ServerInstance s, IProgress<string> log, CancellationToken ct = default)
     {
-        if (s.IsMinecraft) throw new InvalidOperationException("Minecraft servers update from the Mods tab.");
-        if (!s.Game.CanUpdate) throw new InvalidOperationException("This server didn't come from Steam, so HostPilot can't update it. Replace its files in the Files tab.");
+        if (s.IsMinecraft) throw new InvalidOperationException("Minecraft servers update from the Mods page.");
+        if (!s.Game.CanUpdate) throw new InvalidOperationException("This server didn't come from Steam, so HostPilot can't update it. Replace its files on the Files page.");
         if (s.IsRunning) throw new InvalidOperationException("Stop the server first.");
         if (s.Game.Download is { } download)
         {

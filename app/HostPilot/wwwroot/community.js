@@ -1,6 +1,7 @@
 import { html, useState, useEffect } from './vendor/preact-htm.js';
 import { api } from './api.js';
 import { Icon } from './icons.js';
+import { ask } from './ui.js';
 
 const off = server => ['stopped', 'crashed', 'sleeping'].includes(server.state);
 const HOURS = { 1: 'the last hour', 3: 'the last 3 hours', 12: 'the last 12 hours', 24: 'the last day', 72: 'the last 3 days', 168: 'the last week' };
@@ -34,7 +35,7 @@ function AddonRow({ server, addon, onJob, onChanged, setErr }) {
   const can = off(server);
   const stop = can ? '' : 'Stop the server first';
   return addon.on
-    ? html`<span class="badge ok">On</span><button class="btn ghost small" disabled=${!can} title=${stop} onClick=${() => confirm(`Take "${addon.name}" off this server? What it saved stays in the server's folder.`) && job('DELETE')}>Take off</button>`
+    ? html`<span class="badge ok">On</span><button class="btn ghost small" disabled=${!can} title=${stop} onClick=${async () => await ask({ title: `Take ${addon.name} off this server?`, body: "What it saved stays in the server's folder.", yes: 'Take it off' }) && job('DELETE')}>Take off</button>`
     : html`<button class="btn small" disabled=${!can} title=${stop} onClick=${() => job('POST')}>Add</button>`;
 }
 

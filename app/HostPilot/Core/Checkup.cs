@@ -30,7 +30,7 @@ public static class Checkup
             ? Directory.GetFiles(Path.Combine(s.Dir, "mods"), "*.jar").Select(f => Path.GetFileName(f).ToLowerInvariant()).ToList() : [];
         if (mods.Any(m => m.StartsWith("moonrise")) && mods.Any(m => m.StartsWith("c2me")))
             list.Add(new("conflict", "bad", "Moonrise and C2ME are both installed",
-                "Both replace the chunk system and fight each other (crashes, broken chunks). Keep one: remove C2ME on the Mods tab.", null));
+                "Both replace the chunk system and fight each other (crashes, broken chunks). Keep one: remove C2ME on the Mods page.", null));
         // Only once the view distance is sane: 4 GB isn't enough for 64 chunks.
         if (s.Config.RamMb > 4096 && view <= 12 && p.GetInt("max-players", 20) <= 12)
             list.Add(new("ram", "info", $"Memory limit is {s.Config.RamMb / 1024.0:0.#} GB",

@@ -76,7 +76,7 @@ public static partial class AssistantActions
                 return Make($"Restart {name}", $"The world is saved first.{here}{(here == "" ? "" : " They can join again in a minute or so.")}", "Restart");
             case "backup":
                 if (!s.IsMinecraft && s.Game.SaveDir == null) throw No($"HostPilot can't back up {s.Game.Name} yet.");
-                return Make($"Back up {name}", "Makes a backup now. It shows under World & backups.", "Back up");
+                return Make($"Back up {name}", "Makes a backup now. It shows on the Backups page.", "Back up");
             case "setting":
                 Minecraft();
                 return SettingOffer(s, act.Name, value, running, Make);
@@ -142,7 +142,7 @@ public static partial class AssistantActions
                 Minecraft();
                 var what = ServerTypes.AddonDir(s.Config) ?? throw No($"{name} takes no mods or plugins, so there's nothing to update.");
                 if (s.IsRunning) throw No($"Stop {name} first, then ask me again. Files can't be replaced while the server uses them.");
-                return Make($"Update the {what} on {name}", "Each one that has a newer version. You can undo it on the same tab.", "Update");
+                return Make($"Update the {what} on {name}", "Each one that has a newer version. You can undo it on the same page.", "Update");
             }
             default: throw No("That isn't something I can do.");
         }
@@ -150,7 +150,7 @@ public static partial class AssistantActions
 
     static Offer SettingOffer(ServerInstance s, string? name, string? value, bool running, Func<string, string, string, string?, string?, Offer> make)
     {
-        var set = Settings.FirstOrDefault(x => x.Name == Plain(name)) ?? throw No("I can't change that setting. The Settings tab has all of them.");
+        var set = Settings.FirstOrDefault(x => x.Name == Plain(name)) ?? throw No("I can't change that setting. The Settings page has all of them.");
         value = set.Kind switch
         {
             Kind.Choice => set.Choices!.FirstOrDefault(c => c == value?.ToLowerInvariant()) ?? throw No($"{set.Says} can be {string.Join(", ", set.Choices![..^1])} or {set.Choices[^1]}."),
@@ -179,7 +179,7 @@ public static partial class AssistantActions
         var hit = found.FirstOrDefault(h => h.slug == words || h.id == words) is { id: not null } exact ? exact
             : found.FirstOrDefault(h => Squash(h.title) == Squash(words) || Squash(h.slug) == Squash(words)) is { id: not null } same ? same
             : found.FirstOrDefault(h => Squash(h.title).Contains(Squash(words)));
-        if (hit.id == null) throw No($"I couldn't find “{words}” for {s.Config.Name}. The {(dir == "plugins" ? "Plugins" : "Mods")} tab has a search too.");
+        if (hit.id == null) throw No($"I couldn't find “{words}” for {s.Config.Name}. The {(dir == "plugins" ? "Plugins" : "Mods")} page has a search too.");
         return make($"Add {Line(hit.title, 60)}", $"{Line(hit.about, 200)} Comes from Modrinth, with whatever it needs. Counts from the next {(s.IsRunning ? "restart" : "start")}.", "Add it", hit.id, null);
     }
 

@@ -1,6 +1,6 @@
-import { html, useState, useEffect, useRef, useMemo } from './vendor/preact-htm.js';
+import { html, useState, useEffect, useMemo } from './vendor/preact-htm.js';
 import { api } from './api.js';
-import { Backdrop, memo } from './ui.js';
+import { Backdrop, memo, ask } from './ui.js';
 import { Icon } from './icons.js';
 
 // ---------- item pictures ----------
@@ -221,7 +221,7 @@ function PlayerDetail({ server, player, live, dispatch, refreshList }) {
   };
   const list = async op => { if (await run({ op })) refreshList(); };
   const restore = async s => {
-    if (!confirm(`Replace ${player.name}'s inventory and ender chest with the copy from ${new Date(s.time).toLocaleString()}? What they have now is saved first.`)) return;
+    if (!await ask({ title: `Give ${player.name} these items back?`, body: `Their inventory and ender chest become the copy from ${new Date(s.time).toLocaleString()}. What they have now is saved first.`, yes: 'Give them back' })) return;
     try { await api('POST', `/servers/${server.id}/players/${uuid}/restore`, { file: s.file }); setMsg('Restored.'); load(); }
     catch (e) { setErr(e.message); }
   };
