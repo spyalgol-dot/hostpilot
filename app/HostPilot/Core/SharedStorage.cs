@@ -64,7 +64,7 @@ internal static class StorageFiles
             File.Delete(part);
             throw new IOException("A file of the shared world is damaged or not completely uploaded yet. Nothing on this PC was changed; try again in a few minutes.");
         }
-        File.Move(part, file, true);
+        Files.MoveOver(part, file);
     }
 }
 
@@ -97,7 +97,18 @@ public sealed class FolderStorage(string root, bool synced) : ISharedStorage
         var f = new FileInfo(At(key));
         if (!f.Exists) return null;
         if (f.Length > max) throw new IOException("The shared world has a file that's far bigger than it should be.");
-        return await File.ReadAllBytesAsync(f.FullName, ct);
+        for (var tries = 1; ; tries++)
+            try
+            {
+                // Shared, so another PC's HostPilot on this same folder can put a newer one in place meanwhile.
+                await using var from = new FileStream(f.FullName, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+                using var all = new MemoryStream();
+                await from.CopyToAsync(all, ct);
+                return all.Length <= max ? all.ToArray() : throw new InvalidDataException();
+            }
+            catch (InvalidDataException) { throw new IOException("The shared world has a file that's far bigger than it should be."); }
+            catch (Exception e) when (e is FileNotFoundException or DirectoryNotFoundException) { return null; } // taken away since
+            catch (Exception e) when (tries < 6 && (e is IOException or UnauthorizedAccessException)) { await Task.Delay(50 * tries, ct); }
     }
 
     public Task WriteAsync(string key, byte[] data, CancellationToken ct = default) =>
@@ -121,11 +132,11 @@ public sealed class FolderStorage(string root, bool synced) : ISharedStorage
             {
                 await write(to + ".part");
                 if (StorageFiles.Hash(to + ".part") != sha256) throw new IOException("A file didn't arrive whole in the shared folder.");
-                File.Move(to + ".part", to, true);
+                Files.MoveOver(to + ".part", to);
                 return;
             }
             // The sync app has the file open for a moment.
-            catch (Exception e) when (attempt < 4 && e is IOException or UnauthorizedAccessException) { await Task.Delay(500 * attempt, ct); }
+            catch (Exception e) when (attempt < 4 && (e is IOException or UnauthorizedAccessException)) { await Task.Delay(500 * attempt, ct); }
     }
 
     public async Task<bool> DownloadAsync(string key, string file, string sha256, long size, CancellationToken ct = default)
@@ -137,11 +148,12 @@ public sealed class FolderStorage(string root, bool synced) : ISharedStorage
         return true;
     }
 
-    public Task DeleteAsync(string key, CancellationToken ct = default)
+    public async Task DeleteAsync(string key, CancellationToken ct = default)
     {
         Check();
-        if (File.Exists(At(key))) File.Delete(At(key));
-        return Task.CompletedTask;
+        for (var tries = 1; File.Exists(At(key)); tries++)
+            try { File.Delete(At(key)); return; }
+            catch (Exception e) when (tries < 6 && (e is IOException or UnauthorizedAccessException)) { await Task.Delay(50 * tries, ct); }
     }
 }
 
