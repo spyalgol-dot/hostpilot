@@ -113,7 +113,9 @@ public static class FilesApi
     {
         var root = Path.GetFullPath(dir);
         var full = Path.GetFullPath(Path.Combine(root, (rel ?? "").Replace('\\', '/').TrimStart('/')));
-        if (full != root && !full.StartsWith(root + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
+        // A drive letter points elsewhere on Windows and is just an odd name on Linux: never meant either way.
+        var drive = rel is { Length: > 1 } && rel[1] == ':' && char.IsAsciiLetter(rel[0]);
+        if (drive || full != root && !full.StartsWith(root + Path.DirectorySeparatorChar, OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal))
             throw new InvalidOperationException("That path is outside the server's folder.");
         return full;
     }
