@@ -54,7 +54,7 @@ public static class FilesApi
             var dest = Resolve(mgr.Get(id).Dir,Path.Combine(path ?? "", Path.GetFileName(name)));
             var tmp = dest + ".upload";
             await using (var f = File.Create(tmp)) await ctx.Request.Body.CopyToAsync(f);
-            File.Move(tmp, dest, true);
+            Files.MoveOver(tmp, dest);
             return Results.Ok();
         }));
         one.MapPost("/files/mkdir", (string id, PathRequest req) => Try(() =>

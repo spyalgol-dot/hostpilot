@@ -91,13 +91,32 @@ public static class Files
         return DriveInfo.GetDrives().Select(d => d.Name).Where(n => n == "/" || path == n || path.StartsWith(n + "/", StringComparison.Ordinal)).MaxBy(n => n.Length);
     }
 
+    static readonly object[] Writing = Enumerable.Range(0, 64).Select(_ => new object()).ToArray();
+
+    /// <summary>The new text or the old one, never half of it: also when the power goes out, or two parts of HostPilot save the same file.</summary>
     public static void WriteAtomic(string path, string text)
     {
+        path = Path.GetFullPath(path);
         var tmp = path + ".tmp";
-        // First run on a fresh PC: %LOCALAPPDATA%\HostPilot doesn't exist yet.
-        Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path))!);
-        File.WriteAllText(tmp, text);
-        File.Move(tmp, path, true);
+        lock (Writing[(uint)StringComparer.OrdinalIgnoreCase.GetHashCode(path) % Writing.Length])
+        {
+            // First run on a fresh PC: %LOCALAPPDATA%\HostPilot doesn't exist yet.
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            using (var f = File.Create(tmp))
+            {
+                f.Write(System.Text.Encoding.UTF8.GetBytes(text));
+                f.Flush(true); // on the disk before it takes the old one's place
+            }
+            MoveOver(tmp, path);
+        }
+    }
+
+    /// <summary>Puts a finished file in place. Virus scanners and search like to hold a file for a moment, so that gets a few more tries.</summary>
+    public static void MoveOver(string from, string to)
+    {
+        for (var tries = 1; ; tries++)
+            try { File.Move(from, to, true); return; }
+            catch (Exception e) when (tries < 12 && (e is UnauthorizedAccessException || e is IOException and not (FileNotFoundException or DirectoryNotFoundException))) { Thread.Sleep(20 * tries); }
     }
 
     /// <summary>True while a running Minecraft server holds the world's session.lock.</summary>

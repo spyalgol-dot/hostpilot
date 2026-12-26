@@ -1,4 +1,4 @@
-import { html, useState, useEffect } from './vendor/preact-htm.js';
+import { html, useState, useEffect } from './words.js';
 import { api } from './api.js';
 import { Icon } from './icons.js';
 
@@ -46,14 +46,14 @@ export function DiscordBotCard() {
         <input type="password" autocomplete="off" class="grow" aria-label="Bot token" placeholder="The bot's token" value=${token} onInput=${e => setToken(e.target.value)} />
         <button class="btn primary" disabled=${busy || !token.trim()}>${busy ? 'Connecting…' : 'Connect'}</button>
       </form>` : html`
-      <${Step} done=${bot.state === 'on'} n="1">${bot.state === 'on' ? html`Connected as <b>${bot.name}</b>` : bot.state === 'stuck' ? 'It could not connect' : 'Connecting to Discord'}</${Step}>
+      <${Step} done=${bot.state === 'on'} n="1">${bot.state === 'on' ? html`Connected as <b translate="no">${bot.name}</b>` : bot.state === 'stuck' ? 'It could not connect' : 'Connecting to Discord'}</${Step}>
       <${Step} done=${inside} n="2">${inside ? `In ${bot.guilds.map(g => g.name).join(', ')}` : 'Add it to your Discord with the button below'}</${Step}>
       <${Step} done=${bot.linked.length > 0} n="3">${bot.linked.length ? `Follows ${bot.linked.map(l => l.name).join(', ')}` : "Pick a channel in each server's settings, under Discord"}</${Step}>
       ${bot.note && html`<p class="warn-note">${bot.note}</p>`}
       <label class="check"><input type="checkbox" checked=${bot.anyoneStarts} disabled=${busy} onChange=${e => run('PUT', '/discord', { anyoneStarts: e.target.checked })} />
         <span>Everyone in the channel may start a server<small>Stopping and restarting always need the Manage Server permission in Discord.</small></span></label>
       <div class="row">
-        ${bot.addLink && html`<a class=${`btn ${inside ? '' : 'primary'}`} href=${bot.addLink} target="_blank" rel="noreferrer"><${Icon} name="external" size=${14} /> Add to ${inside ? 'another' : 'your'} Discord</a>`}
+        ${bot.addLink && html`<a class=${`btn ${inside ? '' : 'primary'}`} href=${bot.addLink} target="_blank" rel="noreferrer"><${Icon} name="external" size=${14} /> ${inside ? 'Add to another Discord' : 'Add to your Discord'}</a>`}
         ${bot.state !== 'on' && html`<button class="btn" disabled=${busy} onClick=${() => run('POST', '/discord/again')}>Try again</button>`}
         <button class="btn ghost" disabled=${busy} onClick=${() => run('DELETE', '/discord')}>${bot.state === 'stuck' ? 'Use another token' : 'Disconnect'}</button></div>`}
     ${err && html`<div class="err" key="err">${err}</div>`}

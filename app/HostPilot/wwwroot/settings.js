@@ -1,4 +1,4 @@
-import { html, useState, useEffect, useRef } from './vendor/preact-htm.js';
+import { html, useState, useEffect, useRef } from './words.js';
 import { api } from './api.js';
 import { asIcon, pc } from './pc.js';
 import { Icon } from './icons.js';

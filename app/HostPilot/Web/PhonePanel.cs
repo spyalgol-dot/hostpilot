@@ -21,14 +21,19 @@ public sealed partial class PhonePanel(ServerManager mgr, People people, string 
     internal static bool AllowThisPc;
 
     /// <summary>The only files a phone can ask for.</summary>
-    static readonly Dictionary<string, (string File, string Type)> Pages = new()
+    internal static readonly Dictionary<string, (string File, string Type)> Pages = new()
     {
         ["/"] = ("phone.html", "text/html; charset=utf-8"),
         ["/phone.js"] = ("phone.js", "text/javascript; charset=utf-8"),
+        ["/words.js"] = ("words.js", "text/javascript; charset=utf-8"),
         ["/phone.css"] = ("phone.css", "text/css; charset=utf-8"),
         ["/style.css"] = ("style.css", "text/css; charset=utf-8"),
         ["/vendor/preact-htm.js"] = ("vendor/preact-htm.js", "text/javascript; charset=utf-8"),
         ["/icon.png"] = ("icon.png", "image/png"),
+        ["/lang/de.json"] = ("lang/de.json", "application/json; charset=utf-8"),
+        ["/lang/es.json"] = ("lang/es.json", "application/json; charset=utf-8"),
+        ["/lang/fr.json"] = ("lang/fr.json", "application/json; charset=utf-8"),
+        ["/lang/pt.json"] = ("lang/pt.json", "application/json; charset=utf-8"),
     };
 
     readonly SemaphoreSlim _gate = new(1, 1);

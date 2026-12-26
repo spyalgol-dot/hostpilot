@@ -1,4 +1,4 @@
-import { html, render, useState, useEffect, useRef } from './vendor/preact-htm.js';
+import { html, render, useState, useEffect, useRef, dec } from './words.js';
 
 // The phone's own colours: Ember in dark mode, Latte in light.
 const dark = matchMedia('(prefers-color-scheme: dark)');
@@ -65,11 +65,11 @@ function App() {
   if (s) return html`<${Server} key=${s.id} s=${s} role=${state.me.role} lost=${err} onSignedOut=${failed} onBack=${() => history.back()} refresh=${load} />`;
   const on = state.servers.filter(up), playing = on.reduce((n, x) => n + x.players.length, 0);
   return html`<header class="p-home"><h1>${state.pc}</h1>
-      <p>${on.length === 0 ? 'No server is on.' : `${plural(on.length, 'server is', 'servers are')} on, ${playing ? `${plural(playing, 'player', 'players')} online.` : 'nobody is playing.'}`}</p></header>
+      <p>${on.length === 0 ? 'No server is on.' : on.length === 1 ? 'One server is on.' : `${on.length} servers are on.`}${on.length > 0 && html` ${playing ? `${plural(playing, 'player', 'players')} online.` : 'Nobody is playing.'}`}</p></header>
     ${err && html`<div class="p-note bad" role="alert">${err}</div>`}
     ${state.servers.length === 0 && html`<p class="p-empty">No servers to show yet.</p>`}
     ${state.servers.map(x => html`<button key=${x.id} class="p-server" onClick=${() => { history.pushState(1, ''); setOpen(x.id); scrollTo(0, 0); }}>
-      <${Face} name=${x.name} big /><span class="grow"><b>${x.name}</b><span class="sub">${x.kind}</span></span>
+      <${Face} name=${x.name} big /><span class="grow"><b translate="no">${x.name}</b><span class="sub">${x.kind}</span></span>
       <span class="p-side"><span class=${`p-state ${x.state}`}>${x.state === 'sleeping' ? 'Asleep' : STATES[x.state] || x.state}</span>
         ${up(x) && html`<span class="sub">${x.players.length} of ${x.maxPlayers}</span>`}
         ${x.asks.length > 0 && state.me.role !== 'watch' && html`<span class="p-ask">${x.asks.length === 1 ? 'Someone wants in' : `${x.asks.length} want in`}</span>`}</span></button>`)}
@@ -103,14 +103,14 @@ function Server({ s, role, lost, onSignedOut, onBack, refresh }) {
     finally { setBusy(''); }
   };
   const ask = (title, yes, danger, ...a) => setQuestion({ title, yes, danger, run: () => act(...a) });
-  const online = s.players.length ? `${plural(s.players.length, 'player is', 'players are')} online.` : '';
+  const online = s.players.length ? (s.players.length === 1 ? 'One player is online.' : `${s.players.length} players are online.`) : '';
   const off = isOff(s);
   const tabs = [['status', 'Status'], ['players', 'Players'], ...(s.minecraft ? [['chat', 'Chat']] : []), ...(manager && more?.log ? [['console', 'Console']] : [])];
   const at = tabs.some(([k]) => k === tab) ? tab : 'status';
   const mark = { players: helper && s.asks.length > 0, chat: seen !== null && newest !== seen };
 
   return html`<header class="p-top"><button class="p-back" aria-label="Back to all servers" onClick=${onBack}><${Icon} name="back" /></button>
-      <h1>${s.name}</h1><span class=${`p-state ${s.state}`}>${s.state === 'sleeping' ? 'Asleep' : STATES[s.state] || s.state}</span></header>
+      <h1 translate="no">${s.name}</h1><span class=${`p-state ${s.state}`}>${s.state === 'sleeping' ? 'Asleep' : STATES[s.state] || s.state}</span></header>
     ${(err || lost) && html`<div class="p-note bad" role="alert">${err || lost}</div>`}
 
     ${at === 'status' && html`<section class="card p-hero"><${Face} name=${s.name} big />
@@ -122,9 +122,9 @@ function Server({ s, role, lost, onSignedOut, onBack, refresh }) {
           ${(!off || s.state === 'sleeping') && html`<button class="btn danger" disabled=${!!busy} onClick=${() => ask(`Stop ${s.name}?`, 'Stop', true, 'stop')}>${busy === 'stop' ? 'Stopping…' : 'Stop'}</button>`}
           ${s.canBackup && html`<button class="btn wide" disabled=${!!busy} onClick=${() => act('backup', null, 'Backing up on the PC now.')}>Back up now</button>`}</div>`}</section>
       ${up(s) && html`<dl class="p-stats"><div><dt>Players</dt><dd>${s.players.length} of ${s.maxPlayers}</dd></div><div><dt>Processor</dt><dd>${s.cpu}%</dd></div>
-        <div><dt>Memory</dt><dd>${(s.ramMb / 1024).toFixed(1)} GB</dd></div></dl>`}`}
+        <div><dt>Memory</dt><dd>${dec(s.ramMb / 1024, 1)} GB</dd></div></dl>`}`}
 
-    ${(at === 'players' || at === 'status') && helper && s.asks.map(name => html`<div class="card p-knock" key=${`ask-${name}`} role="status"><${Face} name=${name} /><p><b>${name}</b> wants to join.</p>
+    ${(at === 'players' || at === 'status') && helper && s.asks.map(name => html`<div class="card p-knock" key=${`ask-${name}`} role="status"><${Face} name=${name} /><p><b translate="no">${name}</b> wants to join.</p>
       <div class="p-acts"><button class="btn primary" disabled=${!!busy} onClick=${() => act('let-in', name, `${name} can join now, on their next try.`)}>Let in</button>
         <button class="btn" disabled=${!!busy} onClick=${() => act('say-no', name)}>No</button></div></div>`)}
 
@@ -136,7 +136,7 @@ function Server({ s, role, lost, onSignedOut, onBack, refresh }) {
         <${Line} label="Player name to put on the whitelist" hint="Minecraft name" button="Add" busy=${!!busy} onSend=${t => act('allow', t, `${t} is on the whitelist.`)} /></section>`}`}
 
     ${at === 'chat' && html`<section class="p-room"><ul class="p-chat" ref=${chat}>${(more?.chat || []).map((l, i) =>
-        l.kind === 'chat' || l.kind === 'bot' || l.kind === 'discord' || l.kind === 'host' ? html`<li key=${i} class=${l.kind === 'host' ? 'mine' : ''}><b>${l.kind === 'host' ? 'Host' : l.name}</b><span>${l.text}</span></li>`
+        l.kind === 'chat' || l.kind === 'bot' || l.kind === 'discord' || l.kind === 'host' ? html`<li key=${i} class=${l.kind === 'host' ? 'mine' : ''}>${l.kind === 'host' ? html`<b>Host</b>` : html`<b translate="no">${l.name}</b>`}<span translate="no">${l.text}</span></li>`
           : html`<li key=${i} class="event">${l.kind === 'join' ? `${l.name} joined` : l.kind === 'leave' ? `${l.name} left` : `${l.name || ''} ${l.text}`}</li>`)}
         ${more?.chat.length === 0 && html`<li class="event">Nothing said yet.</li>`}</ul>
       ${helper && up(s) && html`<${Line} label="Message to everyone" hint="Say something" button="Send" busy=${!!busy} onSend=${t => act('say', t)} />`}</section>`}
