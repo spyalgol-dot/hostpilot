@@ -101,13 +101,7 @@ public static class Mods
     {
         var result = new JsonObject();
         if (mods.Count == 0) return result;
-        var hashes = new JsonArray(mods.Select(m => (JsonNode)m.Sha1).ToArray());
-        var current = await PostAsync("/version_files", new JsonObject { ["hashes"] = hashes.DeepClone(), ["algorithm"] = "sha1" }, ct);
-        var latest = await PostAsync("/version_files/update", new JsonObject
-        {
-            ["hashes"] = hashes.DeepClone(), ["algorithm"] = "sha1",
-            ["loaders"] = Strings(ServerTypes.Loaders(s.Config)), ["game_versions"] = new JsonArray(s.Config.McVersion),
-        }, ct);
+        var (current, latest) = await VersionsOfAsync(s, mods, s.Config.McVersion, ct);
         var projectIds = current.Select(kv => (string?)kv.Value?["project_id"]).OfType<string>().Distinct().ToList();
         var projects = new Dictionary<string, JsonNode>();
         if (projectIds.Count > 0)
@@ -136,6 +130,19 @@ public static class Mods
             };
         }
         return result;
+    }
+
+    /// <summary>For each file (by SHA-1) the Modrinth version it is, and the newest one for this Minecraft version.</summary>
+    internal static async Task<(JsonObject current, JsonObject latest)> VersionsOfAsync(ServerInstance s, List<Installed> mods, string mc, CancellationToken ct)
+    {
+        var hashes = Strings(mods.Select(m => m.Sha1));
+        var current = await PostAsync("/version_files", new JsonObject { ["hashes"] = hashes.DeepClone(), ["algorithm"] = "sha1" }, ct);
+        var latest = await PostAsync("/version_files/update", new JsonObject
+        {
+            ["hashes"] = hashes.DeepClone(), ["algorithm"] = "sha1",
+            ["loaders"] = Strings(ServerTypes.Loaders(s.Config)), ["game_versions"] = new JsonArray(mc),
+        }, ct);
+        return (current, latest);
     }
 
     static JsonArray Strings(IEnumerable<string> list) => new(list.Select(x => (JsonNode)x).ToArray());

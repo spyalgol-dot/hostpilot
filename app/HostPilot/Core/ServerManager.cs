@@ -94,6 +94,18 @@ public sealed class ServerManager
         return s;
     }
 
+    /// <summary>A free port for a new server of this game, past every port the other servers use (also while they're off).</summary>
+    public int FreePort(string? game)
+    {
+        var g = Games.Get(game);
+        var taken = _servers.Values.SelectMany(s => s.Ports.Select(p => p.port)).ToHashSet();
+        for (var p = g.DefaultPort; p < g.DefaultPort + 1000; p++)
+            if (g.Ports.All(gp => !taken.Contains(p + gp.Offset)
+                                  && (gp.Proto == "udp" ? Net.UdpPortFree(p + gp.Offset) : Net.PortFree(p + gp.Offset))))
+                return p;
+        return g.DefaultPort + g.Ports.Max(p => p.Offset) + 1;
+    }
+
     /// <summary>Moves the server folder to the Recycle Bin, so a mistake can be undone.</summary>
     public void Delete(string id)
     {

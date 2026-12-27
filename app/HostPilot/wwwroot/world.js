@@ -5,7 +5,7 @@ import { BackupCopy, whereIs } from './backups.js';
 import { SharedCard, SendCard } from './shared.js';
 
 const fmtSize = b => b > 1 << 30 ? `${(b / (1 << 30)).toFixed(1)} GB` : `${Math.max(1, Math.round(b / (1 << 20)))} MB`;
-const REASONS = { manual: 'Manual', auto: 'Automatic', scheduled: 'Scheduled', 'before-restore': 'Before a restore', 'before-reset-nether': 'Before Nether reset', 'before-reset-end': 'Before End reset', 'before-import': 'Before a world import', 'before-update': 'Before a mod update', 'before-fix': 'Before fixing a crash', 'before-shared': 'Before getting the shared world' };
+const REASONS = { manual: 'Manual', auto: 'Automatic', scheduled: 'Scheduled', 'before-restore': 'Before a restore', 'before-version': 'Before a version change', 'before-reset-nether': 'Before Nether reset', 'before-reset-end': 'Before End reset', 'before-import': 'Before a world import', 'before-update': 'Before a mod update', 'before-fix': 'Before fixing a crash', 'before-shared': 'Before getting the shared world' };
 
 export function WorldTab({ server, lines, onJob }) {
   const [backups, setBackups] = useState(null);

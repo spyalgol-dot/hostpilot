@@ -34,6 +34,15 @@ public static class ModsApi
         }));
         one.MapPost("/mods/update-all", (string id) => Try(() => Checked(mgr, id, "Update everything on", ModUpdates.UpdateAllAsync)));
         one.MapPost("/mods/undo-update", (string id) => Try(() => Checked(mgr, id, "Undo the update of", ModUpdates.UndoAsync)));
+        one.MapGet("/version", (string id, CancellationToken ct) => Try(async () => Results.Ok(await VersionChange.LookAsync(mgr.Get(id), ct))));
+        one.MapGet("/version/{mc}", (string id, string mc, CancellationToken ct) => Try(async () => Results.Ok(await VersionChange.AddonsAsync(mgr.Get(id), mc, ct))));
+        one.MapPost("/version", (string id, VersionRequest r) => Try(() => Checked(mgr, id, $"Minecraft {r.Version} on", (s, log, ct) => VersionChange.RunAsync(s, r.Version ?? "", r.Off, log, ct))));
+        one.MapPost("/copy", (string id, CopyRequest r) => Try(() =>
+        {
+            var s = mgr.Get(id);
+            if (s.IsRunning) throw new InvalidOperationException("Stop the server first: a world that's in use doesn't copy in one piece.");
+            return Task.FromResult(Results.Ok(mgr.RunJob($"Copy {s.Config.Name}", async log => await ServerCopy.RunAsync(mgr, s, r.Name, log))));
+        }));
         // One suggestion from the crash box: switch the mod off, or get what it asks for, and start again.
         one.MapPost("/crash/fix", (string id, CrashFixRequest r) => Try(() =>
         {
@@ -143,5 +152,7 @@ public static class ModsApi
 public sealed record ProjectRequest(string Project);
 public sealed record EnabledRequest(bool Enabled);
 public sealed record CrashFixRequest(string File, string? Install);
+public sealed record VersionRequest(string? Version, List<string>? Off);
+public sealed record CopyRequest(string? Name);
 public sealed record RevealRequest(string Path);
 public sealed record PackRequest(string Project, string McVersion, string Name, int RamMb, int Port, bool AllowCracked, bool AcceptEula);

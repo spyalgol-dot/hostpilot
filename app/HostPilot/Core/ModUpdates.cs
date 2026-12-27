@@ -31,38 +31,59 @@ public static class ModUpdates
         var mods = Mods.List(s);
         var info = await Mods.LookupAsync(s, mods, ct);
         var have = info.Select(kv => (string?)kv.Value?["projectId"]).OfType<string>().ToHashSet();
-        var stage = Stage(s);
-        if (Directory.Exists(stage)) Directory.Delete(stage, true);
-        Directory.CreateDirectory(stage);
         try
         {
-            var swaps = new List<Swap>();
-            var needs = new Queue<string>();
-            async Task Get(JsonObject version, Mods.Installed? old)
-            {
-                var file = await Modrinth.InstallAsync(version, stage, ct);
-                var name = old?.Name ?? (string?)version["name"] ?? file;
-                swaps.Add(new(name, old?.File, old is { Enabled: false } ? file + ".disabled" : file, old?.Version, (string?)version["version_number"]));
-                if (old is { Enabled: false }) File.Move(Path.Combine(stage, file), Path.Combine(stage, file + ".disabled"), true);
-                foreach (var d in (version["dependencies"] as JsonArray)?.OfType<JsonObject>() ?? [])
-                    if ((string?)d["dependency_type"] == "required" && (string?)d["project_id"] is { } id && have.Add(id)) needs.Enqueue(id);
-                log.Report(old == null ? $"Also needed: {file}" : $"Downloaded {name} {(string?)version["version_number"]}");
-            }
+            var newer = new List<(Mods.Installed, JsonObject)>();
             foreach (var m in mods)
-                if ((string?)info[m.File]?["updateId"] is { } id) await Get(await Modrinth.VersionAsync(id, ct), m);
-            if (swaps.Count == 0) return "Everything is already the newest version.";
-            while (needs.TryDequeue(out var project))
-                if (await Modrinth.LatestVersionAsync(project, s.Config.McVersion, ServerTypes.Loaders(s.Config), ct) is { } v) await Get(v, null);
-                else log.Report($"An update asks for {project}, which has no {s.Config.McVersion} version.");
-
+                if ((string?)info[m.File]?["updateId"] is { } id) newer.Add((m, await Modrinth.VersionAsync(id, ct)));
+            if (newer.Count == 0) return "Everything is already the newest version.";
+            var swaps = await DownloadAsync(s, newer, have, s.Config.McVersion, log, ct);
             var said = await SafeChange.RunAsync(s, $"updating the {Word(s)}", "before-update", () => Apply(s, swaps), () => File.Delete(NoteFile(s)), log, ct);
             return $"{swaps.Count(x => x.Old != null)} updated. {said}";
         }
-        finally
-        {
-            try { Directory.Delete(stage, true); } catch (IOException) { } // cleared by the next round
-        }
+        finally { ClearStage(s); }
     }
+
+    /// <summary>Downloads these versions, and whatever they need that isn't there yet, next to the server's own files.</summary>
+    /// <param name="have">Modrinth projects the server has; grows with what is added.</param>
+    internal static async Task<List<Swap>> DownloadAsync(ServerInstance s, IEnumerable<(Mods.Installed old, JsonObject version)> newer, HashSet<string> have, string mc, IProgress<string> log, CancellationToken ct)
+    {
+        var stage = Stage(s);
+        if (Directory.Exists(stage)) Directory.Delete(stage, true);
+        Directory.CreateDirectory(stage);
+        var swaps = new List<Swap>();
+        var needs = new Queue<string>();
+        async Task Get(JsonObject version, Mods.Installed? old)
+        {
+            var file = await Modrinth.InstallAsync(version, stage, ct);
+            var name = old?.Name ?? (string?)version["name"] ?? file;
+            swaps.Add(new(name, old?.File, old is { Enabled: false } ? file + ".disabled" : file, old?.Version, (string?)version["version_number"]));
+            if (old is { Enabled: false }) File.Move(Path.Combine(stage, file), Path.Combine(stage, file + ".disabled"), true);
+            foreach (var id in Needs(version))
+                if (have.Add(id)) needs.Enqueue(id);
+            log.Report(old == null ? $"Also needed: {file}" : $"Downloaded {name} {(string?)version["version_number"]}");
+        }
+        foreach (var (old, version) in newer) await Get(version, old);
+        while (needs.TryDequeue(out var project))
+            if (await Modrinth.LatestVersionAsync(project, mc, ServerTypes.Loaders(s.Config), ct) is { } v) await Get(v, null);
+            else log.Report($"An update asks for {project}, which has no {mc} version.");
+        return swaps;
+    }
+
+    /// <summary>The Modrinth projects a version can't run without.</summary>
+    internal static IEnumerable<string> Needs(JsonObject version) => ((version["dependencies"] as JsonArray)?.OfType<JsonObject>() ?? [])
+        .Where(d => (string?)d["dependency_type"] == "required").Select(d => (string?)d["project_id"]).OfType<string>();
+
+    internal static void ClearStage(ServerInstance s)
+    {
+        try { if (Directory.Exists(Stage(s))) Directory.Delete(Stage(s), true); }
+        catch (IOException) { } // cleared by the next round
+    }
+
+    /// <summary>After this there's nothing to undo: the old files don't fit the server any more.</summary>
+    internal static void Forget(ServerInstance s) => File.Delete(NoteFile(s));
+    internal static byte[]? ReadNote(ServerInstance s) => File.Exists(NoteFile(s)) ? File.ReadAllBytes(NoteFile(s)) : null;
+    internal static void WriteNote(ServerInstance s, byte[] note) => File.WriteAllBytes(NoteFile(s), note);
 
     /// <summary>Puts the staged files in place of the old ones, which are kept, and notes it for undo.</summary>
     internal static void Apply(ServerInstance s, List<Swap> swaps)

@@ -4,6 +4,7 @@ using HostPilot.Core;
 namespace HostPilot.Tests;
 
 /// <summary>Updating every mod at once, going back when the server no longer starts, and undoing it later.</summary>
+[Collection("SafeChange.TryStart")] // the classes that stand in for Java take turns
 public sealed class ModUpdatesTests : IDisposable
 {
     readonly string _root = Directory.CreateTempSubdirectory("hp-updates-").FullName;

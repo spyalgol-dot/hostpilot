@@ -698,7 +698,7 @@ public sealed partial class SharedWorld
             _stoppedTicks = _s.State is ServerState.Stopped or ServerState.Crashed ? _stoppedTicks + 1 : 0;
             _played |= running && _s.Players.Count > 0;
             // Two minutes in a row: not in the few seconds between a crash and its restart.
-            if (_stoppedTicks >= 2 && DateTime.UtcNow >= _retryAt) await AfterStopAsync();
+            if (_stoppedTicks >= 2 && !_s.Changing && DateTime.UtcNow >= _retryAt) await AfterStopAsync();
             if (!_note.Hosting || DateTime.UtcNow - _lastBeat < TimeSpan.FromSeconds(110) && (_addressTold || !running)) return;
             try
             {

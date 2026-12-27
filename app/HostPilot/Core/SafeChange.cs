@@ -23,7 +23,26 @@ public static class SafeChange
     /// <returns>What to tell the user after it worked.</returns>
     public static async Task<string> RunAsync(ServerInstance s, string what, string reason, Action change, Action? back, IProgress<string> log, CancellationToken ct = default)
     {
+        s.Changing = true;
+        try { return await ChangeAsync(s, what, reason, change, back, log, ct); }
+        finally
+        {
+            s.Changing = false;
+            // Only now can the others in a shared world have it: it works, or it is back to how it was.
+            if (!s.IsRunning && s.Shared is { } shared) _ = shared.AfterStopAsync();
+        }
+    }
+
+    static async Task<string> ChangeAsync(ServerInstance s, string what, string reason, Action change, Action? back, IProgress<string> log, CancellationToken ct)
+    {
         var (wasOn, wasAsleep) = (s.IsRunning, s.Asleep);
+        if (s.Shared is { } world)
+        {
+            await world.PauseSendingAsync();
+            // The group's newest world has to be here before the backup, or going back would bring an older one to everyone.
+            if (!wasOn)
+                using (s.Exclusive(what)) await world.BeforeStartAsync(ct);
+        }
         if (wasOn && s.State == ServerState.Running && s.Players.Count > 0)
         {
             await s.SendAsync($"say The server restarts in 15 seconds: HostPilot is {what}.");

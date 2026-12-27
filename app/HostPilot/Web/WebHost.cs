@@ -102,18 +102,7 @@ public static class WebHost
             var (direct, via) = await Tailscale.ForceDirectAsync(req.Path);
             return new { direct, via };
         });
-        // A free port for a new server of this game, past every port the other servers use.
-        api.MapGet("/free-port", (string? game) =>
-        {
-            var g = Games.Get(game);
-            var taken = mgr.All.SelectMany(s => s.Ports.Select(p => p.port)).ToHashSet();
-            var span = g.Ports.Max(p => p.Offset);
-            for (var p = g.DefaultPort; p < g.DefaultPort + 1000; p++)
-                if (g.Ports.All(gp => !taken.Contains(p + gp.Offset)
-                                      && (gp.Proto == "udp" ? Net.UdpPortFree(p + gp.Offset) : Net.PortFree(p + gp.Offset))))
-                    return p;
-            return g.DefaultPort + span + 1;
-        });
+        api.MapGet("/free-port", (string? game) => mgr.FreePort(game));
         api.MapGet("/games", () => Games.All.Select(g => new
         {
             id = g.Id, name = g.Name, defaultPort = g.DefaultPort, needsPassword = g.NeedsPassword, notes = g.Notes,

@@ -165,6 +165,14 @@ the old versions back later too, and leaves the world alone.
 When a server crashes, its page says which mod is the likely cause and offers a button: switch that mod off and start, or
 download the library it asks for. Blocks and items from a mod that is off disappear from the world, so a backup is made first.
 
+## Another Minecraft version, and copying a server
+
+Settings → **Minecraft version** moves an existing server to a newer version, or to the newest build of the one it has. Before you say yes it shows every mod: ready for that version, no version yet, or unknown. Mods without one are switched off (plugins stay on, they usually keep working), and you can change that per mod. Everything is downloaded first; then HostPilot backs up, swaps the server program and the mods, and starts the server to check. If it doesn't start, the old program, mods, world and settings come back by themselves.
+
+Worlds only go forward, so versions older than the one the world was last played on aren't offered. To go back later, restore the backup from before the change and then pick the old version. Shared worlds have to stop being shared first, because everyone in the group needs the same version.
+
+Settings → **Copy this server** makes a second one with the same world, mods and settings on its own port, for trying things out. The public address, shared world, schedule, Discord messages and console keys stay with the first.
+
 ## When the PC restarts or falls asleep
 
 **Setup & extras** > **This PC** has two switches:

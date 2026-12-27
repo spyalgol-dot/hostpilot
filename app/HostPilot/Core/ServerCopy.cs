@@ -1,0 +1,89 @@
+namespace HostPilot.Core;
+
+/// <summary>
+/// A second server exactly like this one, to try things on: same world, mods and settings, its own folder and port.
+/// What ties the first one to the outside (its public address, a shared world, console keys) stays with the first.
+/// </summary>
+public static class ServerCopy
+{
+    static readonly string[] Leave = [".hostpilot", ".hostpilot.pid", ServerConfig.FileName, "logs", "crash-reports", "cache"];
+
+    public static async Task<string> RunAsync(ServerManager mgr, ServerInstance s, string? name, IProgress<string> log, CancellationToken ct = default)
+    {
+        name = name?.Trim() ?? "";
+        if (name.Length == 0) throw new InvalidOperationException("Give the copy a name.");
+        if (!s.IsMinecraft && !Games.SafeText(name)) throw new InvalidOperationException("Use up to 64 characters without quotes (\") in the name.");
+        if (mgr.All.Any(x => string.Equals(x.Config.Name, name, StringComparison.OrdinalIgnoreCase))) throw new InvalidOperationException("You already have a server with that name.");
+        string dir;
+        using (s.Exclusive("being copied")) // a world that's being written to doesn't copy in one piece
+        {
+            var files = Files(s.Dir).ToList();
+            var (size, free) = (files.Sum(f => f.Length), new DriveInfo(Path.GetFullPath(Paths.Servers)).AvailableFreeSpace);
+            if (size + (1L << 30) > free) throw new InvalidOperationException($"The copy needs {size / 1e9:0.0} GB and the drive has {free / 1e9:0.0} GB free. Make some room first.");
+            dir = Paths.NewServerDir(name);
+            try
+            {
+                log.Report($"Copying {files.Count} files, {size / 1e9:0.0} GB…");
+                await Task.Run(() =>
+                {
+                    var (done, next) = (0L, DateTime.UtcNow.AddSeconds(3));
+                    foreach (var f in files)
+                    {
+                        ct.ThrowIfCancellationRequested();
+                        var to = Path.Combine(dir, Path.GetRelativePath(s.Dir, f.FullName));
+                        Directory.CreateDirectory(Path.GetDirectoryName(to)!);
+                        f.CopyTo(to, true);
+                        done += f.Length;
+                        if (DateTime.UtcNow < next) continue;
+                        next = DateTime.UtcNow.AddSeconds(3);
+                        log.Report($"  {done * 100 / Math.Max(1, size)}% copied…");
+                    }
+                }, ct);
+                Settle(s, dir, name, mgr.FreePort(s.Config.Game));
+            }
+            catch
+            {
+                try { Directory.Delete(dir, true); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+                throw;
+            }
+        }
+        var copy = mgr.Add(dir);
+        log.Report($"{name} is ready, on port {copy.Ports[0].port}. It's off, and {s.Config.Name} stays as it was.");
+        return copy.Id;
+    }
+
+    /// <summary>Everything to copy. Links to other places aren't followed: the copy must not write into them.</summary>
+    static IEnumerable<FileInfo> Files(string dir) => new DirectoryInfo(dir).EnumerateFileSystemInfos()
+        .Where(e => !Leave.Contains(e.Name, StringComparer.OrdinalIgnoreCase) && (e.Attributes & FileAttributes.ReparsePoint) == 0)
+        .SelectMany(e => e is DirectoryInfo d
+            ? d.EnumerateFiles("*", new EnumerationOptions { RecurseSubdirectories = true, IgnoreInaccessible = false, AttributesToSkip = FileAttributes.ReparsePoint })
+            : new[] { (FileInfo)e }.AsEnumerable());
+
+    /// <summary>The copy's own name, port and keys.</summary>
+    internal static void Settle(ServerInstance s, string dir, string name, int port)
+    {
+        var c = ServerConfig.Load(s.Dir);
+        c.Name = name;
+        (c.PublicAddress, c.RouterPortsOpen, c.InviteKeys) = (null, false, []);
+        (c.LinkToken, c.ImportedFrom, c.Asleep, c.Bot) = (null, null, false, false);
+        // Two servers telling one channel the same things, or both running the same timetable, is never what a copy is for.
+        (c.DiscordWebhook, c.Schedule) = (null, []);
+        if (s.IsMinecraft)
+        {
+            var file = Path.Combine(dir, "server.properties");
+            var props = PropertiesFile.Load(file);
+            if (props.Get("motd") is not { } motd || motd == s.Config.Name) props.Set("motd", name);
+            props.Set("server-port", port.ToString());
+            if (props.Get("query.port") != null) props.Set("query.port", port.ToString());
+            props.Set("rcon.password", ""); // a new one is made at the first start
+            props.Set("rcon.port", Net.FreePort(25576).ToString());
+            props.Save(file);
+        }
+        else
+        {
+            c.GamePort = port;
+            if (c.ConsolePort != 0) c.ConsolePort = Net.FreePort(8081);
+        }
+        c.Save(dir);
+    }
+}
