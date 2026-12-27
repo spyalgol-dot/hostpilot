@@ -37,6 +37,8 @@ export function InviteDialog({ server, onClose, onJob }) {
       <p class="sub" style="margin-bottom:6px">Your friend gets these steps:</p>
       <ol class="conn-steps invite-steps">${inv.steps.map(s => html`<li><b>${s.title}</b><div class="sub">${s.text}</div>
         ${s.copy && html`<code>${s.copy}</code>`}${s.link && html`<code>${s.link}</code>`}</li>`)}</ol>
+      ${inv.phone.length > 0 && html`<p class="sub" style="margin-bottom:6px">On a phone, tablet or console instead:</p>
+        <ol class="conn-steps invite-steps">${inv.phone.map(s => html`<li><b>${s.title}</b><div class="sub">${s.text}</div>${s.copy && html`<code>${s.copy}</code>`}</li>`)}</ol>`}
       ${(inv.hasPassword || inv.key) && html`<p class="sub">Whoever has this invite can get in, so send it only to people you want on the server.</p>`}
       ${inv.needsMods && html`<p class="sub">Friends need the server's mods. The page comes with the file for them.</p>`}`}
     ${err && html`<div class="err" key="err">${err}</div>`}

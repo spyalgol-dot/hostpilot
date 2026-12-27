@@ -112,7 +112,7 @@ public static class PlayerApi
             }
             if (command != null)
             {
-                if (name is null or "?" || !Regex.IsMatch(name, "^[A-Za-z0-9_]{1,16}$"))
+                if (!PlayerLines.IsName(name))
                     throw new InvalidOperationException("Unknown player name.");
                 return Results.Ok(new { output = await s.SendAsync(command) });
             }
@@ -169,7 +169,7 @@ public static class PlayerApi
 
         one.MapPut("/owners", (string id, List<string> owners) => Try(async () =>
         {
-            if (owners.Any(o => !Regex.IsMatch(o, "^[A-Za-z0-9_]{1,16}$"))) throw new InvalidOperationException("Owner names are Minecraft names.");
+            if (owners.Any(o => !PlayerLines.IsName(o))) throw new InvalidOperationException("Owner names are Minecraft names.");
             var s = mgr.Get(id);
             s.UpdateConfig(c => c.Owners = owners.Distinct(StringComparer.OrdinalIgnoreCase).ToList());
             if (s.Link != null) await s.Link.PushSettingsAsync();

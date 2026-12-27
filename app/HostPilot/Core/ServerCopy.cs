@@ -66,7 +66,10 @@ public static class ServerCopy
         var was = twin ?? c.Name;
         c.Name = name;
         c.BackupLocked = false; // its backups start in a folder of their own, with no password on it yet
-        (c.PublicAddress, c.RouterPortsOpen, c.InviteKeys) = (null, false, []);
+        (c.PublicAddress, c.RouterPortsOpen, c.InviteKeys, c.ExtraAddresses) = (null, false, [], []);
+        // Both can be on at once, so phones, voice and the map get ports of their own.
+        var used = c.ExtraPorts.Values.Append(port).ToHashSet();
+        c.ExtraPorts = c.ExtraPorts.Where(e => Extras.All.Any(x => x.Id == e.Key)).ToDictionary(e => e.Key, e => Extras.FreePort(Extras.Get(e.Key), used));
         (c.LinkToken, c.ImportedFrom, c.Asleep, c.Bot) = (null, null, false, false);
         // Two servers telling one channel the same things, or both running the same timetable, is never what a copy is for.
         if (twin != null) (c.DiscordWebhook, c.Schedule) = (null, []);

@@ -16,7 +16,7 @@ public static class InviteApi
         one.MapGet("/invite", (string id, CancellationToken ct) => Try(async () =>
         {
             var f = await Invite.FactsAsync(mgr.Get(id), ct);
-            return Results.Ok(new { f.Connection, f.Key, f.NeedsMods, HasPassword = f.Password is { Length: > 0 }, Missing = Invite.Missing(f), Steps = Invite.Steps(f), Message = Invite.Message(f) });
+            return Results.Ok(new { f.Connection, f.Key, f.NeedsMods, HasPassword = f.Password is { Length: > 0 }, Missing = Invite.Missing(f), Steps = Invite.Steps(f), Phone = Invite.OnPhone(f), Message = Invite.Message(f) });
         }));
         one.MapPut("/invite", (string id, KeyRequest r) => Try(() =>
         {

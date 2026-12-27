@@ -29,6 +29,13 @@ public static partial class Invite
         /// <summary>Tailscale's share link, ZeroTier's network ID or Radmin VPN's network name.</summary>
         public string? Key { get; init; }
         public string? Password { get; init; }
+        /// <summary>The port for phones and consoles, when they can play here with this way of connecting.</summary>
+        public int? BedrockPort { get; init; }
+        /// <summary>The host's PC on its own Wi-Fi, for phones that are there.</summary>
+        public string? HomeAddress { get; init; }
+        public bool Voice { get; init; }
+        /// <summary>The live map's web address, when friends can open it.</summary>
+        public string? Map { get; init; }
     }
 
     public static async Task<Facts> FactsAsync(ServerInstance s, CancellationToken ct = default)
@@ -37,12 +44,17 @@ public static partial class Invite
         var address = await Connections.AddressAsync(s);
         if (s.IsMinecraft && address?.EndsWith(":25565") == true) address = address[..^6]; // Minecraft's own port needn't be typed
         var p = s.Props();
+        var extras = Extras.StatusOf(s, address, Extras.HomeAddress());
+        var phones = extras.FirstOrDefault(e => e is { Id: Extras.Bedrock, On: true, Address: not null });
         return new(c.Name, s.Game.Id, s.Game.Name, c.Connection, address)
         {
             Mc = c.McVersion, Loader = ServerTypes.Find(c.Loader)?.Name ?? c.Loader,
             Cracked = s.IsMinecraft && p.Get("online-mode") == "false", Whitelist = s.IsMinecraft && p.Get("white-list") == "true",
             Sleeps = c.SleepAfterMinutes > 0, NeedsMods = s.IsMinecraft && await Mods.FriendsNeedModsAsync(s, ct),
             Key = c.InviteKeys.GetValueOrDefault(c.Connection), Password = s.IsMinecraft ? null : c.GamePassword,
+            BedrockPort = phones?.Port, HomeAddress = phones?.Local,
+            Voice = extras.Any(e => e is { Id: Extras.Voice, On: true, Problem: null }),
+            Map = extras.FirstOrDefault(e => e is { Id: Extras.Map, On: true })?.Address,
         };
     }
 
@@ -98,11 +110,30 @@ public static partial class Invite
                 ? new($"Add the mods for Minecraft {f.Mc}", $"The host sends a file ending in .mrpack with this. Install the free Modrinth App, add an instance from that file and start it.{(f.Cracked ? " On TLauncher, install " + f.Loader + " " + f.Mc + " and put the jars from the host's mods.zip in its mods folder." : "")}",
                     LinkName: "Get the Modrinth App", Link: "https://modrinth.com/app")
                 : new($"Start Minecraft {f.Mc}", $"Java Edition, exactly this version. In the Minecraft Launcher: Installations, New installation, pick {f.Mc}, Create, Play.{launcher}"));
-            if (f.Whitelist) steps.Add(new("Get on the list", "Send the host your exact Minecraft name. Only people on the server's list can join."));
+            if (f.Voice) steps.Add(new("Voice chat, if you want to talk", $"Add the mod Simple Voice Chat for Minecraft {f.Mc}, with {(f.NeedsMods ? f.Loader : "Fabric")}. In the game, press V to pick your microphone. You can join without it.",
+                LinkName: "Get Simple Voice Chat", Link: "https://modrinth.com/plugin/simple-voice-chat"));
+            if (f.Whitelist) steps.Add(new("Knock first", "The server only lets in people the host said yes to. Your first try is turned away and the host gets a question with your name. After their yes, join again."));
         }
         steps.Add(new(mc ? "Join the server" : $"Join in {f.GameName}", Join(f) + (f.Sleeps && mc ? " If it says the server is waking up, wait a minute and join again." : ""),
             f.Address));
+        if (f.Map != null) steps.Add(new("See the world in your browser", "A live map of the world with everyone on it, while the server is on.", LinkName: "Open the map", Link: f.Map));
         if (f.Password is { Length: > 0 } pw) steps.Add(new("Type the password", "The server asks for it when you join.", pw));
+        return steps;
+    }
+
+    /// <summary>For friends without a PC: their game takes the address and the port apart, and needs no mods.</summary>
+    public static List<Step> OnPhone(Facts f)
+    {
+        if (f.BedrockPort is not { } port || f.Address == null) return [];
+        var steps = new List<Step>();
+        if (f.Connection is Connections.Tailscale or Connections.ZeroTier)
+        {
+            var app = f.Connection == Connections.Tailscale ? "Tailscale" : "ZeroTier";
+            steps.Add(new($"Install {app} on it", $"The same as step 1 and 2, with the {app} app from your phone's app store. {(f.HomeAddress != null ? $" On the host's own Wi-Fi you can skip this: the server address is {f.HomeAddress} there." : "")}"));
+        }
+        steps.Add(new("Add the server", "In Minecraft choose Play, then Servers, then Add Server. This is the server address.", Extras.Host(f.Address)));
+        steps.Add(new("Fill in the port", $"Type this over the number that's there, then save and join.{(f.Whitelist ? " The host gets a question with your name first." : "")}", port.ToString()));
+        steps.Add(new("On an Xbox, PlayStation or Switch", "Consoles can't type an address. Install a free app like MCCompanion or BridgePlay on a phone on the same Wi-Fi and give it the address and port. The server then shows up under Friends or LAN games."));
         return steps;
     }
 
@@ -128,7 +159,7 @@ public static partial class Invite
         if (f.Game != Games.Minecraft) return list;
         list.Add(new("Outdated server, Outdated client or Incompatible", $"You started another Minecraft version. Pick {f.Mc}."));
         if (f.NeedsMods) list.Add(new("Missing or mismatched mods", "Ask the host for a new mod file and add it again."));
-        if (f.Whitelist) list.Add(new("You are not whitelisted", "Send the host your Minecraft name, spelled exactly like in the game."));
+        if (f.Whitelist) list.Add(new("You are not whitelisted", "The host has a question with your name now. Once they say yes, join again."));
         if (!f.Cracked) list.Add(new("Failed to verify username, or Invalid session", "Close the game and the launcher, open the launcher again and sign in."));
         return list;
     }
@@ -152,6 +183,11 @@ public static partial class Invite
             if (s.Copy != null) text.Append($"\n   {s.Copy}");
             if (s.Link != null) text.Append($"\n   {s.Link}");
         }
+        if (OnPhone(f) is { Count: > 0 } phone)
+        {
+            text.Append("\n\nOn a phone, tablet or console instead (Bedrock Edition):");
+            foreach (var s in phone) text.Append($"\n- {s.Title}: {s.Text}{(s.Copy != null ? "\n   " + s.Copy : "")}");
+        }
         return text.Append('\n').ToString();
     }
 
@@ -161,16 +197,22 @@ public static partial class Invite
     public static string Page(Facts f)
     {
         static string E(string s) => WebUtility.HtmlEncode(s);
-        var steps = new StringBuilder();
-        foreach (var s in Steps(f))
-        {
-            steps.Append($"<li><label><input type=\"checkbox\"><b>{E(s.Title)}</b></label><p>{E(s.Text)}</p>");
-            if (s.Copy != null) steps.Append($"<button class=\"copy\" type=\"button\"><code>{E(s.Copy)}</code><span>Copy</span></button>");
-            if (s.Link != null) steps.Append($"<a class=\"go\" href=\"{E(s.Link)}\" target=\"_blank\" rel=\"noopener noreferrer\">{E(s.LinkName!)}</a>");
-            steps.Append("</li>\n");
-        }
         var help = string.Concat(Troubles(f).Select(t => $"<dt>{E(t.Sees)}</dt><dd>{E(t.Do)}</dd>\n"));
-        return PageTop.Replace("{title}", E($"Join {f.Name}")) + $"<h1>Join {E(f.Name)}</h1>\n<p class=\"what\">{E(What(f))}</p>\n<ol>\n{steps}</ol>\n<h2>If it doesn't work</h2>\n<dl>\n{help}</dl>\n" + PageEnd;
+        var phone = OnPhone(f) is { Count: > 0 } p ? $"<h2>On a phone, tablet or console instead</h2>\n<p class=\"what\">That's Minecraft without \"Java Edition\" in its name.</p>\n<ol>\n{List(p)}</ol>\n" : "";
+        return PageTop.Replace("{title}", E($"Join {f.Name}")) + $"<h1>Join {E(f.Name)}</h1>\n<p class=\"what\">{E(What(f))}</p>\n<ol>\n{List(Steps(f))}</ol>\n{phone}<h2>If it doesn't work</h2>\n<dl>\n{help}</dl>\n" + PageEnd;
+
+        static string List(List<Step> all)
+        {
+            var steps = new StringBuilder();
+            foreach (var s in all)
+            {
+                steps.Append($"<li><label><input type=\"checkbox\"><b>{E(s.Title)}</b></label><p>{E(s.Text)}</p>");
+                if (s.Copy != null) steps.Append($"<button class=\"copy\" type=\"button\"><code>{E(s.Copy)}</code><span>Copy</span></button>");
+                if (s.Link != null) steps.Append($"<a class=\"go\" href=\"{E(s.Link)}\" target=\"_blank\" rel=\"noopener noreferrer\">{E(s.LinkName!)}</a>");
+                steps.Append("</li>\n");
+            }
+            return steps.ToString();
+        }
     }
 
     const string PageTop = """

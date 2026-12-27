@@ -33,7 +33,7 @@ public sealed class InviteTests : IDisposable
     public void ModsAndTheWhitelistAddTheirSteps()
     {
         var f = Paper with { Connection = "playit", Loader = "Fabric", NeedsMods = true, Whitelist = true };
-        Assert.Equal("Add the mods for Minecraft 1.21.4 > Get on the list > Join the server", Titles(f));
+        Assert.Equal("Add the mods for Minecraft 1.21.4 > Knock first > Join the server", Titles(f));
         Assert.Contains("Minecraft 1.21.4 with Fabric mods", Invite.Message(f));
         Assert.DoesNotContain("TLauncher", Invite.Message(f));
         Assert.Contains("TLauncher", Invite.Message(f with { Cracked = true }));

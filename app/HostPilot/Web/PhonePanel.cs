@@ -199,6 +199,8 @@ public sealed partial class PhonePanel(ServerManager mgr, People people, string 
         });
         Do("kick", People.Helper, "kicked {0}", async (s, r) => await s.SendAsync($"kick {Player(s, r.Text)}"));
         Do("allow", People.Helper, "put {0} on the whitelist", async (s, r) => await s.SendAsync($"whitelist add {Player(s, r.Text)}"));
+        Do("let-in", People.Helper, "let {0} join", async (s, r) => await s.Asks.LetInAsync(Player(s, r.Text)));
+        Do("say-no", People.Helper, "said no to {0}", (s, r) => { s.Asks.SayNo(Player(s, r.Text)); return Task.CompletedTask; });
         Do("ban", People.Manager, "banned {0}", async (s, r) => await s.SendAsync($"ban {Player(s, r.Text)}"));
         Do("unban", People.Manager, "unbanned {0}", async (s, r) => await s.SendAsync($"pardon {Player(s, r.Text)}"));
         Do("command", People.Manager, "ran /{0}", async (s, r) =>
@@ -249,7 +251,7 @@ public sealed partial class PhonePanel(ServerManager mgr, People people, string 
             s.Id, s.Config.Name, Kind = minecraft ? $"Minecraft {s.Config.McVersion}" : s.Game.Name, minecraft,
             State = s.Asleep ? "sleeping" : s.State.ToString().ToLowerInvariant(), s.Error, s.Work,
             s.Players, MaxPlayers = minecraft ? s.Props().GetInt("max-players", 20) : s.Config.MaxPlayers,
-            Cpu = Math.Round(s.Cpu, 1), s.RamMb, s.TakesCommands, CanBackup = minecraft || s.Game.SaveDir != null,
+            Cpu = Math.Round(s.Cpu, 1), s.RamMb, s.TakesCommands, Asks = s.Asks.Now.Select(a => a.Name), CanBackup = minecraft || s.Game.SaveDir != null,
         };
     }
 

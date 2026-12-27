@@ -17,6 +17,11 @@ public static partial class PlayerLines
     [GeneratedRegex(@"^\[[^\]]+\](?: \[[^\]]+\])*: ([.\w]{1,17})(?: \(formerly known as [.\w]{1,17}\))? (joined|left) the game$")]
     private static partial Regex JoinLeave();
 
+    /// <summary>A name the game itself could give a player: safe to put in a command. Bedrock players' names start with a dot.</summary>
+    public static bool IsName(string? name) => name != null && Name().IsMatch(name);
+
+    [GeneratedRegex(@"\A\.?[A-Za-z0-9_]{1,16}\z")] private static partial Regex Name();
+
     public static JsonObject? Read(string line)
     {
         line = line.TrimEnd();

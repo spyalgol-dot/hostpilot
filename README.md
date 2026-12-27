@@ -269,6 +269,21 @@ one file you send in any chat app, with copy buttons and what to do when joining
 - A game's join password and the share link are in the invite, so send it only to people you want on the server.
 - If the address changes, make a new invite.
 
+## Who can join, phones, voice chat and a live map
+
+On a server's **Overview**:
+
+- **Who can join → Ask me first** turns the whitelist on and puts everyone who has played there before on it. Someone new
+  tries to join, is turned away, and shows up as a question in HostPilot (and on helpers' phones): **Let in** or **No**.
+- **Phones, tablets and consoles** adds Geyser and Floodgate, so Bedrock Edition players join the same world without a Java
+  account. Fabric, NeoForge, Paper and Purpur. Works over Tailscale, ZeroTier, Radmin VPN, the router's ports and your own
+  Wi-Fi; not over playit.
+- **Voice chat** adds Simple Voice Chat. Friends who want to talk install the same mod. With playit it needs a tunnel of its own.
+- **Live map** adds BlueMap. It opens on your PC and for friends on your private network, never on the internet, because it
+  shows where everyone is.
+
+Each has a port of its own that HostPilot picks and keeps in the add-on's settings. The invite gets the matching steps.
+
 ## Releasing
 
 From this PC (GitHub Actions doesn't run on this account): commit, then

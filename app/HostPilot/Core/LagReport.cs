@@ -213,6 +213,6 @@ public static partial class LagReport
     private static partial Regex BehindRegex();
     [GeneratedRegex(@"^\[[^<]*?\]: Done \(")]
     private static partial Regex DoneRegex();
-    [GeneratedRegex(@"^\[[^<]*?\]: (\w{1,16})\[/([\d.]+):\d+\] logged in with entity id")]
+    [GeneratedRegex(@"^\[[^<]*?\]: (\.?\w{1,16})\[/([\d.]+):\d+\] logged in with entity id")]
     private static partial Regex LoginRegex();
 }

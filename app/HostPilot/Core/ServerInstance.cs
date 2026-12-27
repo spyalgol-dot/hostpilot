@@ -61,11 +61,14 @@ public sealed partial class ServerInstance
         CommandLog = new LineLog(Path.Combine(dir, ".hostpilot", "commands.jsonl"));
         WorldFiles.Recover(this); // the PC was switched off while a world was being swapped
         Shared = SharedWorld.Load(this);
+        Asks = new JoinAsks(this);
         Scripts = new ScriptHost(this);
         Scripts.LoadAll();
     }
 
     public ScriptHost Scripts { get; }
+    /// <summary>People who were turned away because they aren't on the list, waiting for an answer.</summary>
+    public JoinAsks Asks { get; }
 
     /// <summary>
     /// Where Paper's family used to keep the Nether and the End: in folders beside the world, with the name plain
@@ -125,7 +128,7 @@ public sealed partial class ServerInstance
     /// <summary>The port friends connect to.</summary>
     public int Port => IsMinecraft ? Props().GetInt("server-port", 25565) : Config.GamePort;
     /// <summary>Every port the server listens on, with its protocol: what the router and tunnels need.</summary>
-    public List<(int port, string proto, string what)> Ports => Game.PortsFor(Port).ToList();
+    public List<(int port, string proto, string what)> Ports => [.. Game.PortsFor(Port), .. IsMinecraft ? Extras.ForFriends(Config) : []];
     /// <summary>Minecraft (RCON) and 7 Days to Die (telnet) take console commands; the other games only start and stop.</summary>
     public bool TakesCommands => IsMinecraft || Game.TelnetConsole;
     GameSetup Setup() => new(Dir, Config.Name, Config.GamePort, Config.GamePassword, Config.MaxPlayers, Config.ConsolePort);
@@ -145,6 +148,7 @@ public sealed partial class ServerInstance
             Config.Connection, Config.PublicAddress, Config.RouterPortsOpen,
             State = Asleep ? "sleeping" : State.ToString().ToLowerInvariant(), Error,
             Config.SleepAfterMinutes,
+            Asks = Asks.Now, AsksFirst = JoinAsks.AsksFirst(this),
             Port,
             MaxPlayers = IsMinecraft ? p.GetInt("max-players", 20) : Config.MaxPlayers,
             Cracked = p.Get("online-mode") == "false",
@@ -275,6 +279,7 @@ public sealed partial class ServerInstance
             var java = Config.JavaPath ?? await Java.ResolveAsync(major, new Progress<string>(s => AppendLog([$"[HostPilot] {s}"])));
             var psi = new ProcessStartInfo(java) { WorkingDirectory = Dir, UseShellExecute = false, CreateNoWindow = true };
             foreach (var a in Java.Flags(Config.RamMb, major)) psi.ArgumentList.Add(a);
+            foreach (var a in Extras.JavaArgs(this)) psi.ArgumentList.Add(a);
             foreach (var a in Config.ExtraJvmArgs.Split(' ', StringSplitOptions.RemoveEmptyEntries)) psi.ArgumentList.Add(a);
             foreach (var a in Config.LaunchArgs) psi.ArgumentList.Add(a);
 
@@ -287,6 +292,7 @@ public sealed partial class ServerInstance
                     "Close something, or lower this server's RAM in Settings.");
 
             var setupLog = new Progress<string>(m => AppendLog([$"[HostPilot] {m}"]));
+            Extras.Prepare(this, setupLog);
             await LinkSetup.PrepareAsync(this, setupLog);
             await Skins.PrepareAsync(this, setupLog);
             AppendLog([$"[HostPilot] Starting with Java {major}, {Config.RamMb / 1024.0:0.#} GB RAM…"]);
@@ -707,7 +713,7 @@ public sealed partial class ServerInstance
     {
         text = text.Trim();
         if (text.Length is 0 or > 256) throw new InvalidOperationException("Write a message of up to 256 characters.");
-        if (to != null && !System.Text.RegularExpressions.Regex.IsMatch(to, "^[A-Za-z0-9_]{1,16}$")) throw new InvalidOperationException("Unknown player.");
+        if (to != null && !PlayerLines.IsName(to)) throw new InvalidOperationException("Unknown player.");
         // JSON-encoded, so a message with quotes or { } can't break the command.
         var json = System.Text.Json.JsonSerializer.Serialize(new object[]
         {
@@ -809,6 +815,7 @@ public sealed partial class ServerInstance
                 if (AdvancementRegex().Match(l) is { Success: true } adv)
                     Scripts.FirePlayer("advancement", adv.Groups[1].Value, adv.Groups[2].Value);
             }
+            if (IsMinecraft && Asks.Read(l) != null) Push();
             if (IsMinecraft && !LinkSetup.Supported(Config) && PlayerLines.Read(l) is { } e)
             {
                 // No HostPilot Link on this kind of server: chat, joins and leaves come from its log instead.
@@ -826,7 +833,7 @@ public sealed partial class ServerInstance
         _hub.Broadcast(new { t = "log", id = Id, lines });
     }
 
-    [System.Text.RegularExpressions.GeneratedRegex(@"\]: (\w{1,16}) has (?:made the advancement|completed the challenge|reached the goal) \[(.+)\]$")]
+    [System.Text.RegularExpressions.GeneratedRegex(@"\]: (\.?\w{1,16}) has (?:made the advancement|completed the challenge|reached the goal) \[(.+)\]$")]
     private static partial System.Text.RegularExpressions.Regex AdvancementRegex();
 
     public List<string> Log()

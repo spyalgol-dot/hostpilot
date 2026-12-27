@@ -94,11 +94,15 @@ public sealed class ServerManager
         return s;
     }
 
+    /// <summary>Every port the servers here use, also while they're off.</summary>
+    public HashSet<int> TakenPorts() =>
+        _servers.Values.SelectMany(s => s.Ports.Select(p => p.port).Concat(s.IsMinecraft ? Extras.Every(s.Config).Select(p => p.port) : [])).ToHashSet();
+
     /// <summary>A free port for a new server of this game, past every port the other servers use (also while they're off).</summary>
     public int FreePort(string? game)
     {
         var g = Games.Get(game);
-        var taken = _servers.Values.SelectMany(s => s.Ports.Select(p => p.port)).ToHashSet();
+        var taken = TakenPorts();
         for (var p = g.DefaultPort; p < g.DefaultPort + 1000; p++)
             if (g.Ports.All(gp => !taken.Contains(p + gp.Offset)
                                   && (gp.Proto == "udp" ? Net.UdpPortFree(p + gp.Offset) : Net.PortFree(p + gp.Offset))))

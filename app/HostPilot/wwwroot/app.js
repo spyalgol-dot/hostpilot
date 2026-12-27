@@ -8,6 +8,7 @@ import { PeopleDialog } from './people.js';
 import { MoveIn } from './movein.js';
 import { Overview, GameOverview, health } from './overview.js';
 import { HowFriendsJoin, GameWorldTab, CopyAddress } from './games.js';
+import { JoinAsks } from './friends.js';
 import { FilesTab } from './files.js';
 import { Icon } from './icons.js';
 import { Palette } from './palette.js';
@@ -944,6 +945,7 @@ function ServerView({ server, lines, logBase, system, live, hist, chat, pcmds, u
         </div>
       </div>
       ${(err || server.error) && html`<div class="alert">${err || server.error}</div>`}
+      <${JoinAsks} key=${server.id} server=${server} />
       <${SharedAlert} server=${server} goto=${setTab} />
       <${CrashBox} server=${server} onJob=${onJob} />
     </header>

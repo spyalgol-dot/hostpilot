@@ -24,6 +24,10 @@ public sealed class ServerConfig
     public string? PublicAddress { get; set; }
     /// <summary>True while HostPilot has this server's ports open on the router (UPnP), so they can be closed again.</summary>
     public bool RouterPortsOpen { get; set; }
+    /// <summary>The extras this server offers (phones, voice chat, live map) and the port each uses. See Extras.</summary>
+    public Dictionary<string, int> ExtraPorts { get; set; } = [];
+    /// <summary>The address a tunnel gave an extra, where it needs one of its own.</summary>
+    public Dictionary<string, string> ExtraAddresses { get; set; } = [];
     /// <summary>What a friend needs besides the address, per way of connecting: Tailscale's share link, ZeroTier's network ID or Radmin VPN's network name.</summary>
     public Dictionary<string, string> InviteKeys { get; set; } = [];
     public string McVersion { get; set; } = "";
