@@ -301,6 +301,13 @@ public sealed class ItemArt : IDisposable
         return Read($"assets/{ns}/models/{path}.json");
     }
 
+    /// <summary>A file of a mod's as text, by its whole name: mod:models/block/wheel.obj.</summary>
+    internal string? Text(string name)
+    {
+        var (ns, path) = Split(name);
+        return _files.TryGetValue($"assets/{ns}/{path}", out var e) && ItemPacks.Bytes(e, 4 << 20) is { } data ? System.Text.Encoding.UTF8.GetString(data) : null;
+    }
+
     /// <summary>A texture by its name. Of an animated one, the first picture.</summary>
     internal Bitmap4? Texture(string name)
     {
