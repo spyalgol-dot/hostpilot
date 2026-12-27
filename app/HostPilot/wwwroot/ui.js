@@ -158,11 +158,41 @@ export const useNotes = () => useList(noteSubs, () => notes);
 /** Asks a yes-or-no question in the app's own window; resolves to true or false. */
 export const ask = q => new Promise(done => setAsks([...asks, { id: nextId++, yes: 'Yes', no: 'Cancel', ...q, done }]));
 
+/**
+ * Asks for a line of text or a number in the app's own window; resolves to what was typed, or null after Cancel.
+ * field: {label, value, type, min, max, maxLength, optional, stem}. stem marks a file name without its ending.
+ */
+export const askText = q => ask({ yes: 'Save', ...q, field: q.field ?? {} }).then(typed => typed === false ? null : typed);
+
+function AskField({ q, end }) {
+  const f = q.field, number = f.type === 'number', box = useRef();
+  const [v, setV] = useState(String(f.value ?? ''));
+  useEffect(() => { // autofocus doesn't fire for a dialog added after page load
+    box.current.focus();
+    if (!number) box.current.setSelectionRange(0, f.stem && v.lastIndexOf('.') > 0 ? v.lastIndexOf('.') : v.length); else box.current.select();
+  }, []);
+  const ok = number ? v.trim() !== '' && Number.isInteger(+v) && +v >= (f.min ?? 0) && +v <= (f.max ?? Infinity) : f.optional || v.trim() !== '';
+  return html`<${Backdrop} cls="top" onClose=${() => end(false)}>
+    <form class="modal small" role="dialog" aria-modal="true" aria-label=${q.title} onSubmit=${e => { e.preventDefault(); if (ok) end(v.trim()); }}>
+      <h2>${q.title}</h2>
+      ${q.body && html`<p class="ask-body">${q.body}</p>`}
+      <label class="field">${f.label && html`<span>${f.label}</span>`}
+        <input ref=${box} type=${f.type ?? 'text'} min=${f.min} max=${f.max} step=${number ? 1 : undefined} maxlength=${f.maxLength} value=${v} aria-label=${f.label ? undefined : q.title}
+          onInput=${e => setV(e.target.value)} /></label>
+      <div class="foot">
+        <button type="button" class="btn ghost" onClick=${() => end(false)}>${q.no}</button>
+        <button class=${`btn ${q.danger ? 'danger-solid' : 'primary'}`} disabled=${!ok}>${q.yes}</button>
+      </div>
+    </form>
+  <//>`;
+}
+
 /** Draws the question on top, if there is one. The app has exactly one of these. */
 export function Asker() {
   const q = useList(askSubs, () => asks).at(-1);
   if (!q) return null;
   const end = answer => { setAsks(asks.filter(x => x !== q)); q.done(answer); };
+  if (q.field) return html`<${AskField} key=${q.id} q=${q} end=${end} />`;
   return html`<${Backdrop} key=${q.id} cls="top" onClose=${() => end(false)}>
     <div class="modal small" role="alertdialog" aria-modal="true" aria-label=${q.title}>
       <h2>${q.title}</h2>

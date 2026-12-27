@@ -1,7 +1,7 @@
-import { html, useState, useEffect, useRef, useMemo, say, locale, dec } from './words.js';
+import { html, useState, useEffect, useRef, useMemo, locale, dec } from './words.js';
 import { api, reach } from './api.js';
 import { Icon } from './icons.js';
-import { ask, useUnsaved } from './ui.js';
+import { ask, askText, useUnsaved } from './ui.js';
 
 const fmtSize = b => b < 1024 ? `${b} B` : b < 1 << 20 ? `${dec(b / 1024, 1)} KB` : b < 1 << 30 ? `${dec(b / (1 << 20), 1)} MB` : `${dec(b / (1 << 30), 2)} GB`;
 const join = (dir, name) => (dir ? `${dir}/${name}` : name);
@@ -57,14 +57,14 @@ export function FilesTab({ server }) {
       }
     } finally { setBusy(false); }
   });
-  const rename = e => {
-    const to = prompt(say(`Rename "${e.name}" to:`), e.name);
+  const rename = async e => {
+    const to = await askText({ title: `Rename ${e.name}`, yes: 'Rename', field: { label: 'New name', value: e.name, stem: !e.dir, maxLength: 200 } });
     if (to && to !== e.name) run(() => api('POST', `${base}/rename`, { from: join(dir, e.name), to: join(dir, to) }));
   };
   const remove = async e => await ask({ title: `Delete ${e.name}?`, body: `${e.dir ? 'Everything in it goes too. ' : ''}This can't be undone, but a backup may still have it.`, yes: 'Delete', danger: true })
     && run(() => api('POST', `${base}/delete`, { path: join(dir, e.name) }));
-  const mkdir = () => {
-    const name = prompt(say('New folder name:'));
+  const mkdir = async () => {
+    const name = await askText({ title: 'New folder', yes: 'Make it', field: { label: 'Name', maxLength: 200 } });
     if (name) run(() => api('POST', `${base}/mkdir`, { path: join(dir, name) }));
   };
 

@@ -1,7 +1,7 @@
-import { html, useState, useEffect, useRef, say } from './words.js';
+import { html, useState, useEffect, useRef } from './words.js';
 import { api } from './api.js';
 import { Icon } from './icons.js';
-import { Backdrop, ask, useUnsaved } from './ui.js';
+import { Backdrop, ask, askText, useUnsaved } from './ui.js';
 
 const SIM_EVENTS = [['join', 'Player joins'], ['leave', 'Player leaves'], ['chat', 'Player chats'], ['command', 'Player types a !command'],
   ['death', 'Player dies'], ['advancement', 'Player gets an advancement'], ['ready', 'Server is ready'], ['stop', 'Server stops']];
@@ -50,7 +50,7 @@ export function ScriptsTab({ server }) {
     } catch (e) { setErr(e.message); }
   };
   const create = async t => {
-    let name = prompt(say('Name for the script:'), t.title.toLowerCase().replace(/[^a-z0-9 _-]/g, '').trim().replace(/\s+/g, '-'));
+    let name = await askText({ title: 'New script', yes: 'Make it', field: { label: 'Name', value: t.title.toLowerCase().replace(/[^a-z0-9 _-]/g, '').trim().replace(/\s+/g, '-'), maxLength: 80 } });
     if (!name) return;
     name = name.trim().replace(/\.js$/i, '');
     if (!name || !await mayClose()) return;

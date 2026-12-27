@@ -31,6 +31,21 @@ final class Requests {
 		}
 	}
 
+	/** How many of an item go in one slot and how much use it takes: only where that isn't the usual 64 and none. */
+	static JsonObject sizes() {
+		var sizes = new JsonObject();
+		for (var item : BuiltInRegistries.ITEM) {
+			var stack = item.getDefaultInstance();
+			int max = stack.getMaxStackSize(), uses = stack.isDamageableItem() ? stack.getMaxDamage() : 0;
+			if (max == 64 && uses == 0) continue;
+			var a = new JsonArray();
+			a.add(max);
+			a.add(uses);
+			sizes.add(BuiltInRegistries.ITEM.getKey(item).toString(), a);
+		}
+		return sizes;
+	}
+
 	private static Object run(String op, JsonObject m) throws Exception {
 		var s = Link.server;
 		switch (op) {
@@ -104,18 +119,8 @@ final class Requests {
 				BuiltInRegistries.ITEM.keySet().stream().map(Identifier::toString).sorted().forEach(ids::add);
 				return ids;
 			}
-			case "sizes" -> { // how many go in one slot and how much use a tool takes; only where it isn't the usual 64 and none
-				var sizes = new JsonObject();
-				for (var item : BuiltInRegistries.ITEM) {
-					var stack = item.getDefaultInstance();
-					int max = stack.getMaxStackSize(), uses = stack.isDamageableItem() ? stack.getMaxDamage() : 0;
-					if (max == 64 && uses == 0) continue;
-					var a = new JsonArray();
-					a.add(max);
-					a.add(uses);
-					sizes.add(BuiltInRegistries.ITEM.getKey(item).toString(), a);
-				}
-				return sizes;
+			case "sizes" -> {
+				return sizes();
 			}
 			case "describe" -> { // panel's "give" preview: what would this item look like
 				return Json.view(Json.fromRaw(m.get("item")));
