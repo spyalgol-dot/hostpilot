@@ -1,0 +1,57 @@
+name: pictures
+on:
+  push:
+    branches: [claude/pictures]
+    paths-ignore: ["shots/**", "README.md"]
+permissions:
+  contents: read
+jobs:
+  shoot:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        side: [before, after]
+    steps:
+      - uses: actions/checkout@v4
+        with: { path: tool }
+      - id: ref
+        shell: bash
+        run: echo "ref=$(jq -r '.["${{ matrix.side }}"]' tool/refs.json)" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v4
+        if: steps.ref.outputs.ref != 'null'
+        with: { path: src, ref: "${{ steps.ref.outputs.ref }}" }
+      - uses: actions/setup-dotnet@v4
+        with: { dotnet-version: 8.0.x }
+      - uses: actions/setup-node@v4
+        with: { node-version: 24 }
+      - name: Build the app
+        if: steps.ref.outputs.ref != 'null'
+        run: dotnet publish src/app/HostPilot -c Release -o app
+      - name: Something to play with
+        shell: bash
+        run: mkdir -p bot && cd bot && npm init -y > /dev/null && npm install mineflayer --no-audit --no-fund --ignore-scripts
+      - name: Take the pictures
+        if: steps.ref.outputs.ref != 'null'
+        run: node tool/pics/shoot.mjs ${{ matrix.side }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "shots-${{ matrix.side }}", path: out, if-no-files-found: ignore }
+  keep:
+    needs: shoot
+    if: always()
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { path: got }
+      - run: |
+          rm -rf shots && mkdir shots
+          for s in before after; do [ -d got/shots-$s ] && mv got/shots-$s shots/$s; done
+          rm -rf got
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add shots && git commit -m "Pictures of run ${{ github.run_number }}" && git pull --rebase && git push
