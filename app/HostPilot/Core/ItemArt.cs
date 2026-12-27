@@ -148,7 +148,7 @@ public sealed class ItemArt : IDisposable
                 using var doc = JsonDocument.Parse(from, Lenient);
                 if (doc.RootElement.ValueKind != JsonValueKind.Object) return;
                 foreach (var w in doc.RootElement.EnumerateObject())
-                    if (w.Value.ValueKind == JsonValueKind.String && (w.Name.StartsWith("item.") || w.Name.StartsWith("block.")) && w.Value.GetString() is { Length: > 0 and < 200 } text)
+                    if (w.Value.ValueKind == JsonValueKind.String && (w.Name.StartsWith("item.") || w.Name.StartsWith("block.") || w.Name.StartsWith("enchantment.")) && w.Value.GetString() is { Length: > 0 and < 200 } text)
                         _names[w.Name] = text;
             }
             catch (Exception e) when (e is JsonException or InvalidDataException) { /* one mod's broken file */ }
@@ -172,6 +172,13 @@ public sealed class ItemArt : IDisposable
         name = System.Text.RegularExpressions.Regex.Replace(name, "§.?", "").Trim();
         return name.Length == 0 ? null : name;
     }
+
+    /// <summary>The game's and the mods' enchantments with their names: "enchantment.&lt;mod&gt;.&lt;id&gt;" in the words for players.</summary>
+    public IEnumerable<(string id, string name)> Enchantments() => _names
+        .Select(n => (parts: n.Key.Split('.'), n.Value))
+        .Where(n => n.parts is ["enchantment", not "level", _] && GameItem.IsId($"{n.parts[1]}:{n.parts[2]}"))
+        .Select(n => ($"{n.parts[1]}:{n.parts[2]}", Plain(n.Value) ?? GameItem.Nice(n.parts[2])))
+        .Where(n => n.Item1 != "minecraft:sweeping" || !_names.ContainsKey("enchantment.minecraft.sweeping_edge"));
 
     bool IsBlock(string id)
     {

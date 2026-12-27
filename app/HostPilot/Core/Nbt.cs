@@ -295,6 +295,7 @@ public sealed class Nbt
             case JsonValue v when v.TryGetValue(out string? s): return Str(s);
             case JsonValue v when v.TryGetValue(out bool b): return Num(Kind.Byte, b ? 1 : 0L);
             case JsonValue v when v.TryGetValue(out long l): return Num(l is >= int.MinValue and <= int.MaxValue ? Kind.Int : Kind.Long, l);
+            case JsonValue v when v.TryGetValue(out int i): return Num(Kind.Int, i); // a number made in code only gives its own kind
             case JsonValue v when v.TryGetValue(out double d): return Num(Kind.Double, d);
             default: return null;
         }

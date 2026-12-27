@@ -7,11 +7,19 @@ const kept = {}; // the last answer per server, so going back to a page shows it
 
 const shape = (server, r) => ({
   id: server.id, key: r.key, note: r.note, mods: r.mods,
-  list: r.items.map(([id, name, block]) => ({ id, name, block: !!block })),
+  // kind is one of KINDS, stack how many go in one slot, uses how much use a tool takes (0: it doesn't wear out).
+  list: r.items.map(([id, name, kind, stack, uses]) => ({ id, name, kind, stack, uses, find: `${name}\n${id}\n${r.mods[spaceOf(id)]?.name ?? ''}`.toLowerCase() })),
   names: new Map(r.items.map(([id, name]) => [id, name])),
+  enchants: (r.enchants ?? []).map(([id, name, max]) => ({ id, name, max })),
 });
 
-/** A server's items: {list: [{id, name, block}], names, mods: {namespace: {name, icon}}, note, key}. Null until they're here. */
+/** The groups of the give window, in the order of ItemFacts.Kind. */
+export const KINDS = ['Blocks', 'Tools', 'Combat', 'Food', 'Redstone', 'Potions and magic', 'Spawn eggs', 'Other'];
+
+/**
+ * A server's items: {list: [{id, name, kind, stack, uses}], names, enchants: [{id, name, max}], mods: {namespace: {name, icon}}, note, key}.
+ * Null until they're here.
+ */
 export function useItems(server) {
   const [items, setItems] = useState(kept[server.id] ?? null);
   const [err, setErr] = useState('');

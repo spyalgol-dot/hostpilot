@@ -1,8 +1,9 @@
 import { html, useState, useEffect, useMemo, say, locale, dec } from './words.js';
 import { api } from './api.js';
-import { Backdrop, memo, ask } from './ui.js';
+import { Backdrop, memo, ask, askText } from './ui.js';
 import { Icon } from './icons.js';
 import { ItemIcon, nameOf, useItems } from './items.js';
+import { GiveWindow } from './give.js';
 
 // ---------- inventory grids ----------
 
@@ -53,28 +54,6 @@ function Inventory({ items, inv, ender, sel, setSel, move, readOnly }) {
   </div>`;
 }
 
-// ---------- give picker ----------
-
-function GivePicker({ items, err, onGive, onClose }) {
-  const [q, setQ] = useState('');
-  const [count, setCount] = useState(1);
-  const find = q.trim().toLowerCase();
-  const shown = (items?.list || []).filter(i => i.name.toLowerCase().includes(find) || i.id.includes(find.replace(/ /g, '_'))).slice(0, 120);
-  return html`<${Backdrop} onClose=${onClose}>
-    <div class="modal wide" role="dialog" aria-label="Give an item"><h2>Give an item</h2>
-      <div class="row" style="margin-bottom:10px">
-        <input type="text" placeholder="Search, e.g. diamond sword" value=${q} onInput=${e => setQ(e.target.value)} autofocus style="flex:1" />
-        <input type="number" min="1" max="99" value=${count} onInput=${e => setCount(Math.max(1, Math.min(99, +e.target.value || 1)))} style="width:80px" aria-label="Count" />
-      </div>
-      ${err && html`<div class="err" key="err">${err}</div>`}
-      <div class="picker">${shown.map(i => html`<button key=${i.id} class="pick" title=${i.id} onClick=${() => onGive(i, count)}>
-        <${ItemIcon} items=${items} item=${i} /><span translate="no">${i.name}</span></button>`)}</div>
-      ${items?.note && html`<p class="sub">${items.note}</p>`}
-      ${items && shown.length === 0 && html`<p class="sub">Nothing matches.</p>`}
-      <div class="foot"><button class="btn ghost" onClick=${onClose}>Close</button></div>
-    </div><//>`;
-}
-
 // ---------- player detail ----------
 
 const DIMS = { 'minecraft:overworld': 'Overworld', 'minecraft:the_nether': 'Nether', 'minecraft:the_end': 'End' };
@@ -118,12 +97,18 @@ function PlayerDetail({ server, player, live, dispatch, refreshList }) {
   };
   const move = (from, to) => run({ op: 'move', fromWhere: from.where, from: from.slot, toWhere: to.where, to: to.slot }, 'Moved.');
   const setSlot = (where, slot, item) => run({ op: 'setSlot', where, slot, item }, item ? 'Updated.' : 'Removed.');
-  const giveItem = async ({ id, name }, count) => {
-    setGive(false);
-    if (online) return run({ op: 'give', item: { id, count } }, `Gave ${count} × ${name}.`);
-    const free = range(0, 36).find(i => !inv?.[i]);
-    if (free === undefined) return setErr('Their inventory is full.');
-    return setSlot('inv', free, { id, count });
+  const setLevel = async () => {
+    const level = await askText({ title: `Set ${player.name}'s level`, yes: 'Set level', field: { label: 'XP level', type: 'number', value: info.xpLevel, min: 0, max: 21863 } });
+    if (level !== null) run({ op: 'xp', level: +level }, 'XP set.');
+  };
+  const kick = async () => {
+    const reason = await askText({ title: `Kick ${player.name}?`, body: 'They can join again.', yes: 'Kick', danger: true, field: { label: 'What they read', value: say('Kicked by the server owner.'), optional: true, maxLength: 200 } });
+    if (reason !== null) run({ op: 'kick', reason }, 'Kicked.');
+  };
+  const changeCount = async () => {
+    const at = sel, item = selItem;
+    const count = await askText({ title: 'How many?', yes: 'Change', field: { label: nameOf(items, item), type: 'number', value: item.count, min: 1, max: 99 } });
+    if (count !== null) setSlot(at.where, at.slot, { ...item.raw, count: +count });
   };
   const owners = server.owners || [];
   const isOwner = owners.some(o => o.toLowerCase() === player.name.toLowerCase());
@@ -167,8 +152,8 @@ function PlayerDetail({ server, player, live, dispatch, refreshList }) {
       <select class="btn" value="" onChange=${e => { const t = e.target.value; e.target.value = ''; if (t) run({ op: 'tpTo', target: t }, 'Teleported.'); }} aria-label="Teleport to player">
         <option value="">Teleport to…</option>
         ${live.players?.filter(p => p.uuid !== uuid).map(p => html`<option value=${p.uuid} translate="no">${p.name}</option>`)}</select>
-      <button class="btn" onClick=${() => { const xp = prompt(say('Set XP level to:'), info.xpLevel); if (xp?.trim() && +xp >= 0) run({ op: 'xp', level: Math.floor(+xp) }, 'XP set.'); }}>Set level</button>
-      <button class="btn danger" onClick=${() => { const r = prompt(say(`Kick ${player.name}? Reason:`), 'Kicked by the server owner.'); if (r !== null) run({ op: 'kick', reason: r }, 'Kicked.'); }}>Kick</button>
+      <button class="btn" onClick=${setLevel}>Set level</button>
+      <button class="btn danger" onClick=${kick}>Kick</button>
     </div>`}
     <div class="row" style="margin-top:8px">
       ${!server.fromConsole && html`<button class="btn" onClick=${toggleOwner}>${isOwner ? 'Remove owner' : 'Make owner'}</button>`}
@@ -183,7 +168,7 @@ function PlayerDetail({ server, player, live, dispatch, refreshList }) {
     <div class="card" style="margin-top:16px">
       <div class="row" style="margin-bottom:12px"><h3 style="margin:0">Inventory</h3>${!online && inv && html`<span class="badge">from their save file</span>`}
         <span class="spacer"></span>
-        ${canEdit && inv && html`<button class="btn" onClick=${() => setGive(true)}>+ Give item</button>`}</div>
+        ${canEdit && inv && html`<button class="btn" onClick=${() => setGive(true)}><${Icon} name="plus" size=${15} />Give items</button>`}</div>
       ${detail?.note && !inv && html`<p class="sub">${detail.note}</p>`}
       ${!online && inv && detail?.looking && html`<p class="sub" style="margin-top:-4px">${detail.looking}</p>`}
       ${!detail && !err && html`<p class="sub">Loading…</p>`}
@@ -191,7 +176,7 @@ function PlayerDetail({ server, player, live, dispatch, refreshList }) {
       ${inv && canEdit && html`<p class="sub" style="margin:10px 0 0">Drag items between slots (including into the ender chest). Click one to change or remove it.</p>`}
       ${selItem && canEdit && html`<div class="row selbar">
         <b translate="no">${nameOf(items, selItem)}</b>${selItem.count > 1 ? ` ×${selItem.count}` : ''}<span class="spacer"></span>
-        <button class="btn" onClick=${() => { const n = prompt(say('How many?'), selItem.count); if (n && +n >= 1 && +n <= 99) setSlot(sel.where, sel.slot, { ...selItem.raw, count: Math.floor(+n) }); }}>Change count</button>
+        <button class="btn" onClick=${changeCount}>Change count</button>
         <button class="btn danger" onClick=${() => { setSlot(sel.where, sel.slot, null); setSel(null); }}>Remove</button>
       </div>`}
     </div>
@@ -217,7 +202,8 @@ function PlayerDetail({ server, player, live, dispatch, refreshList }) {
       </div>`)}
     </div>
 
-    ${give && html`<${GivePicker} items=${items} err=${itemsErr} onGive=${giveItem} onClose=${() => setGive(false)} />`}
+    ${give && html`<${GiveWindow} server=${server} items=${items} err=${itemsErr} player=${player} others=${(live.players || []).filter(p => p.uuid !== uuid)} online=${online}
+      onGiven=${() => { if (!online) load(); }} onClose=${() => setGive(false)} />`}
     ${preview && html`<${Backdrop} onClose=${() => setPreview(null)}>
       <div class="modal wide" role="dialog"><h2>${new Date(preview.s.time).toLocaleString(locale)}</h2>
         <${Inventory} items=${items} inv=${preview.data.inv} ender=${preview.data.ender} readOnly=${true} />

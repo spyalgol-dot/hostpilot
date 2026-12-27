@@ -720,9 +720,63 @@ small.warn-text, .conn-option small.warn-text { color: var(--warn); }
 .tip-ench, .tip-dim { color: #aaa; }
 .tip-id { color: #6b7280; font-size: 11px; margin-top: 4px; }
 .selbar { margin-top: 12px; padding: 10px 12px; background: var(--surface-2); border-radius: var(--radius); }
-.picker { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 6px; max-height: 50vh; overflow: auto; }
-.pick { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 10px; background: var(--field); cursor: pointer; text-align: left; font-size: 12.5px; }
-.pick:hover { border-color: var(--accent); }
+.modal.give { width: min(1120px, 100%); height: min(780px, 90vh); display: flex; flex-direction: column; overflow: hidden; padding: 18px 20px; }
+.give-title { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
+.modal.give h2 { margin: 0; }
+.give-find { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+.give-find .seg button { padding: 4px 11px; }
+.give-find select { width: auto; max-width: 180px; }
+.give-body { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 18px; }
+.give-left, .give-right { min-height: 0; display: flex; flex-direction: column; }
+.give-grid { flex: 1; min-height: 0; overflow: auto; margin: -3px; padding: 3px; }
+.give-cell { position: absolute; }
+.give-item { width: 100%; height: 100%; display: grid; grid-template-rows: 46px 1fr; justify-items: center; align-items: center; gap: 2px; padding: 6px 5px; border: 1px solid var(--line); border-radius: 10px; background: var(--field); color: var(--text-2);
+  cursor: pointer; font-size: 12px; line-height: 1.25; text-align: center; position: relative; }
+.give-item span:not(.icon) { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; align-self: start; }
+.give-item:hover { border-color: var(--line-2); background: var(--hover); color: var(--text); }
+.give-item[aria-pressed=true] { border-color: var(--accent); background: var(--accent-soft); color: var(--text); }
+.give-tick { position: absolute; top: 5px; left: 5px; display: grid; place-items: center; width: 18px; height: 18px; border-radius: 99px; background: var(--accent); color: var(--accent-ink); }
+.give-star { position: absolute; top: 1px; right: 1px; width: 26px; height: 26px; display: grid; place-items: center; border: 0; background: none; color: var(--muted); cursor: pointer; opacity: 0; }
+.give-cell:hover .give-star, .give-cell:focus-within .give-star, .give-star.on { opacity: 1; }
+.give-star:hover { color: var(--text); }
+.give-star.on { color: var(--accent); }
+.give-star.on path { fill: currentColor; }
+.give-none { margin: auto 0; display: grid; justify-items: center; gap: 10px; }
+.give-none p { margin: 0; }
+.give-none .btn { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
+.give-count { display: flex; justify-content: space-between; gap: 12px; padding-top: 8px; min-height: 28px; font-size: 12.5px; }
+.give-list { flex: 1; min-height: 0; overflow: auto; }
+.give-list ul { list-style: none; margin: 0; padding: 0; }
+.give-pick { padding: 10px 0; border-bottom: 1px solid var(--line); }
+.give-pick:first-child { padding-top: 0; }
+.give-pick-head { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.give-pick-head b { overflow-wrap: anywhere; }
+.give-amount { display: flex; align-items: center; gap: 6px; margin-top: 8px; }
+.give-amount .seg button { padding: 3px 9px; }
+.give-amount input { width: 68px; }
+.give-amount .btn { margin-left: auto; }
+.give-amount .btn .ic { transition: transform .12s; }
+.give-amount .btn.on .ic { transform: rotate(180deg); }
+.give-pick > .sub, .give-pick > .err { margin: 6px 0 0; font-size: 12.5px; }
+.give-more { margin-top: 10px; }
+.give-more .field { margin-bottom: 10px; }
+.give-ench { display: flex; align-items: center; gap: 6px; }
+.give-ench input { width: 68px; }
+.give-said { padding-bottom: 10px; }
+.give-said > div { display: flex; align-items: center; gap: 8px; margin: 0 0 6px; padding: 9px 11px; border-radius: 10px; }
+.give-said .ok { background: var(--good-soft); }
+.give-said .ok span { flex: 1; overflow-wrap: anywhere; }
+.give-said .err { background: var(--danger-soft); overflow-wrap: anywhere; }
+.give-foot { padding-top: 12px; border-top: 1px solid var(--line); }
+.give-foot .field { margin-bottom: 10px; }
+.give-foot .row { flex-wrap: nowrap; }
+@media (max-width: 800px) {
+  .modal.give { height: 90vh; overflow: auto; }
+  .give-body { grid-template-columns: minmax(0, 1fr); flex: none; }
+  .give-left { height: 46vh; }
+  .give-right { min-height: 0; }
+  .give-list { overflow: visible; }
+}
 @media (max-width: 900px) {
   .players { grid-template-columns: minmax(0, 1fr); }
   .plist { position: static; grid-auto-flow: column; overflow-x: auto; }

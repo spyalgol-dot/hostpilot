@@ -170,13 +170,24 @@ public static class PlayerApi
             {
                 var known = art.Items.ToDictionary(i => i.Id);
                 items = live.Select(i => (string)i!).Where(i => i != "minecraft:air").Select(i => known.GetValueOrDefault(i) ?? new(i, art.Name(i), false));
+                await LearnAsync(s);
             }
+            var sizes = ItemFacts.Learned(s.Dir);
             return Results.Ok(new
             {
                 art.Key, art.Note,
                 Mods = art.Mods.ToDictionary(m => m.Key, m => new { m.Value.Name, Icon = m.Value.Icon != null }),
-                Items = items.Select(i => new object[] { i.Id, i.Name, i.Block ? 1 : 0 }),
+                Items = items.Select(i => new object[] { i.Id, i.Name, (int)ItemFacts.Of(i.Id, i.Block), ItemFacts.Stack(i.Id, sizes), ItemFacts.Uses(i.Id, sizes) }),
+                Enchants = ServerTypes.Compare(s.Config.McVersion, "1.13") < 0 ? [] : art.Enchantments().OrderBy(e => e.name, StringComparer.CurrentCultureIgnoreCase).Select(e => new object[] { e.id, e.name, ItemFacts.MaxLevel(e.id) }),
             });
+        }));
+
+        // Several items for several players at once: what became of each.
+        one.MapPost("/give", (string id, GiftRequest r) => Try(async () =>
+        {
+            var s = mgr.Get(id);
+            var sizes = ItemFacts.Learned(s.Dir);
+            return Results.Ok(await Gifts.GiveAsync(s, r, i => ItemFacts.Stack(i, sizes), GameItem.Nice, req => AwayAsync(s, req)));
         }));
 
         // One item's picture. v is the items' key: the address changes with the mods, so the browser may keep what it has.
@@ -225,6 +236,13 @@ public static class PlayerApi
         foreach (var (k, v) in slots)
             if (v?["raw"] is { } raw) o[k] = raw.DeepClone();
         return o;
+    }
+
+    /// <summary>How many of each item go in one slot, from the Link mod. An older one doesn't know the question.</summary>
+    static async Task LearnAsync(ServerInstance s)
+    {
+        try { ItemFacts.Learn(s.Dir, await s.Link!.RequestAsync(new JsonObject { ["op"] = "sizes" })); }
+        catch (Exception e) when (e is InvalidOperationException or TaskCanceledException or IOException) { }
     }
 
     /// <summary>The panel's language as Minecraft names its files.</summary>

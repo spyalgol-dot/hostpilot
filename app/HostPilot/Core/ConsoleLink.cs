@@ -435,6 +435,7 @@ public sealed partial class ConsoleLink : LinkSession, IDisposable
             case "give":
             {
                 var (item, count) = GameItem.ForCommand(GameItem.FromRaw(Item(m), _mc));
+                if (GameItem.Number(m["total"]) is >= 1 and <= 6400 and var total) count = (int)total; // more than a stack at once
                 await Say(Own($"give {name} {item} {count}"), "Gave");
                 await LookAgainAsync(name, uuid, ct);
                 return null;

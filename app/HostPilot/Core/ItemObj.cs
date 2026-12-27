@@ -55,7 +55,7 @@ static class ItemObj
                 if (w[0] == "newmtl") looks[name = w[1]] = (null, 0xFFFFFF);
                 else if (looks.TryGetValue(name, out var l))
                     if (w[0] == "map_Kd" && resolve(w[^1]) is { } texture) looks[name] = l with { t = art.Texture(texture) };
-                    else if (w[0] == "Kd" && w.Length >= 4) looks[name] = l with { tint = B(w[1]) << 16 | B(w[2]) << 8 | B(w[3]) };
+                    else if (w[0] is ['K', 'd'] && w.Length >= 4) looks[name] = l with { tint = B(w[1]) << 16 | B(w[2]) << 8 | B(w[3]) };
             }
         }
 

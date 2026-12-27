@@ -79,6 +79,17 @@ public final class LinkGameTest {
 	}
 
 	@GameTest
+	public void tellsStackSizesAndUse(GameTestHelper h) throws Exception {
+		var sizes = Requests.sizes();
+		var sword = sizes.getAsJsonArray("minecraft:diamond_sword");
+		h.assertTrue(sword.get(0).getAsInt() == 1 && sword.get(1).getAsInt() == new ItemStack(Items.DIAMOND_SWORD).getMaxDamage(), Component.literal("a sword is alone and wears out"));
+		var pearl = sizes.getAsJsonArray("minecraft:ender_pearl");
+		h.assertTrue(pearl.get(0).getAsInt() == 16 && pearl.get(1).getAsInt() == 0, Component.literal("sixteen pearls"));
+		h.assertTrue(!sizes.has("minecraft:stone"), Component.literal("the usual 64 isn't said"));
+		h.succeed();
+	}
+
+	@GameTest
 	public void offlineSaveThenLoadKeepsEverything(GameTestHelper h) {
 		var server = h.getLevel().getServer();
 		var id = UUID.randomUUID();
