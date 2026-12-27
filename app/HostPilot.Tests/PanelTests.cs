@@ -31,4 +31,24 @@ public class PanelTests
     [Fact]
     public void AServerWithANameOfItsOwnStaysTheSameObject() => // so its card isn't drawn again for nothing
         Assert.Equal("true", Run("order.js", "const s = { id: 'a', name: 'constructor' }; return m.inOrder([s], () => 0)[0] === s;"));
+
+    [Theory]
+    [InlineData(0, "[0]")]
+    [InlineData(39, "[0]")]
+    [InlineData(79, "[0]")] // up to twice as many as asked for
+    [InlineData(80, "[40]")]
+    [InlineData(500, "[440]")]
+    public void ALongListIsDrawnFromItsLastPart(int lines, string from) =>
+        Assert.Equal(from, Run("order.js", $"return [m.older(Array.from({{ length: {lines} }}, (_, i) => ({{ i }})), null, 40)];"));
+
+    [Fact]
+    public void ReadingBackStaysAtTheSameLine()
+    {
+        const string code = """
+            const list = Array.from({ length: 200 }, (_, i) => ({ i })), top = list[90];
+            // As it was, with ten new lines, with twenty old ones dropped off the front, and once it's gone itself.
+            return [m.older(list, top, 40), m.older([...list, ...Array(10).fill({})], top, 40), m.older(list.slice(20), top, 40), m.older(list.slice(150), top, 40)];
+            """;
+        Assert.Equal("[90,90,70,0]", Run("order.js", code));
+    }
 }

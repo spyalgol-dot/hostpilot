@@ -3,8 +3,9 @@ import { api, reach } from './api.js';
 import { asIcon, pc } from './pc.js';
 import { Icon } from './icons.js';
 import { Row, SaveBar, Switch, DangerConfirm, say, useUnsaved } from './ui.js';
-import { RamSlider, SrvIcon, askAssistant, isUp } from './lib.js';
-import { PortList } from './new.js';
+import { RamSlider, SECTIONS, SrvIcon, askAssistant, isUp, want } from './lib.js';
+import { configOf, saveConfig } from './live.js';
+import { PortList } from './ports.js';
 import { VersionCard, CopyCard } from './version.js';
 import { DiscordCard } from './discord.js';
 
@@ -93,14 +94,6 @@ const PRESETS = [
   ['Quality', { 'view-distance': '16', 'simulation-distance': '10', 'entity-broadcast-range-percentage': '100' }],
 ];
 
-/** Which section the page opens on: set by the command palette, forgotten once used. */
-const want = { section: '' };
-export const openSection = id => { want.section = id; dispatchEvent(new CustomEvent('hp-section')); };
-export const SECTIONS = [
-  ['play', 'Gameplay', 'players'], ['look', 'Name and look', 'image'], ['speed', 'Performance', 'cpu'], ['rules', 'Game rules', 'book'],
-  ['privacy', 'Privacy', 'lock'], ['discord', 'Discord', 'chat'], ['version', 'Version and copies', 'copy'], ['advanced', 'Advanced', 'code'], ['remove', 'Delete', 'trash'],
-];
-
 /** What Minecraft goes by until its first start writes the whole file: shown as they are, not as empty or off. */
 const UNWRITTEN = { 'max-players': '20', difficulty: 'easy', gamemode: 'survival', pvp: 'true', hardcore: 'false', 'allow-flight': 'false', 'spawn-protection': '16' };
 
@@ -113,9 +106,10 @@ function useEdits(server, minecraft) {
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
   const [restart, setRestart] = useState(false);
-  const load = () => Promise.all([minecraft ? api('GET', `/servers/${server.id}/properties`) : {}, api('GET', `/servers/${server.id}/config`)])
+  const load = () => Promise.all([minecraft ? api('GET', `/servers/${server.id}/properties`) : {}, configOf(server)])
     .then(([p, c]) => { setProps(minecraft && !('level-name' in p) ? { ...UNWRITTEN, ...p } : p); setConfig(c); return true; }).catch(e => setErr(e.message));
   useEffect(() => { load(); }, [server.id]);
+  useEffect(() => { configOf(server).then(setConfig).catch(() => {}); }, [server.configAt]); // changed elsewhere: what's typed here stays
   useEffect(() => { if (!isUp(server)) setRestart(false); }, [server.state]);
   const dirty = Object.keys(edits).length > 0 || Object.keys(cfgEdits).length > 0;
   useUnsaved(dirty);
@@ -124,7 +118,7 @@ function useEdits(server, minecraft) {
     setErr(''); setBusy(true);
     try {
       if (Object.keys(edits).length) await api('PUT', `/servers/${server.id}/properties`, edits);
-      if (Object.keys(cfgEdits).length) await api('PUT', `/servers/${server.id}/config`, cfgEdits);
+      if (Object.keys(cfgEdits).length) await saveConfig(server, cfgEdits);
       // These count at once; anything else is read by the game when it starts.
       const later = Object.keys(edits).length > 0 || Object.keys(cfgEdits).some(k => !['name', 'autoRestart', 'sleepAfterMinutes', 'hideOwnerCommands', 'allowFastMovement'].includes(k));
       // Only what was sent counts as saved: something typed in the meantime stays.

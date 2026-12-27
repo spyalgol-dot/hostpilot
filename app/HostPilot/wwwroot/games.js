@@ -1,6 +1,7 @@
 import { html, useState, useEffect } from './words.js';
 import { api } from './api.js';
 import { copy as copyIt } from './ui.js';
+import { saveConfig } from './live.js';
 import { pc } from './pc.js';
 import { Icon } from './icons.js';
 import { PartOfLobby } from './lobby.js';
@@ -76,12 +77,12 @@ function Ways({ server }) {
     <div class="conn-options" role="radiogroup" aria-label="How friends join">
       ${c.options.map(o => html`<label class=${`conn-option ${o.id === c.connection ? 'on' : ''}`}>
         <input type="radio" name=${`conn-${server.id}`} checked=${o.id === c.connection} disabled=${busy || !!o.blocked}
-          onChange=${() => run(() => api('PUT', `/servers/${server.id}/config`, { connection: o.id }))} />
+          onChange=${() => run(() => saveConfig(server, { connection: o.id }))} />
         <span class="grow"><b>${o.name}</b>${o.id !== 'router' && o.running ? html` <span class="badge">on this PC</span>` : o.id !== 'router' && o.installed ? html` <span class="badge">installed</span>` : ''}
           <small class=${o.blocked ? 'warn-text' : ''}>${o.blocked || o.free}</small></span></label>`)}
     </div>
     <${Steps} c=${c} server=${server} opt=${opt} address=${address} setAddress=${setAddress} busy=${busy}
-      save=${() => run(() => api('PUT', `/servers/${server.id}/config`, { publicAddress: address }))}
+      save=${() => run(() => saveConfig(server, { publicAddress: address }))}
       open=${() => run(() => api('POST', `/servers/${server.id}/router/open`))}
       close=${() => run(() => api('POST', `/servers/${server.id}/router/close`))} />
     ${c.address && html`<div class="row"><span class="sub">Give friends:</span><${CopyAddress} address=${c.address} /></div>`}

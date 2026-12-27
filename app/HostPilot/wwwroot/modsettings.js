@@ -2,6 +2,7 @@ import { html, useState, useEffect } from './words.js';
 import { api } from './api.js';
 import { copyText } from './pc.js';
 import { ask } from './ui.js';
+import { every } from './live.js';
 
 /** "max-players" and "maxPlayers" read as "Max players"; the file's own spelling stays in the tooltip. */
 export const nice = key => {
@@ -88,7 +89,7 @@ export function ModSyncCard({ server, onJob }) {
   const [copied, setCopied] = useState(false);
   const load = () => api('GET', `/servers/${server.id}/mod-sync`).then(setD).catch(e => setErr(e.message));
   useEffect(() => { load(); }, [server.id, server.state]);
-  useEffect(() => { if (!d?.on || d.address) return; const t = setInterval(load, 15000); return () => clearInterval(t); }, [d?.on, d?.address, server.id]);
+  useEffect(() => { if (!d?.on || d.address) return; return every(15000, load); }, [d?.on, d?.address, server.id]);
   if (!d?.fits) return null;
   const running = server.state !== 'stopped' && server.state !== 'crashed';
   const act = async fn => { setErr(''); try { await fn(); load(); } catch (e) { setErr(e.message); } };

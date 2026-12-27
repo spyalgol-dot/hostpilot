@@ -1,6 +1,7 @@
 import { html, useState, useEffect, locale, dec } from './words.js';
 import { api } from './api.js';
 import { Icon } from './icons.js';
+import { every } from './live.js';
 
 const RANGES = [[1, 'Hour'], [24, 'Day'], [168, 'Week'], [720, 'Month']];
 const H = 100; // the charts' own height; the page stretches them
@@ -83,8 +84,8 @@ export function Performance({ server }) {
     let here = true;
     const load = () => api('GET', `/servers/${server.id}/performance?hours=${hours}`).then(r => { if (here) { setRaw(r); setErr(''); } }).catch(e => here && setErr(e.message));
     load();
-    const t = setInterval(load, 60000);
-    return () => { here = false; clearInterval(t); };
+    const stop = every(60000, load);
+    return () => { here = false; stop(); };
   }, [server.id, hours]);
   const ready = raw && raw.hours === hours;
   const data = ready && { ...raw, from: raw.now - hours * 3600000, to: raw.now, ticks: ticks(raw.now - hours * 3600000, raw.now, hours) };

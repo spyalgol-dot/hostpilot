@@ -174,7 +174,7 @@ public sealed partial class ServerInstance
         var p = Props();
         return new
         {
-            Id, Shared = Shared is { } w ? new { w.Name, w.Busy, w.Problem, w.Ask, w.Conflict, w.Hosting } : null, Sending = Sending?.Now,
+            Id, ConfigAt = Volatile.Read(ref _configAt), Shared = Shared is { } w ? new { w.Name, w.Busy, w.Problem, w.Ask, w.Conflict, w.Hosting } : null, Sending = Sending?.Now,
             Config.Name, Config.McVersion, Config.Loader, Config.LoaderVersion, RamLimitMb = IsMinecraft || Game.TakesRam || Game.Id == Games.Lobby ? Config.RamMb : 0, TakesRam = Game.TakesRam, NoPassword = Game.NoPassword, CanUpdate = !IsMinecraft && Game.CanUpdate,
             Game = Game.Id, GameName = Game.Name, TakesCommands, SteamAppId = Game.SteamAppId,
             Ports = Ports.Select(x => new { x.port, x.proto, x.what }),
@@ -227,13 +227,15 @@ public sealed partial class ServerInstance
         public void Dispose() { lock (s._gate) s._work = null; }
     }
 
-    /// <summary>Changes the settings and saves them. A list or dictionary in them is replaced, never changed: others may be reading it right now.</summary>
+    int _configAt = 1;
+    /// <summary>Changes the settings and saves them, and lets the panel know that what it has of them is old (ConfigAt). A list or dictionary in them is replaced, never changed: others may be reading it right now.</summary>
     public void UpdateConfig(Action<ServerConfig> change)
     {
         lock (_gate)
         {
             change(Config);
             Config.Save(Dir);
+            Interlocked.Increment(ref _configAt);
         }
         Push();
     }

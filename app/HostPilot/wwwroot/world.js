@@ -2,19 +2,25 @@ import { html, useState, useEffect, useRef, locale } from './words.js';
 import { api, reach } from './api.js';
 import { openResult } from './pc.js';
 import { Icon } from './icons.js';
-import { Backdrop, DangerConfirm, Switch, ask, say, copy } from './ui.js';
-import { askAssistant } from './lib.js';
+import { DangerConfirm, Switch, ask, say, copy } from './ui.js';
+import { useConfig, useLog } from './live.js';
 import { SharedCard, SendCard } from './shared.js';
 
+/** How far making land has got: the last thing Chunky wrote in the console. */
+function Chunky({ server }) {
+  const { lines } = useLog(server.id);
+  const last = lines?.findLast(l => l.includes('[Chunky]') || l.includes('Task running for') || l.includes('Task finished for'));
+  return last && html`<p class="sub" style="margin:8px 0 0">${last.replace(/^\[[^\]]*\] \[[^\]]*\]: /, '')}</p>`;
+}
+
 /** The world: who shares it, sending it on, making more of it, and swapping it for another one. */
-export function WorldTab({ server, lines, onJob }) {
-  const [config, setConfig] = useState(null);
+export function WorldTab({ server, onJob }) {
+  const { config, err: noConfig, save } = useConfig(server);
   const [err, setErr] = useState('');
   const [radius, setRadius] = useState(2000);
   const [danger, setDanger] = useState(null);
   const running = server.state === 'running';
   const stopped = server.state === 'stopped' || server.state === 'crashed';
-  useEffect(() => { api('GET', `/servers/${server.id}/config`).then(setConfig).catch(e => setErr(e.message)); }, [server.id]);
 
   const job = async (method, path, body, onDone, onResult) => {
     setErr('');
@@ -22,7 +28,7 @@ export function WorldTab({ server, lines, onJob }) {
   };
   const saveCfg = async patch => {
     setErr('');
-    try { await api('PUT', `/servers/${server.id}/config`, patch); setConfig(c => ({ ...c, ...patch })); say('Saved.'); } catch (e) { setErr(e.message); }
+    try { await save(patch); say('Saved.'); } catch (e) { setErr(e.message); }
   };
   const cmd = async (...list) => {
     setErr('');
@@ -34,8 +40,7 @@ export function WorldTab({ server, lines, onJob }) {
       return true;
     } catch (e) { setErr(e.message); }
   };
-  const chunky = [...(lines || [])].reverse().find(l => l.includes('[Chunky]') || l.includes('Task running for') || l.includes('Task finished for'));
-  if (!config) return html`<p class="sub">${err || 'Loading…'}</p>`;
+  if (!config) return html`<p class="sub">${noConfig || err || 'Loading…'}</p>`;
 
   return html`
     ${err && html`<div class="err" key="err">${err}</div>`}
@@ -55,7 +60,7 @@ export function WorldTab({ server, lines, onJob }) {
         <button class="btn ghost" disabled=${!running} onClick=${() => cmd('chunky pause')}>Pause</button>
         <button class="btn ghost" disabled=${!running} onClick=${() => cmd('chunky continue')}>Go on</button>
       </div>
-      ${!running ? html`<p class="sub" style="margin:8px 0 0">Start the server to use this.</p>` : chunky && html`<p class="sub" style="margin:8px 0 0">${chunky.replace(/^\[[^\]]*\] \[[^\]]*\]: /, '')}</p>`}
+      ${!running ? html`<p class="sub" style="margin:8px 0 0">Start the server to use this.</p>` : html`<${Chunky} server=${server} />`}
     </section>
     <${MapPresetCard} server=${server} stopped=${stopped} config=${config} saveCfg=${saveCfg} job=${job} />
     <section class="card danger-zone"><h3><${Icon} name="alert" /> Start a dimension over</h3>
@@ -135,32 +140,4 @@ function ImportWorld({ server, stopped, onAsk, onJob }) {
       <button class="btn small" disabled=${!stopped} onClick=${() => fromSave(s)}>Use this world</button>
     </div>`)}</div>
   </section>`;
-}
-
-/** Shown when a server crashed: what broke, which mod is to blame, and a button for each thing to try. */
-export function CrashBox({ server, onJob }) {
-  const [crash, setCrash] = useState(null);
-  const [open, setOpen] = useState(false);
-  const [err, setErr] = useState('');
-  useEffect(() => { setErr(''); if (server.state === 'crashed') api('GET', `/servers/${server.id}/crash`).then(setCrash).catch(() => {}); }, [server.state]);
-  if (server.state !== 'crashed' || !crash) return null;
-  const fix = async f => {
-    if (!f.install && !await ask({ title: `Switch ${f.name} off?`, body: "The server starts without it. While it's off, blocks and items it added disappear from the world. A backup is made first.", yes: 'Switch it off and start' })) return;
-    setErr('');
-    try { onJob(await api('POST', `/servers/${server.id}/crash/fix`, { file: f.file, install: f.install })); } catch (e) { setErr(e.message); }
-  };
-  return html`<div class="alert">
-    ${crash.file === 'latest.log' ? 'The server closed' : 'Crash report from'} ${new Date(crash.time).toLocaleString(locale)}${crash.cause ? `: ${crash.cause}` : ''}.
-    ${crash.hint && html`<div>${crash.hint}</div>`}
-    ${crash.fixes.slice(0, 3).map((f, i) => html`<div class="row" style="margin:6px 0">
-      <span class="grow">${i === 0 ? 'Likely cause: ' : 'Or: '}<b translate="no">${f.name}</b> ${f.why}.</span>
-      <button class="btn small" onClick=${() => fix(f)}>${f.install ? 'Get it and start' : 'Switch it off and start'}</button></div>`)}
-    ${err && html`<div class="err" key="err">${err}</div>`}
-    <button class="btn ghost small" onClick=${() => setOpen(true)}>View crash report</button>
-    <button class="btn ghost small" onClick=${() => askAssistant('crash')}>Explain this crash</button>
-    ${open && html`<${Backdrop} onClose=${() => setOpen(false)}>
-      <div class="modal wide" role="dialog"><h2>${crash.file}</h2><pre class="console" style="max-height:60vh" translate="no">${crash.text}</pre>
-        <div class="foot"><button class="btn" onClick=${() => copy(crash.text, () => say('Copied.'))}>Copy</button>
-          <button class="btn ghost" onClick=${() => setOpen(false)}>Close</button></div></div><//>`}
-  </div>`;
 }

@@ -1,4 +1,4 @@
-import { html, Component, dec } from './words.js';
+import { html, Component, dec, locale } from './words.js';
 import { Icon } from './icons.js';
 
 // Small things several screens share: names, sizes, a server's picture, the memory slider.
@@ -62,3 +62,30 @@ export function PageHead({ icon, title, text, children }) {
     ${children && html`<div class="page-actions">${children}</div>`}
   </header>`;
 }
+
+/**
+ * How the server is really doing. Lag is judged against the tick rate it is SET to, so /tick rate,
+ * /tick sprint, /tick freeze, /tick step and the empty-server pause read as on purpose, not as lag.
+ */
+export function health(perf) {
+  if (!perf) return null;
+  const target = perf.target || 20;
+  const budget = Math.round(1000 / target);
+  const rate = target !== 20 ? ` Tick rate is set to ${target} (/tick rate).` : '';
+  if (perf.stalledMs) return { level: 'bad', label: 'Stuck', note: `No tick for ${Math.round(perf.stalledMs / 1000)} s: something is blocking the server.` };
+  if (perf.paused) return { level: 'idle', label: 'Paused', note: 'Nobody is online, so the world is paused until someone joins.' };
+  if (perf.sprinting) return { level: 'info', label: 'Sprinting', note: `Racing through ${Math.round(perf.tps).toLocaleString(locale)} ticks a second with /tick sprint. Not lag.` };
+  if (perf.frozen) return { level: 'info', label: perf.stepping ? 'Stepping' : 'Frozen', note: perf.stepping ? 'Stepping through frozen ticks (/tick step).' : 'The world is frozen with /tick freeze. Not lag.' };
+  const ratio = perf.tps / target;
+  if (ratio >= 0.95) return { level: 'good', label: 'Smooth', note: `Uses ${perf.mspt} of its ${budget} ms per tick.${rate}` };
+  if (ratio >= 0.8) return { level: 'warn', label: 'Slightly behind', note: `Ticks take ${perf.mspt} ms; the budget is ${budget} ms.${rate}` };
+  return { level: 'bad', label: 'Lagging', note: `Ticks take ${perf.mspt} ms; the budget is ${budget} ms, so the world runs slow.${rate}` };
+}
+
+/** Which section the page opens on: set by the command palette, forgotten once used. */
+export const want = { section: '' };
+export const openSection = id => { want.section = id; dispatchEvent(new CustomEvent('hp-section')); };
+export const SECTIONS = [
+  ['play', 'Gameplay', 'players'], ['look', 'Name and look', 'image'], ['speed', 'Performance', 'cpu'], ['rules', 'Game rules', 'book'],
+  ['privacy', 'Privacy', 'lock'], ['discord', 'Discord', 'chat'], ['version', 'Version and copies', 'copy'], ['advanced', 'Advanced', 'code'], ['remove', 'Delete', 'trash'],
+];

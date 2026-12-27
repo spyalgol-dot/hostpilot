@@ -1,7 +1,8 @@
 import { html, useState, useEffect, locale } from './words.js';
 import { api } from './api.js';
 import { Icon } from './icons.js';
-import { fmtGb, hue, isUp } from './lib.js';
+import { fmtGb, health, hue, isUp } from './lib.js';
+import { every } from './live.js';
 import { act, useAddress } from './shell.js';
 import { LobbyCard } from './lobby.js';
 import { Performance } from './performance.js';
@@ -30,25 +31,6 @@ function Stat({ icon, label, value, sub, children }) {
 
 const EVENT_TEXT = { join: 'joined', leave: 'left', death: 'died' };
 const LEVEL_COLOR = { good: 'var(--good)', warn: 'var(--warn)', bad: 'var(--danger)', info: 'var(--info)', idle: 'var(--muted)' };
-
-/**
- * How the server is really doing. Lag is judged against the tick rate it is SET to, so /tick rate,
- * /tick sprint, /tick freeze, /tick step and the empty-server pause read as on purpose, not as lag.
- */
-export function health(perf) {
-  if (!perf) return null;
-  const target = perf.target || 20;
-  const budget = Math.round(1000 / target);
-  const rate = target !== 20 ? ` Tick rate is set to ${target} (/tick rate).` : '';
-  if (perf.stalledMs) return { level: 'bad', label: 'Stuck', note: `No tick for ${Math.round(perf.stalledMs / 1000)} s: something is blocking the server.` };
-  if (perf.paused) return { level: 'idle', label: 'Paused', note: 'Nobody is online, so the world is paused until someone joins.' };
-  if (perf.sprinting) return { level: 'info', label: 'Sprinting', note: `Racing through ${Math.round(perf.tps).toLocaleString(locale)} ticks a second with /tick sprint. Not lag.` };
-  if (perf.frozen) return { level: 'info', label: perf.stepping ? 'Stepping' : 'Frozen', note: perf.stepping ? 'Stepping through frozen ticks (/tick step).' : 'The world is frozen with /tick freeze. Not lag.' };
-  const ratio = perf.tps / target;
-  if (ratio >= 0.95) return { level: 'good', label: 'Smooth', note: `Uses ${perf.mspt} of its ${budget} ms per tick.${rate}` };
-  if (ratio >= 0.8) return { level: 'warn', label: 'Slightly behind', note: `Ticks take ${perf.mspt} ms; the budget is ${budget} ms.${rate}` };
-  return { level: 'bad', label: 'Lagging', note: `Ticks take ${perf.mspt} ms; the budget is ${budget} ms, so the world runs slow.${rate}` };
-}
 
 const pingLevel = ms => ms == null ? '' : ms < 60 ? 'good' : ms < 130 ? 'warn' : 'bad';
 
@@ -93,8 +75,7 @@ export function Overview({ server, live, hist, onJob, goto }) {
     if (!online.length) return;
     const load = () => api('GET', '/tailscale/peers').then(list => setPeers(Object.fromEntries(list.map(p => [p.ip, p])))).catch(() => {});
     load();
-    const t = setInterval(load, 30000);
-    return () => clearInterval(t);
+    return every(30000, load);
   }, [online.length > 0]);
 
   const run = async f => { setErr(''); try { await f(); } catch (e) { setErr(e.message); } };
@@ -217,7 +198,7 @@ function Lag({ server, level, onJob, goto }) {
   const [err, setErr] = useState('');
   const [restart, setRestart] = useState('');
   const load = () => api('GET', `/servers/${server.id}/lag`).then(setR).catch(() => {});
-  useEffect(() => { load(); const t = setInterval(load, 15000); return () => clearInterval(t); }, [level, server.players.length]);
+  useEffect(() => { load(); return every(15000, load); }, [level, server.players.length]);
   const act = async c => {
     const { id, arg } = c.fix;
     if (id === 'goto') return goto(arg);

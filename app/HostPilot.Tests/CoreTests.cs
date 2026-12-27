@@ -231,6 +231,17 @@ public class ScriptTests : IDisposable
     }
 
     [Fact]
+    public void ThePanelHearsThatSettingsChanged() // it keeps what it fetched of them until then
+    {
+        int At() => (int)System.Text.Json.JsonSerializer.SerializeToNode(_server.Summary(), Json.Opts)!["configAt"]!;
+        var was = At();
+        Assert.True(was > 0);
+        Assert.Equal(was, At());
+        _server.UpdateConfig(c => c.Skins = true);
+        Assert.Equal(was + 1, At());
+    }
+
+    [Fact]
     public void PerformanceCheckFindsHeavySettingsAndFixesThem() // the host's real server ran view 64, sim 10, 6 GB
     {
         File.WriteAllText(Path.Combine(_dir, "server.properties"), "view-distance=64\nsimulation-distance=10\nmax-players=10\n");
@@ -817,7 +828,13 @@ public class BotPlayerTests
 static class TestHome
 {
     [System.Runtime.CompilerServices.ModuleInitializer]
-    internal static void Init() => Environment.SetEnvironmentVariable("HOSTPILOT_HOME", Path.Combine(Path.GetTempPath(), "hostpilot-tests"));
+    internal static void Init()
+    {
+        Environment.SetEnvironmentVariable("HOSTPILOT_HOME", Path.Combine(Path.GetTempPath(), "hostpilot-tests"));
+        // Dozens of tests begin at once and some of them block a thread. On a small build machine the pool
+        // then has none left for the stand-in servers, which answer seconds late and fail a test at random.
+        ThreadPool.SetMinThreads(64, 64);
+    }
 }
 
 [Collection("Mojang")] // one stand-in for Mojang at a time

@@ -2,6 +2,7 @@ import { html, useState, useEffect, useRef, useMemo, Component } from './words.j
 import { api } from './api.js';
 import { Icon } from './icons.js';
 import { isMc } from './lib.js';
+import { configOf, saveConfig, useLog } from './live.js';
 
 function lineClass(l) {
   if (l.startsWith('[HostPilot]')) return 'l-hp';
@@ -29,11 +30,11 @@ function Insight({ server, i }) {
   const [state, setState] = useState(''); // '' | 'working' | 'done' | error text
   const [gone, setGone] = useState(false);
   // Already switched on: say so rather than offer it again (old lines take a while to scroll out of view).
-  useEffect(() => { if (i.fix) api('GET', `/servers/${server.id}/config`).then(c => c[i.fix] && setState('done')).catch(() => {}); }, []);
+  useEffect(() => { if (i.fix) configOf(server).then(c => c[i.fix] && setState('done')).catch(() => {}); }, []);
   if (gone) return null;
   const fix = async () => {
     setState('working');
-    try { await api('PUT', `/servers/${server.id}/config`, { [i.fix]: true }); setState('done'); } catch (e) { setState(e.message); }
+    try { await saveConfig(server, { [i.fix]: true }); setState('done'); } catch (e) { setState(e.message); }
   };
   return html`<div class="insight" role="note">
     <${Icon} name="bolt" /><div class="grow"><b>${i.title}</b> <span class="sub">(${i.count}× recently)</span><div class="sub">${i.text}</div>
@@ -75,7 +76,8 @@ const QUICK = [['Day', 'time set day'], ['Night', 'time set night'], ['Clear wea
   ['Who is online', 'list'], ['Keep inventory on', 'gamerule keep_inventory true'], ['TPS check', 'tick query']];
 const LEVELS = [['all', 'All'], ['warn', 'Warnings & errors'], ['hp', 'HostPilot & scripts']];
 
-export function Console({ server, lines, base = 0 }) {
+export function Console({ server }) {
+  const { lines, base } = useLog(server.id);
   const box = useRef();
   const stick = useRef(true);
   const [cmd, setCmd] = useState('');
