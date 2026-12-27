@@ -1,7 +1,7 @@
 namespace HostPilot.Core;
 
 public sealed record CreateRequest(string Name, string McVersion, int RamMb, int Port, bool AllowCracked, bool AcceptEula, bool Optimize = true,
-    string Loader = "fabric", string? LoaderVersion = null);
+    string Loader = "fabric", string? LoaderVersion = null, string? Template = null);
 
 public sealed record GameCreateRequest(string Game, string Name, int Port, string? Password, int MaxPlayers);
 
@@ -16,7 +16,7 @@ public static class Creator
         if (!r.AcceptEula) throw new InvalidOperationException("Tick the box to accept the Minecraft EULA first.");
         if (string.IsNullOrWhiteSpace(r.Name)) throw new InvalidOperationException("Give the server a name.");
         if (r.RamMb < 1024) throw new InvalidOperationException("Give the server at least 1 GB of RAM.");
-        var type = ServerTypes.Get(r.Loader);
+        var type = ServerTypes.Get(r.Template == null ? r.Loader : Templates.Get(r.Template).Loader);
         // The panel only offers these versions; a modpack can ask for any.
         if (type.Id != "fabric" && !ServerTypes.Safe(type.Id, r.McVersion, await Versions.ReleasesAsync(ct)))
             throw new InvalidOperationException($"{type.Name} never fixed a serious security hole (Log4j) in Minecraft {r.McVersion}. Pick a newer version.");
@@ -42,6 +42,7 @@ public static class Creator
             props.Set("simulation-distance", "6");
             props.Set("sync-chunk-writes", "false");
             props.Set("network-compression-threshold", "256");
+            if (r.Template != null) Templates.Apply(Templates.Get(r.Template), props);
             props.Save(Path.Combine(dir, "server.properties"));
 
             // The user ticked the EULA box in the panel; that is the acceptance written here.

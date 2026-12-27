@@ -158,6 +158,12 @@ public static class Mods
     /// <summary>Modrinth's filters: inside one list any may match, and every list has to.</summary>
     internal static List<string[]> Facets(string mc, string type, string loader)
     {
+        if (type is "datapack" or "resourcepack")
+        {
+            List<string[]> packs = [type == "datapack" ? ["categories:datapack"] : ["project_type:resourcepack"]];
+            if (mc.Length > 0) packs.Add([$"versions:{mc}"]);
+            return packs;
+        }
         var plugins = ServerTypes.Find(loader)?.HasPlugins == true;
         var loaders = type == "modpack" ? ["fabric", "neoforge", "forge"] : ServerTypes.Loaders(new ServerConfig { Loader = loader });
         // Modrinth lists plugins as mods too; "plugin" is asked for as well in case that changes.
@@ -182,6 +188,8 @@ public static class Mods
         Directory.CreateDirectory(ModsDir(s)); // an imported server may not have the folder yet
         var queue = new Queue<string>([project]);
         var seen = new HashSet<string>();
+        // Everything is found before anything is downloaded: a mod without what it needs would stop the server from starting.
+        var get = new List<JsonObject>();
         while (queue.Count > 0)
         {
             var p = queue.Dequeue();
@@ -194,13 +202,14 @@ public static class Mods
                 if (p != project) continue; // dependency already there
                 throw new InvalidOperationException("That's already installed.");
             }
-            var file = await Modrinth.InstallAsync(v, ModsDir(s), ct);
             have.Add(pid);
-            log.Report($"Installed {file}.");
+            get.Add(v);
             foreach (var d in v["dependencies"]?.AsArray().OfType<JsonObject>() ?? [])
                 if ((string?)d["dependency_type"] == "required" && (string?)d["project_id"] is { } dep)
                     queue.Enqueue(dep);
         }
+        get.Reverse(); // what a mod needs goes in before the mod
+        foreach (var v in get) log.Report($"Installed {await Modrinth.InstallAsync(v, ModsDir(s), ct)}.");
     }
 
     public static async Task UpdateAsync(ServerInstance s, string file, CancellationToken ct = default)

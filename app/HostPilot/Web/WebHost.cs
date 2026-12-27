@@ -117,8 +117,15 @@ public static class WebHost
         api.MapPost("/servers", (CreateRequest req) => Results.Ok(mgr.RunJob($"Create {req.Name}", async log =>
         {
             var dir = await Creator.CreateMinecraftAsync(req with { LoaderVersion = null }, log);
+            if (req.Template is { } template) await Templates.FillAsync(new ServerInstance(dir, mgr.Hub), Templates.Get(template), log);
             return mgr.Add(dir).Id;
         })));
+        api.MapGet("/templates", () => Templates.All.Select(t => new
+        {
+            t.Id, t.Name, t.About, t.Icon, t.Loader, t.Pack, t.Note, t.RamMb,
+            parts = t.Parts.Select(p => new { p.Name, p.Why }).Concat(t.Scripts.Select(x => ScriptTemplates.All.First(y => y.Id == x)).Select(x => new { Name = x.Title, Why = x.Description })),
+        }));
+        api.MapGet("/templates/{template}/versions", (string template, CancellationToken ct) => Try(async () => Results.Ok(await Templates.FitAsync(template, ct))));
         api.MapGet("/import/automcs", () => AutoMcsImport.Scan());
         api.MapPost("/import/automcs", (ImportRequest req) => Try(() =>
         {

@@ -38,6 +38,19 @@ on the other types, allowing TLauncher players lets anyone who can reach the ser
 Minecraft versions older than 1.17 are offered only where the project fixed Log4Shell, the 2021 hole that let a chat
 message take over the PC: Paper and Forge 1.12.2 and later (the last patch of each version), and Purpur 1.16.5.
 
+## Ready-made servers, data packs and scripts
+
+**New server** starts with ready-made ones: friends' survival, a big adventure world, hardcore, creative building, party
+games, a community server and Cobblemon. Each installs what it needs from Modrinth, sets the rules and adds its scripts.
+HostPilot suggests the newest Minecraft version that has every part, and says what is left out on another version.
+
+**Data packs** (new land, dungeons, recipes) are on the Mods tab, called Packs on a Vanilla server: find them on
+Modrinth or add a .zip, switch them off or remove them. They live in the world, so the server has to be stopped. A
+removed pack goes to the server's `removed-packs` backup folder. One **resource pack** can be offered to everyone who
+joins, or required.
+
+The script gallery is sorted by games, everyday, rewards, moderation and upkeep, and has a search.
+
 ## Moving in from another host
 
 **Move a server in** takes what you have now and makes a server of it here. Your old server isn't touched.

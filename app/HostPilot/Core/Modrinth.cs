@@ -33,6 +33,11 @@ public static class Modrinth
                    .FirstOrDefault(v => v != null) ?? all.FirstOrDefault();
     }
 
+    /// <summary>Every Minecraft version a project has a file for, on any of these loaders.</summary>
+    public static async Task<HashSet<string>> GameVersionsAsync(string project, string[] loaders, CancellationToken ct = default) =>
+        (await Http.GetJsonAsync<JsonArray>($"{Api}/project/{Uri.EscapeDataString(project)}/version?include_changelog=false&loaders={Uri.EscapeDataString(JsonSerializer.Serialize(loaders))}", ct))
+        ?.OfType<JsonObject>().SelectMany(v => v["game_versions"] as JsonArray ?? []).Select(v => (string)v!).ToHashSet() ?? [];
+
     public static Task<string> InstallLatestAsync(string project, string mc, string loader, string dir, CancellationToken ct = default) =>
         InstallLatestAsync(project, mc, [loader], dir, ct);
 
