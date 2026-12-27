@@ -28,9 +28,10 @@ export function seed(folder, config, files = {}) {
 let app;
 export async function start() {
   fs.mkdirSync(OUT, { recursive: true });
-  app = spawn(path.resolve('app/HostPilot.exe'), [], { stdio: 'ignore', env: { ...process.env, HOSTPILOT_HOME: HOME, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: '--remote-debugging-port=9333 --remote-allow-origins=*' } });
+  app = spawn(path.resolve('app/HostPilot.exe'), [], { stdio: 'ignore', env: { ...process.env, HOSTPILOT_HOME: HOME } });
   app.on('exit', c => log('HostPilot ended with', c));
   await until('HostPilot answers', 60, () => api('GET', '/system'));
+  await until('its window can be reached', 90, async () => (await fetch('http://127.0.0.1:9333/json')).ok);
 }
 export const pid = () => app.pid;
 export async function window_() {

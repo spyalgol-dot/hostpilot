@@ -26,6 +26,12 @@ jobs:
         with: { dotnet-version: 8.0.x }
       - uses: actions/setup-node@v4
         with: { node-version: 24 }
+      - name: Let the window be looked at (this copy only)
+        if: steps.ref.outputs.ref != 'null'
+        shell: bash
+        run: |
+          sed -i 's/const string LightArgs = "/&--remote-debugging-port=9333 --remote-allow-origins=* /' src/app/HostPilot/MainWindow.xaml.cs
+          grep -c 9333 src/app/HostPilot/MainWindow.xaml.cs
       - name: Build the app
         if: steps.ref.outputs.ref != 'null'
         run: dotnet publish src/app/HostPilot -c Release -o app
@@ -35,6 +41,9 @@ jobs:
       - name: Take the pictures
         if: steps.ref.outputs.ref != 'null'
         run: node tool/pics/shoot.mjs ${{ matrix.side }}
+      - name: What runs
+        if: failure()
+        run: Get-CimInstance Win32_Process | Where-Object { $_.Name -match 'HostPilot|webview2' } | ForEach-Object { "$($_.ProcessId) $($_.Name) $($_.CommandLine)" }
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: "shots-${{ matrix.side }}", path: out, if-no-files-found: ignore }
