@@ -2,7 +2,7 @@ import { html, useState, useEffect } from './words.js';
 import { api } from './api.js';
 import { Icon } from './icons.js';
 import { Row, say } from './ui.js';
-import { isMc } from './lib.js';
+import { isMc, Loading } from './lib.js';
 import { useConfig } from './live.js';
 import { BackupCopy, BackupKind, BackupList } from './backups.js';
 
@@ -25,7 +25,7 @@ export function BackupsPage({ server, onJob }) {
     setErr('');
     try { await save(patch); say('Saved.'); } catch (e) { setErr(e.message); }
   };
-  if (!config || can && !backups) return html`<p class="sub">${noConfig || err || 'Loading…'}</p>`;
+  if (!config || can && !backups) return html`<${Loading} err=${noConfig || err} />`;
   return html`
     ${err && html`<div class="err" key="err">${err}</div>`}
     ${!can ? html`<section class="card"><h3><${Icon} name="backup" /> Backups</h3>

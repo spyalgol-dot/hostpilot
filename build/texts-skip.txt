@@ -355,3 +355,8 @@ guard me
 build a house
 give me bread
 <0>bot {0}</0>: {1}
+( dedicated)?( server)?$
+Reading when the server was started
+That isn't a picture.
+Steam has no game by that name.
+Steam has no icon for that game.

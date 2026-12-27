@@ -1,4 +1,5 @@
 using System.Runtime.CompilerServices;
+using HostPilot.Core;
 using Jint;
 using Xunit;
 
@@ -51,4 +52,33 @@ public class PanelTests
             """;
         Assert.Equal("[90,90,70,0]", Run("order.js", code));
     }
+
+    [Fact]
+    public void AnIslandIsTheSameEveryTimeAndDrawsInEveryState()
+    {
+        const string code = """
+            const bad = [];
+            for (const look of m.looks) for (const state of ['running', 'stopped', 'crashed']) for (const size of ['big', 'small']) {
+              const svg = m.island({ id: 'smp', look, state, size });
+              if (!/^<svg [^>]*viewBox="[-\d. ]+"/.test(svg) || !svg.endsWith('</svg>') || /NaN|undefined|null/.test(svg)
+                || (svg.match(/<path/g) || []).length < 3 || (svg.match(/<g/g) || []).length !== (svg.match(/<\/g>/g) || []).length) bad.push([look, state, size]);
+            }
+            return [m.looks.length > 5, bad, new Set(['running', 'stopped', 'crashed'].map(state => m.island({ id: 'smp', look: 'meadow', state }))).size,
+              m.island({ id: 'a', look: 'snow' }) !== m.island({ id: 'b', look: 'snow' })];
+            """;
+        Assert.Equal("[true,[],3,true]", Run("islands.js", code));
+        Assert.Equal(Run("islands.js", "return m.island({ id: 'smp', look: 'cave' });"), Run("islands.js", "return m.island({ id: 'smp', look: 'cave' });")); // also after a restart
+    }
+
+    [Fact]
+    public void EveryGameHasAnIslandThatFits()
+    {
+        var games = System.Text.Json.JsonSerializer.Serialize(Games.All.Select(g => g.Id).Append("custom").Append("no-such-game"));
+        Assert.Equal("[]", Run("islands.js", $"return {games}.filter(g => !m.looks.includes(m.lookOf('x', g)) || !m.looks.includes(m.lookOf('x', '')));"));
+        Assert.Equal("[true,true]", Run("islands.js", "return [m.lookOf('smp', '') === m.lookOf('smp', ''), new Set(['a','b','c','d','e','f','g','h','i','j'].map(x => m.lookOf(x, ''))).size > 2];"));
+    }
+
+    [Fact]
+    public void AServersNameOrFolderNeverEndsUpInTheDrawing() =>
+        Assert.Equal("false", Run("islands.js", "return /img|onerror/.test(m.island({ id: '\"><img onerror=x>', look: 'meadow' }));"));
 }

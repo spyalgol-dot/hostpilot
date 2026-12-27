@@ -39,6 +39,11 @@ function made(n, holes) {
   }
   return null;
 }
+/** Only the html`…` in a piece of code: that's for people wherever it's put. */
+function templates(n, file) {
+  if (!n || typeof n !== 'object') return;
+  if (n.type === 'TaggedTemplateExpression') read(n, file); else for (const k in n) templates(n[k], file);
+}
 function read(n, file) {
   if (!n || typeof n !== 'object') return;
   if (Array.isArray(n)) { n.forEach(x => read(x, file)); return; }
@@ -48,7 +53,7 @@ function read(n, file) {
     keysOf(statics).forEach(k => add(k, file));
     n.quasi.expressions.forEach((e, i) => {
       const attr = statics[i].match(/([\w-]+)=(?:"[^"]*)?$/)?.[1];
-      if (!attr || !QUIET.has(attr)) read(e, file);
+      if (!attr || !QUIET.has(attr)) read(e, file); else templates(e, file);
     });
     return;
   }

@@ -3,6 +3,7 @@ import { api, reach } from './api.js';
 import { openResult } from './pc.js';
 import { ModSettingsCard, ModSyncCard } from './modsettings.js';
 import { ask } from './ui.js';
+import { Loading, Nothing } from './lib.js';
 
 const first = name => [...(name || '?')][0]; // a whole character: half of an emoji shows as a box
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
@@ -132,7 +133,7 @@ export function ModsTab({ server, onJob }) {
 
   const plugins = server.addons === 'plugins';
   const what = plugins ? 'plugins' : 'mods';
-  if (!data) return html`<p class="sub">${err || 'Loading…'}</p>`;
+  if (!data) return html`<${Loading} err=${err} />`;
   if (!server.addons) return html`<${PacksCard} server=${server} onJob=${onJob} />`;
   const running = data.isRunning;
   const updates = data.mods.filter(m => data.info[m.file]?.update).length;
@@ -154,7 +155,7 @@ export function ModsTab({ server, onJob }) {
         ${updates > 0 && html`<button class="btn primary" onClick=${() => everything(false)}>Update all (${updates})</button>`}</div>
       ${data.last && html`<div class="row" style="margin-bottom:8px"><span class="sub grow">${data.last.swaps.filter(x => x.old).length} updated on ${new Date(data.last.time).toLocaleString(locale)}.</span>
         <button class="btn small" onClick=${() => everything(true)}>Undo that update</button></div>`}
-      ${data.mods.length === 0 && html`<p class="sub">No ${what} yet.</p>`}
+      ${data.mods.length === 0 && html`<${Nothing} server=${server} title=${plugins ? 'No plugins yet' : 'No mods yet'} text=${adding ? 'Pick one above and it goes in here.' : plugins ? 'Plugins add commands, land claims, shops and more, and friends install nothing.' : 'Mods add blocks, creatures and whole new worlds. Press Add mods to look through them.'} />`}
       ${data.mods.map(m => {
         const info = data.info[m.file];
         return html`<div class=${`list-item ${m.enabled ? '' : 'off'}`}>

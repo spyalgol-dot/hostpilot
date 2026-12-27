@@ -4,6 +4,7 @@ import { Backdrop, memo, ask, askText } from './ui.js';
 import { Icon } from './icons.js';
 import { ItemIcon, nameOf, useItems } from './items.js';
 import { GiveWindow } from './give.js';
+import { hue, want, Loading, Nothing } from './lib.js';
 
 // ---------- inventory grids ----------
 
@@ -59,13 +60,13 @@ function Inventory({ items, inv, ender, sel, setSel, move, readOnly }) {
 const DIMS = { 'minecraft:overworld': 'Overworld', 'minecraft:the_nether': 'Nether', 'minecraft:the_end': 'End' };
 const hours = t => `${Math.floor(t / 72000)}h ${Math.floor(t / 1200) % 60}m`;
 
-function PlayerDetail({ server, player, live, dispatch, refreshList }) {
+function PlayerDetail({ server, player, live, dispatch, refreshList, giveNow }) {
   const [items, itemsErr] = useItems(server);
   const [detail, setDetail] = useState(null);
   const [sel, setSel] = useState(null);
   const [msg, setMsg] = useState('');
   const [err, setErr] = useState('');
-  const [give, setGive] = useState(false);
+  const [give, setGive] = useState(!!giveNow);
   const [preview, setPreview] = useState(null);
   const uuid = player.uuid;
   const info = live.players?.find(p => p.uuid === uuid);
@@ -131,9 +132,9 @@ function PlayerDetail({ server, player, live, dispatch, refreshList }) {
 
   return html`<div class="pdetail">
     <div class="head-row">
-      <span class="avatar big">${player.name[0]?.toUpperCase()}</span>
+      <span class="avatar big" style=${`--h:${hue(player.name)}`}>${player.name[0]?.toUpperCase()}</span>
       <div><h2 style="margin:0" translate="no">${player.name}</h2>
-        <div class="sub">${online ? html`<span style="color:var(--accent)">● Online</span> · ${info.gamemode}${info.ping != null ? ` · ${info.ping} ms` : ''}` : 'Offline'}
+        <div class="sub">${online ? html`<span style="color:var(--good)">● Online</span> · ${info.gamemode}${info.ping != null ? ` · ${info.ping} ms` : ''}` : 'Offline'}
           ${player.op ? ' · op' : ''}${isOwner ? ' · owner' : ''}${player.banned ? ' · banned' : ''}</div></div>
     </div>
     ${online && html`<div class="chips">
@@ -171,7 +172,7 @@ function PlayerDetail({ server, player, live, dispatch, refreshList }) {
         ${canEdit && inv && html`<button class="btn" onClick=${() => setGive(true)}><${Icon} name="plus" size=${15} />Give items</button>`}</div>
       ${detail?.note && !inv && html`<p class="sub">${detail.note}</p>`}
       ${!online && inv && detail?.looking && html`<p class="sub" style="margin-top:-4px">${detail.looking}</p>`}
-      ${!detail && !err && html`<p class="sub">Loading…</p>`}
+      ${!detail && !err && html`<${Loading} />`}
       ${inv && html`<${Inventory} items=${items} inv=${inv} ender=${ender} sel=${sel} setSel=${setSel} move=${move} readOnly=${!canEdit} />`}
       ${inv && canEdit && html`<p class="sub" style="margin:10px 0 0">Drag items between slots (including into the ender chest). Click one to change or remove it.</p>`}
       ${selItem && canEdit && html`<div class="row selbar">
@@ -263,9 +264,9 @@ const PlayerList = memo(function PlayerList({ list, online, selected, onPick }) 
     ${shown?.map(p => {
       const info = online.get(p.uuid);
       return html`<button key=${p.uuid} class=${`prow ${p.uuid === selected ? 'active' : ''}`} onClick=${() => onPick(p.uuid)}>
-        <span class="avatar">${p.name[0]?.toUpperCase()}</span>
+        <span class="avatar" style=${`--h:${hue(p.name)}`}>${p.name[0]?.toUpperCase()}</span>
         <span class="grow"><div translate="no">${p.name}${p.owner ? ' ★' : ''}</div>
-          <div class="meta">${info ? html`<span style="color:var(--accent)">online</span>${info.ping != null ? ` · ${info.ping} ms` : ''}${p.relayed ? html` · <span style="color:var(--warn)">relayed</span>` : ''}` : 'offline'}</div></span>
+          <div class="meta">${info ? html`<span style="color:var(--good)">online</span>${info.ping != null ? ` · ${info.ping} ms` : ''}${p.relayed ? html` · <span style="color:var(--warn)">relayed</span>` : ''}` : 'offline'}</div></span>
       </button>`;
     })}
     ${matches && matches.length > shown.length && html`<button class="btn ghost small" onClick=${() => setLimit(l => l + PLIST_PAGE)}>
@@ -282,18 +283,26 @@ export function Players({ server, live, dispatch }) {
   // Looked up by uuid for each row, instead of searching the online list once per row.
   const online = useMemo(() => new Map((live.players || []).map(p => [p.uuid, p])), [live.players]);
 
+  // "Give items" on the Overview leads here, to that player with the window open.
+  const [giveTo, setGiveTo] = useState(null);
+  useEffect(() => {
+    const p = want.give && list?.find(x => x.name === want.give);
+    if (list) want.give = '';
+    if (p) { setGiveTo(p.uuid); setSelected(p.uuid); }
+  }, [list]);
+
   const player = list?.find(p => p.uuid === selected);
+  if (list?.length === 0) return html`<${Nothing} server=${server} title="Nobody has joined yet" text="Once a friend joins, you see their inventory, stats and place here, and can give them items." />`;
   return html`<div class="players">
     <div class="plist">
       ${!server.linkSupported && html`<p class="sub">Minecraft versions before 1.13 can't tell HostPilot what players carry. You can still op, ban and whitelist here.</p>`}
       ${server.linkSupported && !server.linked && server.state === 'running' && html`<p class="sub">Connecting to the server…</p>`}
       ${err && html`<div class="err" key="err">${err}</div>`}
-      ${list?.length === 0 && html`<p class="sub">Nobody has joined yet.</p>`}
-      <${PlayerList} list=${list} online=${online} selected=${selected} onPick=${setSelected} />
+      <${PlayerList} list=${list} online=${online} selected=${selected} onPick=${id => { setGiveTo(null); setSelected(id); }} />
     </div>
     <div class="pmain">
       ${player
-        ? html`<${PlayerDetail} key=${player.uuid} server=${server} player=${player} live=${live} dispatch=${dispatch} refreshList=${refresh} />`
+        ? html`<${PlayerDetail} key=${player.uuid} server=${server} player=${player} live=${live} dispatch=${dispatch} refreshList=${refresh} giveNow=${giveTo === player.uuid} />`
         : html`<p class="sub">${list?.length ? 'Pick a player to see their inventory, ender chest, position and stats.' : ''}</p>`}
     </div>
   </div>`;

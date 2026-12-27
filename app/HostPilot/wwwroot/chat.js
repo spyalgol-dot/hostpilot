@@ -2,6 +2,7 @@ import { html, useState, useEffect, useLayoutEffect, useRef, useMemo, locale } f
 import { api } from './api.js';
 import { Icon } from './icons.js';
 import { older } from './order.js';
+import { Island } from './lib.js';
 
 const hue = name => [...(name || '?')].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 360, 7);
 const time = t => new Date(t).toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' });
@@ -115,7 +116,7 @@ export function ChatTab({ server, chat, commands, dispatch }) {
     <div class="chat-wrap">
       <div class="chat-log" ref=${box} role="log" aria-live="polite"
         onScroll=${onScroll}>
-        ${lines.length === 0 && html`<div class="chat-empty"><${Icon} name=${filter === 'commands' ? 'console' : 'chat'} size=${28} />
+        ${lines.length === 0 && html`<div class="chat-empty">${q ? html`<${Icon} name="search" size=${28} />` : html`<${Island} server=${server} state="running" />`}
           <p>${q ? `Nothing matches “${find}”.` : !server.linkSupported && (filter === 'commands' || filter === 'whisper') ? 'This server is too old to show these.' : filter === 'commands' ? server.fromConsole && !['paper', 'purpur'].includes(server.loader) ? 'Commands show up here when the server writes them down. Paper and Purpur write down every one.' : 'Commands players type show up here.' : filter === 'whisper' ? 'Private messages (/msg, /tell, /w) show up here.' : server.linked || !server.linkSupported ? 'No messages yet. Say hi!' : 'Chat shows up once the server is running.'}</p></div>`}
         ${rows}
       </div>

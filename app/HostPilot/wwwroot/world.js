@@ -5,6 +5,7 @@ import { Icon } from './icons.js';
 import { DangerConfirm, Switch, ask, say, copy } from './ui.js';
 import { useConfig, useLog } from './live.js';
 import { SharedCard, SendCard } from './shared.js';
+import { Loading } from './lib.js';
 
 /** How far making land has got: the last thing Chunky wrote in the console. */
 function Chunky({ server }) {
@@ -40,7 +41,7 @@ export function WorldTab({ server, onJob }) {
       return true;
     } catch (e) { setErr(e.message); }
   };
-  if (!config) return html`<p class="sub">${noConfig || err || 'Loading…'}</p>`;
+  if (!config) return html`<${Loading} err=${noConfig || err} />`;
 
   return html`
     ${err && html`<div class="err" key="err">${err}</div>`}

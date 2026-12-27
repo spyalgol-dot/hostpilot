@@ -3,7 +3,7 @@ import { api, reach } from './api.js';
 import { asIcon, pc } from './pc.js';
 import { Icon } from './icons.js';
 import { Row, SaveBar, Switch, DangerConfirm, say, useUnsaved } from './ui.js';
-import { RamSlider, SECTIONS, SrvIcon, askAssistant, isUp, want } from './lib.js';
+import { RamSlider, SECTIONS, SrvIcon, askAssistant, isUp, want, Loading } from './lib.js';
 import { configOf, saveConfig } from './live.js';
 import { PortList } from './ports.js';
 import { VersionCard, CopyCard } from './version.js';
@@ -79,7 +79,7 @@ function GameRules({ server, find }) {
     <p class="sub" style="margin-top:-6px">Changes apply right away. Keep inventory, PvP, mob griefing and more.</p>
     ${!find && html`<input type="text" placeholder="Filter, e.g. keep" aria-label="Filter the game rules" value=${q} onInput=${e => setQ(e.target.value)} style="margin-bottom:10px" />`}
     ${err && html`<div class="err" key="err">${err}</div>`}
-    ${!rules && !err && html`<p class="sub">Loading…</p>`}
+    ${!rules && !err && html`<${Loading} />`}
     <div class="rules">${shown.map(r => r.value === 'true' || r.value === 'false'
       ? html`<${Switch} checked=${r.value === 'true'} onChange=${v => set(r.name, v)} label=${r.name.replace(/_/g, ' ')} />`
       : html`<label class="rule-num"><span>${r.name.replace(/_/g, ' ')}</span>
@@ -222,7 +222,7 @@ const PROPS = [
 
 export function Settings({ server, system, onJob }) {
   const e = useEdits(server, true);
-  if (!e.props || !e.config) return html`<p class="sub">${e.err || 'Loading…'}</p>`;
+  if (!e.props || !e.config) return html`<${Loading} err=${e.err} />`;
   const { props, val, set, cfg, setCfg } = e;
   // A server that has run once lists every setting it has; hide ones its version dropped (26.x moved pvp to game rules).
   const known = k => !('level-name' in props) || k in props;
@@ -281,7 +281,7 @@ const GAME_SECTIONS = [['play', 'Basics', 'settings'], ['custom', 'How it starts
 /** Settings for games other than Minecraft: what the game itself is told on every start. */
 export function GameSettings({ server, onJob }) {
   const e = useEdits(server, false);
-  if (!e.config) return html`<p class="sub">${e.err || 'Loading…'}</p>`;
+  if (!e.config) return html`<${Loading} err=${e.err} />`;
   const { cfg, setCfg, config } = e;
   const up = isUp(server), lobby = server.game === 'lobby';
   const update = async () => { try { onJob(await api('POST', `/servers/${server.id}/game-update`)); } catch (x) { say(x.message, 'error'); } };

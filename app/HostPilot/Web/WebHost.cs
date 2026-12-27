@@ -145,6 +145,10 @@ public static class WebHost
             id = g.Id, name = g.Name, defaultPort = g.DefaultPort, needsPassword = g.NeedsPassword, noPassword = g.NoPassword, takesRam = g.TakesRam, fromSite = g.Download != null, notes = g.Notes,
             playitTunnel = g.PlayitTunnel, ports = g.PortsFor(g.DefaultPort).Select(p => new { offset = p.port - g.DefaultPort, proto = p.proto, what = p.what }),
         }));
+        // The game's own icon, from Mojang or Steam. Without one the panel draws an island instead.
+        api.MapGet("/games/{game}/icon", async (HttpContext ctx, string game) => Icon(ctx, await GameIcons.OfAsync(game, ctx.RequestAborted)));
+        api.MapGet("/servers/{id}/game-icon", async (HttpContext ctx, string id) => Icon(ctx, mgr.Get(id).Game is { Id: Games.Custom, SteamAppId: > 0 } g
+            ? await GameIcons.NamedAsync(g.Name, ctx.RequestAborted) : null));
         api.MapPost("/games/servers", (GameCreateRequest req) => Try(() =>
         {
             Games.CheckHere(req.Game);
@@ -641,6 +645,14 @@ public static class WebHost
     }
 
     public static string AppVersion => typeof(WebHost).Assembly.GetName().Version?.ToString(3) ?? "0";
+
+    /// <summary>Kept by the browser for a week: a game's icon hardly ever changes, and every page shows a few.</summary>
+    static IResult Icon(HttpContext ctx, byte[]? pic)
+    {
+        if (pic == null) return Results.NotFound();
+        ctx.Response.Headers.CacheControl = "private, max-age=604800";
+        return Results.File(pic, GameIcons.TypeOf(pic) ?? "application/octet-stream");
+    }
 
     static object Hello(ServerManager mgr) => new
     {

@@ -1,9 +1,10 @@
 // The give window: a picture grid of everything the server knows, a list of what's picked, and who gets it.
-import { html, useState, useMemo, useRef, useLayoutEffect } from './words.js';
+import { html, useState, useMemo, useRef, useLayoutEffect, locale } from './words.js';
 import { api } from './api.js';
 import { Backdrop, memo } from './ui.js';
 import { Icon } from './icons.js';
 import { ItemIcon, KINDS, spaceOf } from './items.js';
+import { Loading } from './lib.js';
 
 const SLOTS = 36, MOST = 60, AMOUNTS = [1, 16, 32, 64]; // as in Core/Gifts.cs
 const EVERYONE = '*';
@@ -79,28 +80,32 @@ function Grid({ items, list, picked, favourites, onPick, onStar }) {
 }
 
 // ---------- one picked item ----------
-function Picked({ items, item, set, remove }) {
+function Picked({ items, item, from, set, remove }) {
   const most = SLOTS * item.stack, level = (id, n) => set({ enchants: { ...item.enchants, [id]: n } });
-  const special = Object.keys(item.enchants).length > 0 || item.name2.trim() || item.left !== '';
   const known = items?.enchants ?? [];
+  // What can be added opens under the item, one part at a time; for what stacks there's less room, so all of it at once.
+  const parts = [known.length > 0 && ['enchants', 'Enchantment', Object.keys(item.enchants).length > 0], ['name', 'Name', !!item.name2.trim()], item.uses > 0 && ['wear', 'Wear', item.left !== '']].filter(Boolean);
+  const chip = (id, label, set2) => html`<button key=${id} class=${`opt ${set2 ? 'on' : ''}`} aria-expanded=${item.open === id} onClick=${() => set({ open: item.open === id ? '' : id })}>
+    <${Icon} name=${set2 ? 'check' : 'plus'} size=${13} /> ${label}</button>`;
+  const open = id => item.open === id || item.open === 'all';
   return html`<li class="give-pick">
     <div class="give-pick-head">
       <${ItemIcon} items=${items} item=${item} />
-      <b class="grow" translate="no" title=${item.id}>${item.name}</b>
+      <span class="grow" translate="no" title=${item.id}><b>${item.name}</b>${from && html`<small>${from}</small>`}</span>
       <button class="icon-btn" aria-label=${`Remove ${item.name}`} title="Remove" onClick=${remove}><${Icon} name="x" size=${14} /></button>
     </div>
     <div class="give-amount">
-      ${item.stack > 1 && html`<span class="seg flat" role="group" aria-label="Amount">${AMOUNTS.filter(n => n <= item.stack).map(n => html`<button key=${n} class=${+item.count === n ? 'on' : ''} aria-pressed=${+item.count === n} onClick=${() => set({ count: n })}>${n}</button>`)}</span>`}
+      ${item.stack > 1 && html`<span class="opts" role="group" aria-label="Amount">${AMOUNTS.filter(n => n <= item.stack).map(n => html`<button key=${n} class=${`opt ${+item.count === n ? 'on' : ''}`} aria-pressed=${+item.count === n} onClick=${() => set({ count: n })}>${n}</button>`)}</span>`}
       <input type="number" min="1" max=${most} value=${item.count} aria-label="Amount" onInput=${e => set({ count: e.target.value })} />
-      <button class=${`btn ghost small ${item.open ? 'on' : ''}`} aria-expanded=${item.open} onClick=${() => set({ open: !item.open })}>${special ? 'Changed' : 'Options'}<${Icon} name="chevron" size=${14} /></button>
+      ${item.stack > 1 ? chip('all', 'More', parts.some(p => p[2])) : parts.map(p => chip(...p))}
     </div>
     ${!(+item.count >= 1 && +item.count <= most && Number.isInteger(+item.count)) && html`<div class="err">Pick a whole number from 1 to ${most}.</div>`}
     ${item.stack < 64 && +item.count > item.stack && html`<div class="sub">${item.stack === 1 ? 'They don\'t stack, so each takes a slot.' : `They stack to ${item.stack}.`}</div>`}
     ${item.open && html`<div class="give-more">
-      <label class="field"><span>Name</span><input type="text" maxlength="100" placeholder=${item.name} value=${item.name2} onInput=${e => set({ name2: e.target.value })} /></label>
-      ${item.uses > 0 && html`<label class="field"><span>Durability left, of ${item.uses}</span>
+      ${open('name') && html`<label class="field"><span>Name</span><input type="text" maxlength="100" placeholder=${item.name} value=${item.name2} onInput=${e => set({ name2: e.target.value })} /></label>`}
+      ${item.uses > 0 && open('wear') && html`<label class="field"><span>Durability left, of ${item.uses}</span>
         <input type="number" min="1" max=${item.uses} placeholder=${item.uses} value=${item.left} onInput=${e => set({ left: e.target.value })} /></label>`}
-      ${known.length > 0 && html`<div class="field"><span>Enchantments</span>
+      ${known.length > 0 && open('enchants') && html`<div class="field"><span>Enchantments</span>
         ${Object.entries(item.enchants).map(([id, n]) => { const e = known.find(x => x.id === id); return html`<div class="give-ench" key=${id}>
           <span class="grow" translate="no" title=${id}>${e?.name ?? nice(id)}</span>
           <input type="number" min="1" max="255" value=${n} aria-label=${`Level of ${e?.name ?? nice(id)}`} onInput=${x => level(id, x.target.value)} />
@@ -170,7 +175,7 @@ export function GiveWindow({ server, items, err, player, others, online, onGiven
   act.current.pick = i => {
     setSaid(null);
     setPicks(now => now.some(p => p.id === i.id) ? now.filter(p => p.id !== i.id)
-      : now.length >= MOST ? now : [...now, { id: i.id, name: i.name, stack: i.stack, uses: i.uses, count: 1, enchants: {}, name2: '', left: '', open: false }]);
+      : now.length >= MOST ? now : [...now, { id: i.id, name: i.name, stack: i.stack, uses: i.uses, count: 1, enchants: {}, name2: '', left: '', open: '' }]);
   };
   act.current.star = id => setStars(now => write(FAVOURITES, now.includes(id) ? now.filter(x => x !== id) : [id, ...now]));
 
@@ -204,27 +209,25 @@ export function GiveWindow({ server, items, err, player, others, online, onGiven
   return html`<${Backdrop} onClose=${onClose}>
     <div class="modal give" role="dialog" aria-modal="true" aria-label="Give items">
       <div class="give-title"><h2>Give items</h2><button class="icon-btn" aria-label="Close" title="Close" onClick=${onClose}><${Icon} name="x" /></button></div>
-      <div class="give-find">
-        <label class="console-find"><${Icon} name="search" size=${14} />
-          <input type="text" placeholder="Search by name, id or mod" aria-label="Search items" value=${q} onInput=${e => setQ(e.target.value)} autofocus /></label>
-        <span class="seg flat" role="group" aria-label="Which items">
-          <button class=${show === 'all' ? 'on' : ''} aria-pressed=${show === 'all'} onClick=${() => setShow('all')}>All</button>
-          <button class=${show === 'recent' ? 'on' : ''} aria-pressed=${show === 'recent'} onClick=${() => setShow('recent')}>Recent</button>
-          <button class=${show === 'favourites' ? 'on' : ''} aria-pressed=${show === 'favourites'} onClick=${() => setShow('favourites')}>Favourites</button></span>
-        <select value=${kind} aria-label="Kind of item" onChange=${e => setKind(e.target.value)}><option value="">Every kind</option>
-          ${KINDS.map((k, n) => html`<option key=${n} value=${n}>${k}</option>`)}</select>
-        ${mods.length > 1 && html`<select value=${mod} aria-label="Mod" onChange=${e => setMod(e.target.value)}><option value="">Every mod</option>
-          ${mods.map(m => html`<option key=${m.id} value=${m.id} translate="no">${m.name}</option>`)}</select>`}
-      </div>
       <div class="give-body">
         <section class="give-left">
+          <div class="give-find">
+            <label class="console-find"><${Icon} name="search" size=${14} />
+              <input type="text" placeholder="Search by name, id or mod" aria-label="Search items" value=${q} onInput=${e => setQ(e.target.value)} autofocus /></label>
+            <select value=${kind} aria-label="Kind of item" onChange=${e => setKind(e.target.value)}><option value="">Every kind</option>
+              ${KINDS.map((k, n) => html`<option key=${n} value=${n}>${k}</option>`)}</select>
+            ${mods.length > 1 && html`<select value=${mod} aria-label="Mod" onChange=${e => setMod(e.target.value)}><option value="">Every mod</option>
+              ${mods.map(m => html`<option key=${m.id} value=${m.id} translate="no">${m.name}</option>`)}</select>`}
+          </div>
+          <div class="give-tabs" role="group" aria-label="Which items">
+            ${[['all', 'All', all?.length], ['recent', 'Recent', recent.length], ['favourites', 'Favourites', stars.length]].map(([id, label, n]) => html`<button key=${id} aria-pressed=${show === id} onClick=${() => setShow(id)}>${label}${n > 0 && html` <small>${n.toLocaleString(locale)}</small>`}</button>`)}</div>
           ${err && html`<div class="err">${err}</div>`}
-          ${!items && !err && html`<p class="sub">Loading…</p>`}
+          ${!items && !err && html`<${Loading} rows=${6} />`}
           ${list.length > 0 && html`<${Grid} items=${items} list=${list} picked=${picked} favourites=${favourites} onPick=${stable.pick} onStar=${stable.star} />`}
           ${(items || err) && list.length === 0 && html`<div class="empty-mini give-none">
             ${q.trim() || kind !== '' || mod ? html`<p>Nothing matches.</p>` : show === 'recent' ? html`<p>What you give shows up here.</p>` : show === 'favourites' ? html`<p>Press the star on an item to keep it here.</p>` : html`<p>No items to show.</p>`}
             ${ownId && !byId.has(ownId) && !picked.has(ownId) && html`<button class="btn" onClick=${() => stable.pick({ id: ownId, name: nice(ownId), stack: 64, uses: 0 })}>Use the id ${ownId} anyway</button>`}</div>`}
-          <div class="give-count sub"><span role="status">${list.length > 0 && html`${list.length.toLocaleString()} item${list.length === 1 ? '' : 's'}`}</span>${items?.note && html`<span>${items.note}</span>`}</div>
+          <div class="give-count sub"><span role="status">${list.length > 0 && html`${list.length.toLocaleString(locale)} item${list.length === 1 ? '' : 's'}`}</span>${items?.note && html`<span>${items.note}</span>`}</div>
         </section>
         <section class="give-right" aria-label="Picked">
           <div class="give-list">
@@ -232,7 +235,7 @@ export function GiveWindow({ server, items, err, player, others, online, onGiven
             ${said && html`<div class="give-said" role="status">
               ${said.good && html`<div class="ok"><${Icon} name="check" size=${15} /><span>${said.good}</span>${said.again && html`<button class="btn small" disabled=${busy} onClick=${said.again}>Again</button>`}</div>`}
               ${said.bad.map(b => html`<div class="err" key=${b}>${b}</div>`)}</div>`}
-            ${picks.length > 0 && html`<ul>${picks.map(p => html`<${Picked} key=${p.id} items=${items} item=${p}
+            ${picks.length > 0 && html`<ul>${picks.map(p => html`<${Picked} key=${p.id} items=${items} item=${p} from=${mods.length > 1 && mods.find(m => m.id === spaceOf(p.id))?.name}
               set=${c => setPicks(now => now.map(x => x.id === p.id ? { ...x, ...c } : x))} remove=${() => stable.pick(p)} />`)}</ul>`}
           </div>
           <div class="give-foot">
@@ -242,7 +245,7 @@ export function GiveWindow({ server, items, err, player, others, online, onGiven
               ${everyone > 1 && html`<option value=${EVERYONE}>Everyone online (${everyone})</option>`}</select></label>
             <div class="row">
               ${picks.length > 1 && html`<button class="btn ghost" onClick=${() => setPicks([])}>Clear</button>`}
-              <button class="btn primary grow" disabled=${!ready} onClick=${() => give()}>${busy ? 'Giving…' : picks.length > 1 ? `Give ${picks.length} items` : 'Give'}</button></div>
+              <button class="btn primary big grow" disabled=${!ready} onClick=${() => give()}>${busy ? 'Giving…' : picks.length > 1 ? `Give ${picks.length} items` : 'Give'}</button></div>
           </div>
         </section>
       </div>

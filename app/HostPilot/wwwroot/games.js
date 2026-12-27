@@ -5,6 +5,7 @@ import { saveConfig } from './live.js';
 import { pc } from './pc.js';
 import { Icon } from './icons.js';
 import { PartOfLobby } from './lobby.js';
+import { Loading } from './lib.js';
 
 const portList = ports => ports.map(p => `${p.port} ${p.proto.toUpperCase()}`).join(', ');
 const ext = (href, text) => html`<a href=${href} target="_blank" rel="noopener">${text}</a>`;
@@ -70,7 +71,7 @@ function Ways({ server }) {
     .catch(e => setErr(e.message));
   useEffect(() => { load(); }, [server.id, server.port, server.connection, server.publicAddress, server.routerPortsOpen]);
   const run = async f => { setErr(''); setBusy(true); try { await f(); await load(); } catch (e) { setErr(e.message); } finally { setBusy(false); } };
-  if (!c) return html`<section class="card"><h3><${Icon} name="link" /> How friends join</h3><p class="sub" style="margin:0">${err || 'Loading…'}</p></section>`;
+  if (!c) return html`<section class="card"><h3><${Icon} name="link" /> How friends join</h3><${Loading} err=${err} /></section>`;
   const opt = c.options.find(o => o.id === c.connection) || c.options[0];
   return html`<section class="card">
     <h3><${Icon} name="link" /> How friends join</h3>

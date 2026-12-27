@@ -30,7 +30,7 @@ export function BackupCopy({ server, backups, onJob, onChanged }) {
   };
   if (!c) return err ? html`<div class="err">${err}</div>` : null;
 
-  return html`<div class="field"><span>Second copy, somewhere else</span>
+  return html`<div class="field second-copy"><span>Second copy, somewhere else</span>
     ${c.folder && !open ? html`<div class="row">
         <span class="grow" style="overflow-wrap:anywhere">Every backup is also copied to <b>${c.folder}</b></span>
         <button class="btn" disabled=${busy} onClick=${() => setOpen(true)}>Change</button>

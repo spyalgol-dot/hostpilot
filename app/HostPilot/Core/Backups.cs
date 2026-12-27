@@ -99,6 +99,17 @@ public static class Backups
         return all.Count == 0 ? null : all.Max(f => f.LastWriteTime);
     }
 
+    static readonly System.Collections.Concurrent.ConcurrentDictionary<string, (DateTime Folder, DateTime? Newest)> Seen = new();
+    /// <summary>The same, but the folder is only read again once something in it came or went: it's asked for with every server summary.</summary>
+    public static DateTime? NewestSeen(string id)
+    {
+        var folder = Directory.GetLastWriteTimeUtc(Path.Combine(Paths.Backups, id)); // a date in 1601 while there is none
+        if (Seen.TryGetValue(id, out var seen) && seen.Folder == folder) return seen.Newest;
+        var newest = Newest(id);
+        Seen[id] = (folder, newest);
+        return newest;
+    }
+
     /// <summary>Locks new backups with a password, or stops doing that. Backups that are already there stay as they are.</summary>
     public static void SetLock(ServerInstance s, string? password)
     {

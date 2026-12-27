@@ -1,7 +1,7 @@
 import { html, useState, useEffect, locale } from './words.js';
 import { api } from './api.js';
 import { Icon } from './icons.js';
-import { fmtGb, health, hue, isUp } from './lib.js';
+import { fmtGb, health, hue, isUp, want } from './lib.js';
 import { every } from './live.js';
 import { act, useAddress } from './shell.js';
 import { LobbyCard } from './lobby.js';
@@ -23,14 +23,18 @@ function Spark({ points, max, color = 'var(--good)' }) {
   </svg>`;
 }
 
-function Stat({ icon, label, value, sub, children }) {
-  return html`<section class="stat" aria-label=${typeof label === 'string' ? label : undefined}>
-    <div class="stat-top"><span class="stat-label"><span class="stat-icon"><${Icon} name=${icon} /></span>${label}</span><b>${value}</b></div>
-    ${sub && html`<div class="sub stat-sub">${sub}</div>`}${children}</section>`;
+/** One figure in the strip at the top: its name, a word on how it is, the figure, and its last few minutes. */
+function Stat({ label, word, level, value, children }) {
+  return html`<section class="fig" aria-label=${label}><div class="fig-name"><span>${label}</span>${word && html`<em class=${level || ''}>${word}</em>`}</div><b>${value}</b>${children}</section>`;
 }
 
 const EVENT_TEXT = { join: 'joined', leave: 'left', death: 'died' };
+const EVENT_ICON = { join: 'enter', leave: 'leave', death: 'skull' };
 const LEVEL_COLOR = { good: 'var(--good)', warn: 'var(--warn)', bad: 'var(--danger)', info: 'var(--info)', idle: 'var(--muted)' };
+const WORLDS = { overworld: 'Overworld', the_nether: 'The Nether', the_end: 'The End' };
+const MODES = { survival: 'Survival', creative: 'Creative', adventure: 'Adventure', spectator: 'Spectator' };
+/** Where a player is and how they play; a mod's own world keeps its own name. */
+const whereIs = p => [p.dim && (WORLDS[p.dim.replace('minecraft:', '')] || p.dim), p.gamemode && (MODES[p.gamemode] || p.gamemode)].filter(Boolean);
 
 const pingLevel = ms => ms == null ? '' : ms < 60 ? 'good' : ms < 130 ? 'warn' : 'bad';
 
@@ -43,7 +47,7 @@ function Off({ server, goto }) {
     <span class="grow"><b>${title}</b><small>${text}</small></span>
     ${label && html`<button class=${`btn ${main ? 'primary' : ''}`} disabled=${busy} onClick=${go}>${label}</button>`}</li>`;
   return html`<section class="card off-card">
-    <h3><${Icon} name=${asleep ? 'moon' : 'play'} /> ${asleep ? 'Asleep until someone joins' : busy ? 'Stopping…' : way ? 'Ready when you are' : 'Two steps and friends can play'}</h3>
+    <h3>${asleep ? 'Asleep until someone joins' : busy ? 'Stopping…' : way ? 'Ready when you are' : 'Two steps and friends can play'}</h3>
     <ol class="off-steps">
       ${step(1, way, way ? 'Friends have a way in' : 'Pick how friends join', way ? server.lobby ? `Through ${server.lobby.name}.` : html`At <code>${address}</code>` : 'Free, and it takes a few minutes the first time.',
         () => goto('friends'), way ? null : 'Set it up', true)}
@@ -55,6 +59,7 @@ export function Overview({ server, live, hist, onJob, goto }) {
   const [err, setErr] = useState('');
   const [say, setSay] = useState('');
   const [peers, setPeers] = useState({});
+  const [most, setMost] = useState(0);
   const up = isUp(server);
   const h = hist || [];
   // Live 'perf' messages come every 5 s; until the first one, use what the server summary last reported.
@@ -89,45 +94,43 @@ export function Overview({ server, live, hist, onJob, goto }) {
     ${err && html`<div class="err" key="err">${err}</div>`}
     ${server.state === 'running' && html`<${Lag} key=${server.id} server=${server} level=${hp?.level} onJob=${onJob} goto=${goto} />`}
     ${!up && html`<${Off} server=${server} goto=${goto} />`}
-    ${up && html`<div class="stats">
-      <${Stat} icon="players" label="Players" value=${html`${server.players.length}<small> / ${server.maxPlayers}</small>`}
-        sub=${server.players.join(', ') || 'Nobody online'}>
+    ${up && html`<div class="figs">
+      <${Stat} label="Playing" word=${most > server.players.length ? `Most today ${most}` : ''} value=${html`${server.players.length} <small>of ${server.maxPlayers}</small>`}>
         <${Spark} points=${h.map(p => p.players)} max=${server.maxPlayers} color="var(--info)" /><//>
-      <${Stat} icon="cpu" label="CPU" value=${`${server.cpu}%`} sub="Of the whole PC">
-        <${Spark} points=${h.map(p => p.cpu)} max=${100} /><//>
-      <${Stat} icon="memory" label="Memory" value=${fmtGb(server.ramMb)} sub=${server.ramLimitMb ? `Limit ${fmtGb(server.ramLimitMb)}` : 'Used by the game'}>
-        <${Spark} points=${h.map(p => p.ram)} max=${server.ramLimitMb} color="var(--violet)" /><//>
-      <${Stat} icon="ticks" label=${html`Ticks ${hp && html`<span class=${`hp-pill ${hp.level}`}>${hp.label}</span>`}`}
-        value=${!perf ? '–' : perf.sprinting ? html`${new Intl.NumberFormat(locale, { notation: 'compact' }).format(perf.tps)}<small> /s</small>` : html`${perf.tps}<small> / ${perf.target || 20}</small>`}
-        sub=${hp ? hp.note : !server.linkSupported ? 'This version doesn\'t report it' : server.linked && server.fromConsole ? 'This server doesn\'t report its ticks' : 'Asking the server…'}>
+      <${Stat} label="Speed" word=${hp?.label} level=${hp?.level}
+        value=${!perf ? html`– <small>${!server.linkSupported ? 'not told by this version' : server.linked && server.fromConsole ? 'not told by this server' : 'asking the server…'}</small>`
+          : perf.sprinting ? html`${new Intl.NumberFormat(locale, { notation: 'compact' }).format(perf.tps)} <small>a second</small>` : html`${perf.tps} <small>${perf.target && perf.target !== 20 ? `of ${perf.target} a second` : 'a second'}</small>`}>
         <${Spark} points=${h.filter(p => p.tps != null).map(p => p.tps)} max=${perf?.sprinting ? 0 : perf?.target || 20} color=${LEVEL_COLOR[hp?.level] || 'var(--good)'} /><//>
+      <${Stat} label="Memory" value=${html`${fmtGb(server.ramMb)} ${server.ramLimitMb > 0 && html`<small>of ${fmtGb(server.ramLimitMb)}</small>`}`}>
+        <${Spark} points=${h.map(p => p.ram)} max=${server.ramLimitMb} color="var(--violet)" /><//>
+      <${Stat} label="Processor" value=${html`${server.cpu}% <small>of this PC</small>`}>
+        <${Spark} points=${h.map(p => p.cpu)} max=${100} color="var(--warn)" /><//>
     </div>`}
-    <${Performance} key=${`perf-${server.id}`} server=${server} />
 
     <div class="ov-grid">
       <div class="ov-col">
-        <section class="card">
-          <h3><${Icon} name="players" /> Online now</h3>
-          ${online.length === 0 && html`<div class="empty-mini">
-            <span class="sub">${!up ? 'Start the server and friends can join.' : server.linked || !server.linkSupported ? 'Nobody is online right now. Send friends the address on the left and they can join.' : 'Players show up here in a moment.'}</span></div>`}
-          <ul class="online" role="list">${online.map(p => {
+        ${up && html`<section>
+          <div class="title"><h2>Online now</h2></div>
+          ${online.length === 0 ? html`<p class="sub">${server.linked || !server.linkSupported ? 'Nobody is online right now. Send friends the address above and they can join.' : 'Players show up here in a moment.'}</p>`
+          : html`<ul class="rows" role="list">${online.map(p => {
             const peer = peers[p.ip];
-            return html`<li class="online-row">
+            return html`<li key=${p.name}>
               <span class="avatar" style=${`--h:${hue(p.name)}`}>${p.name[0]?.toUpperCase()}</span>
-              <span class="grow"><b translate="no">${p.name}</b>
-                <span class="sub online-meta">${p.gamemode || ''}${p.health != null ? ` · ♥ ${Math.ceil(p.health)}` : ''}${p.dim ? ` · ${p.dim.replace('minecraft:', '').replace('the_', '')}` : ''}</span></span>
+              <span class="grow"><b translate="no">${p.name}</b>${whereIs(p).length > 0 && html`<small>${whereIs(p).map((w, i) => html`${i ? ', ' : ''}<span>${w}</span>`)}</small>`}</span>
+              ${p.health != null && html`<small class="row-more">${Math.ceil(p.health)} health</small>`}
               ${peer && html`<span class=${`link-badge ${peer.direct ? 'direct' : 'relay'}`} title=${peer.direct ? 'Connected straight to this PC' : `Through Tailscale's ${peer.relay || ''} relay`}>${peer.direct ? 'Direct' : 'Relayed'}</span>`}
               ${p.ping != null && html`<span class=${`ping ${pingLevel(p.ping)}`} title="Ping (round trip)"><i></i><i></i><i></i>${p.ping} ms</span>`}
-            </li>`; })}</ul>
-        </section>
-        <section class="card">
-          <h3><${Icon} name="overview" /> Recent activity</h3>
-          ${events.length === 0 && html`<p class="sub" style="margin:0">${!server.linkSupported ? 'Joins and leaves show up here.' : server.linked ? 'Joins, leaves and deaths show up here.' : 'Joins, leaves and deaths show up here in a moment.'}</p>`}
-          <div class="feed">${events.slice(0, 12).map(e => html`<div class="feed-row">
-            <span class=${`feed-dot ${e.kind}`}></span>
+              ${server.linked && p.uuid && html`<button class="btn" aria-label=${`Give items to ${p.name}`} onClick=${() => { want.give = p.name; goto('players'); }}>Give items</button>`}
+            </li>`; })}</ul>`}
+        </section>`}
+        <section>
+          <div class="title"><h2>What happened</h2></div>
+          ${events.length === 0 && html`<p class="sub">${!server.linkSupported ? 'Joins and leaves show up here.' : server.linked || !up ? 'Joins, leaves and deaths show up here.' : 'Joins, leaves and deaths show up here in a moment.'}</p>`}
+          <ul class="rows" role="list">${events.slice(0, 12).map(e => html`<li class=${`did ${e.kind}`}>
+            <${Icon} name=${EVENT_ICON[e.kind] || 'info'} size=${17} />
             <span class="grow">${e.kind === 'death' && e.text ? e.text : html`<b translate="no">${e.name}</b> ${EVENT_TEXT[e.kind] || e.kind}`}</span>
-            ${e.time && html`<span class="sub">${ago(e.time)}</span>`}
-          </div>`)}</div>
+            ${e.time && html`<small>${ago(e.time)}</small>`}
+          </li>`)}</ul>
           ${up && html`<form class="cmdline say" onSubmit=${send}>
             <input type="text" placeholder="Say something to everyone online…" aria-label="Message to everyone online" value=${say} onInput=${e => setSay(e.target.value)} />
             <button class="btn"><${Icon} name="send" /> Send</button></form>`}
@@ -135,20 +138,19 @@ export function Overview({ server, live, hist, onJob, goto }) {
       </div>
 
       <div class="ov-col">
-        <${Checkup} key=${server.id} server=${server} />
-        <section class="card">
-          <h3><${Icon} name="bolt" /> Quick actions</h3>
-          <div class="quick">
-            <button class="btn" onClick=${() => run(async () => onJob(await api('POST', `/servers/${server.id}/backups`)))}><${Icon} name="backup" /> Back up now</button>
-            <button class="btn" onClick=${() => goto('backups')}><${Icon} name="clock" /> Bring back a backup</button>
-            ${server.addons && html`<button class="btn" onClick=${() => goto('mods')}><${Icon} name="mods" /> ${`Add ${server.addons}`}</button>`}
-            <button class="btn" onClick=${() => goto('world')}><${Icon} name="world" /> Play on another world</button>
-            <button class="btn" onClick=${() => goto('settings')}><${Icon} name="settings" /> Change the settings</button>
-          </div>
+        <section>
+          <div class="title"><h2>Do something</h2></div>
+          <${Things} list=${[['backup', 'Back up now', () => run(async () => onJob(await api('POST', `/servers/${server.id}/backups`)))], ['clock', 'Bring back a backup', () => goto('backups')],
+            server.addons && ['mods', `Add ${server.addons}`, () => goto('mods')], ['world', 'Play on another world', () => goto('world')], ['settings', 'Change the settings', () => goto('settings')]]} />
         </section>
+        <${Checkup} key=${server.id} server=${server} />
       </div>
-    </div>`;
+    </div>
+    <${Performance} key=${`perf-${server.id}`} server=${server} onDay=${setMost} />`;
 }
+
+/** Things to do, one row each: [icon, words, what it does, why it can't be done now]. */
+const Things = ({ list }) => html`<div class="things">${list.filter(Boolean).map(([icon, label, go, not]) => html`<button key=${icon} disabled=${!!not} title=${not || undefined} onClick=${go}><${Icon} name=${icon} size=${18} /><span class="grow">${label}</span></button>`)}</div>`;
 
 /** Overview for games other than Minecraft: load, the quick actions that apply, and how friends join. */
 export function GameOverview({ server, hist, onJob, goto }) {
@@ -158,33 +160,30 @@ export function GameOverview({ server, hist, onJob, goto }) {
   const lobby = server.game === 'lobby';
   const [inside, setInside] = useState(0);
   const run = async f => { setErr(''); try { await f(); } catch (e) { setErr(e.message); } };
-  const quick = html`<section class="card">
-    <h3><${Icon} name="bolt" /> Quick actions</h3>
-    <div class="quick">
-      ${server.canBackup && html`<button class="btn" onClick=${() => run(async () => onJob(await api('POST', `/servers/${server.id}/backups`)))}><${Icon} name="backup" /> Back up now</button>`}
-      <button class="btn" onClick=${() => goto('files')}><${Icon} name="files" /> Browse files</button>
-      <button class="btn" disabled=${up} title=${up ? 'Stop the server first' : ''} onClick=${() => run(async () => onJob(await api('POST', `/servers/${server.id}/game-update`)))}><${Icon} name="download" /> Update ${server.gameName}</button>
-    </div>
+  const quick = html`<section>
+    <div class="title"><h2>Do something</h2></div>
+    <${Things} list=${[server.canBackup && ['backup', 'Back up now', () => run(async () => onJob(await api('POST', `/servers/${server.id}/backups`)))], ['files', 'Browse files', () => goto('files')],
+      ['download', `Update ${server.gameName}`, () => run(async () => onJob(await api('POST', `/servers/${server.id}/game-update`))), up && 'Stop the server first'], ['settings', 'Change the settings', () => goto('settings')]]} />
   </section>`;
-  const ports = html`<section class="card">
-    <h3><${Icon} name="world" /> Ports</h3>
-    <ul class="tune-list">${server.ports.map(p => html`<li><code>${p.port} ${p.proto.toUpperCase()}</code> ${p.what}</li>`)}</ul>
+  const ports = html`<section>
+    <div class="title"><h2>Ports</h2></div>
+    <ul class="rows" role="list">${server.ports.map(p => html`<li><code>${p.port} ${p.proto.toUpperCase()}</code><small>${p.what}</small></li>`)}</ul>
   </section>`;
   return html`
     ${err && html`<div class="err" key="err">${err}</div>`}
     ${!up && html`<${Off} server=${server} goto=${goto} />`}
-    ${up && html`<div class="stats">
-      <${Stat} icon="players" label="Players" value=${html`${lobby ? inside : '–'}<small> / ${server.maxPlayers}</small>`} sub=${lobby ? 'In all its servers together' : `${server.gameName} doesn't tell HostPilot who's online`} />
-      <${Stat} icon="cpu" label="CPU" value=${`${server.cpu}%`} sub="Of the whole PC">
-        <${Spark} points=${h.map(p => p.cpu)} max=${100} /><//>
-      <${Stat} icon="memory" label="Memory" value=${fmtGb(server.ramMb)} sub="Used by the server">
+    ${up && html`<div class="figs">
+      <${Stat} label="Playing" value=${lobby ? html`${inside} <small>in all its servers</small>` : html`– <small>${server.gameName} doesn't say</small>`} />
+      <${Stat} label="Memory" value=${fmtGb(server.ramMb)}>
         <${Spark} points=${h.map(p => p.ram)} max=${0} color="var(--violet)" /><//>
+      <${Stat} label="Processor" value=${html`${server.cpu}% <small>of this PC</small>`}>
+        <${Spark} points=${h.map(p => p.cpu)} max=${100} color="var(--warn)" /><//>
     </div>`}
-    <${Performance} key=${`perf-${server.id}`} server=${server} />
     <div class=${`ov-grid ${lobby ? '' : 'even'}`}>
       ${lobby && html`<div class="ov-col"><${LobbyCard} key=${`lobby-${server.id}`} server=${server} onJob=${onJob} onPlayers=${setInside} /></div>`}
       ${lobby ? html`<div class="ov-col">${quick}${ports}</div>` : html`${quick}${ports}`}
-    </div>`;
+    </div>
+    <${Performance} key=${`perf-${server.id}`} server=${server} />`;
 }
 
 /**
@@ -222,7 +221,7 @@ function Lag({ server, level, onJob, goto }) {
     setErr('');
     try { await api('POST', `/servers/${server.id}/restart-warned`); setRestart('soon'); } catch (e) { setErr(e.message); }
   };
-  if (!r || r.level === 'off') return null;
+  if (!r || r.level === 'off' || r.level === 'good' && !r.causes.length && !said.length && !err) return null; // the page's own heading says that all is well
   return html`<section class=${`lag-box ${r.level}`} role=${r.level === 'good' ? 'status' : 'alert'} aria-label="Is it lagging?">
     <b>${r.headline}.</b> ${r.text}
     ${r.causes.map(c => html`<div class=${`check-row ${c.level}`} key=${c.id}>
@@ -254,9 +253,9 @@ function Checkup({ server }) {
     try { await api('POST', `/servers/${server.id}/restart-warned`); setRestarting(true); } catch (e) { setErr(e.message); }
   };
   if (!list) return null;
-  return html`<section class="card">
-    <h3><${Icon} name="ticks" /> Performance check</h3>
-    ${!list.length && !done.length && html`<p class="sub" style="margin:0">Nothing heavy found. View distance, memory and mods all look right for a friends' server.</p>`}
+  return html`<section>
+    <div class="title"><h2>Performance check</h2></div>
+    ${!list.length && !done.length && html`<p class="sub">Nothing heavy found. View distance, memory and mods all look right for a friends' server.</p>`}
     ${list.map(f => html`<div class=${`check-row ${f.level}`}>
       <div class="grow"><b>${f.title}</b><div class="sub">${f.text}</div></div>
       ${f.fixLabel && html`<button class="btn small" onClick=${() => fix(f.id)}>${f.fixLabel}</button>`}
