@@ -42,7 +42,7 @@ export function PeoplePage({ servers }) {
   return html`<${PageHead} icon="phone" title="Phone and helpers" text="Look after your servers from your phone, or let a friend help. Free, and with no account.">
       ${list && html`<button class="btn" onClick=${() => setEditing({ name: '', role: 'helper', servers: null })}><${Icon} name="user" size=${15} /> Add a helper</button>
         <button class="btn primary" onClick=${() => save({ name: 'My phone', role: 'manager', servers: null })}><${Icon} name="phone" size=${15} /> Connect my phone</button>`}<//>
-    <section class="card">${!data ? html`<p class="sub">${err || 'Loading…'}</p>`
+    <div class=${list ? 'wide-cards' : ''}><section class="card">${!data ? html`<p class="sub">${err || 'Loading…'}</p>`
     : link ? html`<${LinkView} link=${link} data=${data} onWifi=${() => go('PUT', '/home-wifi', { on: true })} onDone=${() => setLink(null)} />`
     : editing ? html`<${PersonForm} person=${editing} servers=${servers} onSave=${save} onCancel=${() => { setErr(''); setEditing(null); }} />`
     : html`
@@ -63,7 +63,7 @@ export function PeoplePage({ servers }) {
     `}
     ${(editing || link) && err && html`<div class="err" role="alert">${err}</div>`}
     </section>
-    ${list && html`<${OtherPcs} onLink=${setLink} />`}`;
+    ${list && html`<${OtherPcs} onLink=${setLink} />`}</div>`;
 }
 
 function PersonForm({ person, servers, onSave, onCancel }) {
