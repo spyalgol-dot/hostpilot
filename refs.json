@@ -2,5 +2,6 @@
  "before": "main",
  "after": "claude/layout-fixes",
  "what": "pages",
- "items": "claude/item-pictures"
+ "items": "claude/item-pictures",
+ "run": 4
 }
