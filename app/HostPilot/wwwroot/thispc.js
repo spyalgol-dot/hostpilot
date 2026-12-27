@@ -20,6 +20,9 @@ export function ThisPcCard() {
         <span>Bring servers back when this PC restarts
           <small>HostPilot opens with Windows, as an icon by the clock, and starts the servers that were on. That happens once you've signed in to Windows.</small></span></label>
       ${pc.blocked && html`<div class="alert">Windows won't open HostPilot: it's switched off in Task Manager, under Startup apps. Turn it on there.</div>`}
+      <label class="check"><input type="checkbox" checked=${pc.notify} onChange=${e => save({ notify: e.target.checked })} />
+        <span>Tell me when something goes wrong
+          <small>A Windows notification when a server crashes, a backup fails or a drive is nearly full.</small></span></label>
       <label class="field" style="margin-top:14px"><span>Keep this PC awake</span>
         <select value=${pc.keepAwake} onChange=${e => save({ keepAwake: e.target.value })}>
           <option value="players">While someone plays on a Minecraft server</option>

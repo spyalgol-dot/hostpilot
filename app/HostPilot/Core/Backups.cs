@@ -162,6 +162,7 @@ public static class Backups
                 Prune(dir, s.Config.BackupKeep);
             }, ct);
             s.BackupCopyProblem = null;
+            Notices.Over($"copy:{s.Id}");
             log?.Report("The second copy is there too, checked.");
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
@@ -169,6 +170,7 @@ public static class Backups
             s.BackupCopyProblem = e.Message;
             log?.Report($"Couldn't make the second copy: {e.Message} The backup on this PC is fine.");
             s.AppendLog([$"[HostPilot] The backup is saved on this PC, but the second copy failed: {e.Message}"]);
+            Notices.CopyFailed(s, e.Message);
         }
         finally { s.CopyGate.Release(); }
     }

@@ -168,6 +168,13 @@ Add helpers the same way and pick what each may do and on which servers.
 
 When you shut Windows down, HostPilot saves and stops the servers first. Windows may show "Saving your servers" for a moment.
 
+## Warnings
+
+HostPilot shows a Windows notification when a server crashes, an automatic backup or its second copy fails, a server doesn't
+come back after a restart, or a drive with your servers has less than 2 GB left. Click it to open HostPilot. The same
+problem isn't repeated for hours. Turn them off under **Setup & extras** > **This PC**. With a Discord channel set for the
+server, failed backups are posted there too.
+
 ## When it lags
 
 While a Minecraft server runs, the top of **Overview** says whether it keeps up. When it doesn't, it says whose side it's on:

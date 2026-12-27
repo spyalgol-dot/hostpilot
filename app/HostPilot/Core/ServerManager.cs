@@ -60,6 +60,8 @@ public sealed class ServerManager
                 for (var i = 0; i < 90 && s.State == ServerState.Starting; i++) await Task.Delay(2000);
             }
             all.RemoveAll(s => s.IsRunning || s.Error == null); // no error: started, or someone stopped it meanwhile
+            if (second)
+                foreach (var s in all) Notices.Tell($"back:{s.Id}", $"{s.Config.Name} didn't come back", s.Error!, TimeSpan.Zero);
             if (all.Count == 0 || second) return;
             await Task.Delay(TimeSpan.FromSeconds(30));
         }
@@ -141,6 +143,7 @@ public sealed class ServerManager
             tick++;
             SystemInfo.SampleCpu();
             if (tick % 15 == 0 && ThisPc.ShouldStayAwake(AppSettings.Now.KeepAwake, _servers.Values)) ThisPc.StayAwake();
+            if (tick % 30 == 0) Notices.CheckDisks([Paths.Root, .. _servers.Values.Select(s => s.Dir)]);
             if (tick % 30 == 0)
                 foreach (var s in _servers.Values)
                 {

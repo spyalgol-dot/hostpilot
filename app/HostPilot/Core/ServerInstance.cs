@@ -470,6 +470,7 @@ public sealed partial class ServerInstance
             }
             var pcWentDown = PcEnding || !_stopRequested && EndedByWindows(code);
             if (!restart && !pcWentDown) MarkOn(false);
+            if (State == ServerState.Crashed && !pcWentDown) Notices.Crashed(this, restart);
         }
         AppendLog([$"[HostPilot] {(State == ServerState.Crashed ? Error : "Server stopped.")}"]);
         if (BotPlayer.ServerId == Id) BotPlayer.Stop(); // it comes back when the server runs again and someone joins
