@@ -104,6 +104,19 @@ final class Requests {
 				BuiltInRegistries.ITEM.keySet().stream().map(Identifier::toString).sorted().forEach(ids::add);
 				return ids;
 			}
+			case "sizes" -> { // how many go in one slot and how much use a tool takes; only where it isn't the usual 64 and none
+				var sizes = new JsonObject();
+				for (var item : BuiltInRegistries.ITEM) {
+					var stack = item.getDefaultInstance();
+					int max = stack.getMaxStackSize(), uses = stack.isDamageableItem() ? stack.getMaxDamage() : 0;
+					if (max == 64 && uses == 0) continue;
+					var a = new JsonArray();
+					a.add(max);
+					a.add(uses);
+					sizes.add(BuiltInRegistries.ITEM.getKey(item).toString(), a);
+				}
+				return sizes;
+			}
 			case "describe" -> { // panel's "give" preview: what would this item look like
 				return Json.view(Json.fromRaw(m.get("item")));
 			}
