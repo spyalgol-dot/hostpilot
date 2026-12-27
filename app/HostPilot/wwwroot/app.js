@@ -225,10 +225,10 @@ function NewGameServer({ game, picker, onClose, onCreated }) {
       <label class="field"><span>Players</span>
         <input type="number" min="1" max=${game.id === 'lobby' ? 500 : 64} value=${f.maxPlayers} onInput=${e => set('maxPlayers', +e.target.value)} /></label>
     </div>
-    ${game.id !== 'lobby' && html`<label class="field"><span>Password${game.needsPassword ? '' : ' (optional)'}</span>
+    ${game.id !== 'lobby' && !game.noPassword && html`<label class="field"><span>Password${game.needsPassword ? '' : ' (optional)'}</span>
       <input type="text" value=${f.password} maxlength="64" onInput=${e => set('password', e.target.value)} />
       <small>Friends type it when they join.${game.needsPassword ? ` ${game.name} needs one.` : ''}</small></label>`}
-    <p class="sub">${game.id === 'lobby' ? 'One address for several of your Minecraft servers. Friends join it and change servers in the game. After this you pick which servers are in it.' : html`HostPilot downloads the dedicated server with Valve's SteamCMD (no Steam account needed). It's a few GB, so the first download takes a while.`}</p>
+    <p class="sub">${game.id === 'lobby' ? 'One address for several of your Minecraft servers. Friends join it and change servers in the game. After this you pick which servers are in it.' : game.fromSite ? 'HostPilot downloads the server from the game\'s own site. It\'s a small download.' : html`HostPilot downloads the dedicated server with Valve's SteamCMD (no Steam account needed). It's a few GB, so the first download takes a while.`}</p>
     ${err && html`<div class="err" key="err">${err}</div>`}
     <div class="foot">
       <button class="btn ghost" onClick=${onClose}>Cancel</button>
@@ -286,7 +286,7 @@ function NewCustomServer({ game, picker, onClose, onCreated }) {
     <label class="field"><span>Where the server's files come from</span>
       <div class="seg">${SOURCES.map(([k, label]) => html`<button class=${f.source === k ? 'on' : ''} onClick=${() => set('source', k)}>${label}</button>`)}</div></label>
     ${f.source === 'steam' && html`<label class="field"><span>Steam app ID of the dedicated server</span>
-      <input type="number" min="1" value=${f.steamAppId} placeholder="Like 380870" onInput=${e => set('steamAppId', e.target.value)} />
+      <input type="number" min="1" value=${f.steamAppId} placeholder="Like 376030" onInput=${e => set('steamAppId', e.target.value)} />
       <small>Search the game's "Dedicated Server" on <a href="https://steamdb.info" target="_blank" rel="noreferrer">steamdb.info</a>. Downloaded with SteamCMD, free, no Steam account needed (a few games do need one).</small></label>`}
     ${f.source === 'folder' && html`<label class="field"><span>The server's folder</span>
       <input type="text" value=${f.folder} placeholder="D:\\Servers\\MyGame" onInput=${e => set('folder', e.target.value)} />
@@ -859,7 +859,11 @@ function GameSettings({ server, onJob }) {
         <label class="field"><span>Players</span>
           <input type="number" min="1" max=${server.game === 'lobby' ? 500 : server.game === 'custom' ? 256 : 64} value=${cfg('maxPlayers')} onInput=${e => set('maxPlayers', +e.target.value)} /></label>
       </div>
-      ${server.game !== 'lobby' && html`<label class="field"><span>Password</span>
+      ${server.takesRam && html`<label class="field"><span>Memory limit</span>
+        <select value=${cfg('ramMb')} onChange=${e => set('ramMb', +e.target.value)}>
+          ${[...new Set([2048, 3072, 4096, 6144, 8192, 12288, 16384, cfg('ramMb')])].sort((a, b) => a - b).map(mb => html`<option value=${mb}>${mb / 1024} GB</option>`)}</select>
+        <small>More players and mods need more. It counts from the next start.</small></label>`}
+      ${server.game !== 'lobby' && !server.noPassword && html`<label class="field"><span>Password</span>
         <input type="text" maxlength="64" value=${cfg('gamePassword') || ''} onInput=${e => set('gamePassword', e.target.value)} />
         <small>Friends type it when they join.</small></label>`}
       <${Check} checked=${cfg('autoRestart')} onChange=${v => set('autoRestart', v)} label="Restart automatically after a crash" hint="Up to 3 times in 10 minutes." />
@@ -867,7 +871,7 @@ function GameSettings({ server, onJob }) {
     ${config.custom && html`<${CustomCard} server=${server} custom=${config.custom} onSaved=${load} />`}
     <${HowFriendsJoin} server=${server} />
     <${DiscordCard} server=${server} />
-    ${server.steamAppId > 0 && html`<div class="card"><h3>Updates</h3>
+    ${server.canUpdate && html`<div class="card"><h3>Updates</h3>
       <p class="sub">When ${server.gameName} gets a patch, friends can't join until the server has it too.</p>
       <button class="btn" disabled=${up} title=${up ? 'Stop the server first' : ''} onClick=${update}><${Icon} name="download" /> Update ${server.gameName}</button>
     </div>`}
@@ -948,7 +952,9 @@ function ServerView({ server, lines, logBase, system, live, hist, chat, pcmds, u
           ${!up && s !== 'stopping' && html`<button class="btn primary big" onClick=${() => act('start')}><${Icon} name="play" size=${14} /> ${asleep ? 'Wake up' : 'Start'}</button>`}
         </div>
       </div>
-      ${(err || server.error) && html`<div class="alert">${err || server.error}</div>`}
+      ${server.needs && html`<div class="alert soft"><span class="grow">${server.needs.why}</span>
+        <a class="btn" href=${server.needs.url} target="_blank" rel="noopener">Get ${server.needs.name}</a></div>`}
+      ${(err || server.error && server.error !== server.needs?.why) && html`<div class="alert">${err || server.error}</div>`}
       <${JoinAsks} key=${server.id} server=${server} />
       <${SharedAlert} server=${server} goto=${setTab} />
       <${CrashBox} server=${server} onJob=${onJob} />
@@ -1223,7 +1229,7 @@ function App() {
         : html`<main class="main"><div class="empty">
             <img src="icon.png" alt="" width="88" height="88" />
             <h2>${servers.length ? 'Pick a server' : 'Host your first server'}</h2>
-            <p>Make a Minecraft server in a minute (Fabric, Paper, NeoForge and more), host Valheim, Palworld and more, set up any other game's server, or move in from Aternos, Realms or any other host.</p>
+            <p>Make a Minecraft server in a minute (Fabric, Paper, NeoForge and more), host Valheim, Palworld, Terraria, Rust and more, set up any other game's server, or move in from Aternos, Realms or any other host.</p>
             <div class="row" style="justify-content:center">
               <button class="btn primary big" onClick=${() => setDialog('new')}><${Icon} name="plus" /> New server</button>
               <button class="btn big" onClick=${() => setDialog('import')}><${Icon} name="download" /> Move a server in</button>

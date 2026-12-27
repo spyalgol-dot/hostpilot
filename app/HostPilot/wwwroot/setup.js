@@ -128,6 +128,6 @@ function DownloadsCard({ java, steamCmd }) {
   return html`<section class="card setup-card">
     <h3><${Icon} name="download" /> Downloads HostPilot handles for you</h3>
     <${Step} done=${java.length > 0}>Java for Minecraft${java.length ? `: version ${java.join(', ')} downloaded` : ''}. The right version comes down when a server needs it.</${Step}>
-    <${Step} done=${steamCmd}>SteamCMD, Valve's free server downloader, for Valheim, Palworld and the other games. No Steam account needed.</${Step}>
+    <${Step} done=${steamCmd}>SteamCMD, Valve's free server downloader, for Valheim, Palworld, Rust and the other games. No Steam account needed.</${Step}>
   </section>`;
 }

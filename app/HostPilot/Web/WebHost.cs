@@ -111,7 +111,7 @@ public static class WebHost
         api.MapGet("/free-port", (string? game) => mgr.FreePort(game));
         api.MapGet("/games", () => Games.All.Select(g => new
         {
-            id = g.Id, name = g.Name, defaultPort = g.DefaultPort, needsPassword = g.NeedsPassword, notes = g.Notes,
+            id = g.Id, name = g.Name, defaultPort = g.DefaultPort, needsPassword = g.NeedsPassword, noPassword = g.NoPassword, takesRam = g.TakesRam, fromSite = g.Download != null, notes = g.Notes,
             playitTunnel = g.PlayitTunnel, ports = g.PortsFor(g.DefaultPort).Select(p => new { offset = p.port - g.DefaultPort, proto = p.proto, what = p.what }),
         }));
         api.MapPost("/games/servers", (GameCreateRequest req) => Results.Ok(mgr.RunJob($"Create {req.Name}", async log =>
@@ -365,7 +365,7 @@ public static class WebHost
                 if (u.MaxPlayers is { } many && (many < 1 || many > most)) throw new InvalidOperationException($"Players must be between 1 and {most}.");
                 if (!Games.SafeText(u.GamePassword) || !Games.SafeText(u.Name)) throw new InvalidOperationException("Names and passwords can't contain quotes and must be 64 characters or fewer.");
                 var next = new GameSetup(server.Dir, u.Name?.Trim() ?? server.Config.Name, u.GamePort ?? server.Config.GamePort,
-                    u.GamePassword ?? server.Config.GamePassword, u.MaxPlayers ?? server.Config.MaxPlayers, server.Config.ConsolePort);
+                    u.GamePassword ?? server.Config.GamePassword, u.MaxPlayers ?? server.Config.MaxPlayers, server.Config.ConsolePort) { Secret = server.Config.ConsoleSecret, RamMb = u.RamMb ?? server.Config.RamMb };
                 if (server.Game.NeedsPassword && string.IsNullOrEmpty(next.Password)) throw new InvalidOperationException($"{server.Game.Name} needs a password.");
                 if (server.Game.Check(next) is { } bad) throw new InvalidOperationException(bad);
             }

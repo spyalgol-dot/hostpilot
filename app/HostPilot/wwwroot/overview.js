@@ -105,7 +105,7 @@ export function Overview({ server, live, hist, onJob, goto }) {
         <${Spark} points=${h.map(p => p.players)} max=${server.maxPlayers} color="var(--info)" /><//>
       <${Stat} icon="cpu" label="CPU" value=${up ? `${server.cpu}%` : '–'} sub="Of the whole PC">
         <${Spark} points=${h.map(p => p.cpu)} max=${100} /><//>
-      <${Stat} icon="memory" label="Memory" value=${up ? fmtGb(server.ramMb) : '–'} sub=${`Limit ${fmtGb(server.ramLimitMb)}`}>
+      <${Stat} icon="memory" label="Memory" value=${up ? fmtGb(server.ramMb) : '–'} sub=${server.ramLimitMb ? `Limit ${fmtGb(server.ramLimitMb)}` : 'Used by the game'}>
         <${Spark} points=${h.map(p => p.ram)} max=${server.ramLimitMb} color="var(--violet)" /><//>
       <${Stat} icon="ticks" label=${html`Ticks ${hp && html`<span class=${`hp-pill ${hp.level}`}>${hp.label}</span>`}`}
         value=${!perf ? '–' : perf.sprinting ? html`${new Intl.NumberFormat(undefined, { notation: 'compact' }).format(perf.tps)}<small> /s</small>` : html`${perf.tps}<small> / ${perf.target || 20}</small>`}

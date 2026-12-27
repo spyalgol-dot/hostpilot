@@ -64,7 +64,7 @@ public static partial class ProblemReport
         if (DiscordBot.Settings.Token is { Length: > 0 } bot) list.Add(new(bot, "<key>"));
         if (s == null) return list;
         var c = s.Config;
-        foreach (var secret in new[] { c.LinkToken, c.GamePassword, c.DiscordWebhook, c.MineskinKey }.Concat(c.InviteKeys.Values)) if (secret is { Length: > 0 }) list.Add(new(secret, "<key>"));
+        foreach (var secret in new[] { c.LinkToken, c.GamePassword, c.DiscordWebhook, c.MineskinKey, c.ConsoleSecret }.Concat(c.InviteKeys.Values)) if (secret is { Length: > 0 }) list.Add(new(secret, "<key>"));
         list.Add(new(c.Name, "<server>"));
         list.Add(new(Path.GetFileName(s.Dir), "<server>"));
         if (s.IsMinecraft) list.AddRange(PlayerDirectory.List(s).Select(p => p.Name).Concat(s.Players).Concat(c.Owners).Where(n => n.Length > 2)

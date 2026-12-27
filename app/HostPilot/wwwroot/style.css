@@ -168,6 +168,8 @@ kbd { font: 600 11px var(--font); padding: 1px 6px; border-radius: var(--r-xs); 
 .address.off { cursor: default; color: var(--warn); border-color: var(--warn-line); background: var(--warn-soft); padding-right: 10px; }
 .alert { margin-top: 12px; padding: 10px 14px; border-radius: var(--radius); background: var(--danger-soft); border: 1px solid var(--danger-line); color: var(--text); }
 .alert .btn { margin-left: 6px; }
+.alert.soft { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; background: var(--surface-2); border-color: var(--line); }
+.alert.soft .grow { flex: 1 1 260px; }
 .asks { margin-top: 12px; display: grid; gap: 8px; }
 .ask { display: flex; align-items: center; gap: 12px; padding: 10px 14px; border-radius: var(--radius); background: var(--accent-soft); border: 1px solid var(--line); }
 .ask small { display: block; color: var(--muted); }

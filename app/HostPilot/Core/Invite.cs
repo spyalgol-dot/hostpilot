@@ -164,6 +164,9 @@ public static partial class Invite
         "palworld" => "Choose Join Multiplayer Game, paste this in the address box at the bottom and connect.",
         "satisfactory" => "Open Server Manager, choose Add Server and fill in this address. The number after the colon is the port.",
         "enshrouded" => $"Choose Play, then Join, and look for \"{f.Name}\", or add it by this address.",
+        "terraria" => "Choose Multiplayer, then Join via IP, pick your character, type this address, then the port: the number after the colon.",
+        "zomboid" => "Choose Join, add a server with this address and the port after the colon, and make up a name and a password of your own for it.",
+        "rust" => $"Press F1, type client.connect {f.Address} and press Enter.",
         "7dtd" => "Choose Join a Game, then Connect to IP. The number after the colon is the port.",
         _ => "Join by address in the game. The number after the colon is the port.",
     };
