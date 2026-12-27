@@ -1,5 +1,8 @@
+import { execFileSync } from 'node:child_process';
+import { readdirSync } from 'node:fs';
+import { join } from 'node:path';
 // Item pictures with real games and mods: how many can be drawn, sheets of them, and giving a mod's item.
-import { api, bot, log, start, until, wait, window_ } from './lib.mjs';
+import { HOME, api, bot, log, start, until, wait, window_ } from './lib.mjs';
 const only = process.argv[2], V = '1.21.8';
 const made = async title => { // waits for a job by its title
   const j = await until(title, 420, async () => (await api('GET', '/state')).jobs.findLast(j => j.title === title && j.done));
@@ -20,6 +23,19 @@ const pack = async (name, loader, wanted, port) => {
   await made('Install modpack ' + name); return find(name);
 };
 let w;
+// What the files say about an item that couldn't be drawn: its models, as they are in the jars.
+function why(s, id) {
+  const home = HOME, [ns, name] = id.split(':');
+  const mods = join(home, 'servers', s.id, 'mods'), jars = [];
+  const walk = d => { try { for (const f of readdirSync(d, { withFileTypes: true })) f.isDirectory() ? walk(join(d, f.name)) : /\.(jar|zip)$/.test(f.name) && jars.push(join(d, f.name)); } catch { } };
+  walk(mods); walk(home);
+  if (name === 'barrier') for (const j of jars) { try { const t = execFileSync('unzip', ['-p', j, 'assets/minecraft/textures/item/barrier.png'], { stdio: ['ignore', 'pipe', 'ignore'] }); if (t.length) log('    BARRIER', j.slice(-40), t.length, t.subarray(0, 120).toString('hex')); } catch { } }
+  const read = path => { for (const j of jars) { try { const t = execFileSync('unzip', ['-p', j, path], { stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 1 << 26 }); if (t.length) return t; } catch { } } };
+  let next = `assets/${ns}/items/${name}.json`, out = [], first = read(next)?.toString();
+  if (first) { out.push(next + ' ' + first.replace(/\s+/g, ' ').slice(0, 500)); next = null; const m = /"(?:base|model)"\s*:\s*"([^"]+)"/.exec(first); if (m) next = m[1]; } else next = `${ns}:item/${name}`;
+  for (let i = 0; i < 4 && next; i++) { const [a, b] = next.includes(':') ? next.split(':') : ['minecraft', next], t = read(`assets/${a}/models/${b}.json`)?.toString(); out.push(next + ' ' + (t ?? 'NO FILE').replace(/\s+/g, ' ').slice(0, 600)); next = t && /"parent"\s*:\s*"([^"]+)"/.exec(t)?.[1]; if (/^(minecraft:)?(block\/block|builtin|item\/generated)/.test(next ?? '')) next = null; }
+  for (const l of out) log('    WHY', id, l);
+}
 async function sheet(s, name) {
   if (!s) return log('NO SERVER', name);
   const t = Date.now(), r = await api('GET', `/servers/${s.id}/items?lang=en`), took = Date.now() - t;
@@ -32,7 +48,7 @@ async function sheet(s, name) {
     if (x.ok && b > 90) good.push(id); else (no[space] ??= []).push(id.split(':')[1] + (x.ok ? '(empty)' : ''));
   } }));
   log('ITEMS', name, s.loader, s.mcVersion, r.items.length, 'items,', good.length, 'drawn; list', took, 'ms, all pictures', Date.now() - t2, 'ms;', r.note ?? '');
-  log('  by mod', JSON.stringify(by).slice(0, 1200)); for (const [k, v] of Object.entries(no)) log('  not drawn', k, v.length, v.slice(0, 40).join(' '));
+  log('  by mod', JSON.stringify(by).slice(0, 1200)); for (const [k, v] of Object.entries(no)) log('  not drawn', k, v.length, v.slice(0, 90).join(' ')), v.filter((_, n) => n % Math.ceil(v.length / 14) === 0).forEach(x => why(s, k + ':' + x.replace('(empty)', '')));
   log('  names', r.items.filter((_, n) => n % Math.ceil(r.items.length / 12) === 0).map(x => x[1]).join(' | '));
   // One big sheet: everything when it fits, else evenly from every mod.
   const per = 1260, spaces = Object.keys(by), pick = r.items.length <= per ? r.items : spaces.flatMap(sp => { const l = r.items.filter(x => x[0].startsWith(sp + ':')), n = Math.max(8, Math.floor(per * l.length / r.items.length)); return l.filter((_, k) => k % Math.max(1, Math.ceil(l.length / n)) === 0); }).slice(0, per);
@@ -44,8 +60,8 @@ async function sheet(s, name) {
 const cases = {
   async plain() {
     await sheet(await make('Plain', 'vanilla', V, 25570), 'plain-1.21.8');
-    await sheet(await make('Old', 'vanilla', '1.16.5', 25571), 'plain-1.16.5');
-    await sheet(await make('Oldest', 'vanilla', '1.12.2', 25572), 'plain-1.12.2');
+    await sheet(await make('Old', 'paper', '1.16.5', 25571), 'plain-1.16.5');
+    await sheet(await make('Oldest', 'paper', '1.12.2', 25572), 'plain-1.12.2');
     await sheet(await make('Newest', 'vanilla', '26.3', 25573), 'plain-26.3');
     const p = await make('Paper', 'paper', V, 25574);
     await api('POST', `/servers/${p.id}/resource-pack`, { project: 'faithful-32x', url: null, required: false, prompt: null }); await made('Resource pack for Paper');
@@ -67,7 +83,7 @@ const cases = {
     log('GAVE ONLINE:', (await inv()).includes(id) ? 'they have it' : 'NOT THERE');
     await w.run(`location.hash = '#${s.id}/players'`); await wait(2500); await w.run(`document.querySelector('.prow')?.click()`); await wait(2500); await w.shot('give-online');
     b.quit(); await wait(1500); await api('POST', `/servers/${s.id}/stop`); await until('Fabric is off', 90, async () => (await find('Fabric mods')).state === 'stopped');
-    log('give offline', other, JSON.stringify(await api('POST', `/servers/${s.id}/players/${uuid}/do`, { op: 'setSlot', slot: '5', item: { id: other, count: 2 } }).catch(e => e.message)).slice(0, 200));
+    log('give offline', other, JSON.stringify(await api('POST', `/servers/${s.id}/players/${uuid}/do`, { op: 'setSlot', where: 'inv', slot: 5, item: { id: other, count: 2 } }).catch(e => e.message)).slice(0, 200));
     log('GAVE OFFLINE:', (await inv()).includes(other) ? 'saved' : 'NOT THERE');
     await w.run(`location.hash = '#home'`); await wait(500); await w.run(`location.hash = '#${s.id}/players'`); await wait(2500); await w.run(`document.querySelector('.prow')?.click()`); await wait(2500); await w.shot('give-offline');
     await api('POST', `/servers/${s.id}/start`); await until('Fabric runs again', 300, async () => (await find('Fabric mods')).state === 'running'); await wait(2000);
