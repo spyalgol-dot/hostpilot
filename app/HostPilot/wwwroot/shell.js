@@ -2,7 +2,7 @@ import { html, useState, useEffect, useRef, useCallback } from './words.js';
 import { api } from './api.js';
 import { Icon } from './icons.js';
 import { memo, say, copy } from './ui.js';
-import { SrvIcon, STATE_TEXT, isMc, kindName, isUp } from './lib.js';
+import { SrvIcon, SrvMarks, STATE_TEXT, copyText, isMc, kindName, isUp } from './lib.js';
 
 // The frame around every page: a rail with the servers, a side menu for what is open, and the page itself.
 
@@ -49,9 +49,11 @@ export const waiting = s => s.state === 'crashed' || s.asks?.length > 0 || s.sen
 export const act = (server, what) => api('POST', `/servers/${server.id}/${what}`).catch(e => say(e.message, 'error'));
 
 const RailItem = memo(function RailItem({ s, active, unread, onPick }) {
-  const tip = `${s.name}: ${STATE_TEXT[s.state] || s.state}${s.state === 'running' ? `, ${s.players.length} playing` : ''}`;
+  const which = [copyText(s), s.twin && s.id].filter(Boolean).join(', ');
+  const tip = `${s.name}${which && ` (${which})`}: ${STATE_TEXT[s.state] || s.state}${s.state === 'running' ? `, ${s.players.length} playing` : ''}`;
   return html`<button class=${`rail-btn rail-server ${active ? 'on' : ''}`} aria-label=${tip} data-tip=${tip} aria-current=${active ? 'page' : undefined} onClick=${() => onPick(s.id)}>
     <${SrvIcon} server=${s} /><span class=${`dot ${s.state}`}></span>
+    ${s.copy ? html`<span class="rail-which"><${Icon} name="copy" size=${10} /></span>` : s.twin && html`<span class="rail-which">${s.twin}</span>`}
     ${waiting(s) ? html`<span class="rail-badge urgent" aria-label="Needs you">!</span>` : unread > 0 && html`<span class="rail-badge" aria-label=${`${unread} unread messages`}>${unread > 9 ? '9+' : unread}</span>`}
   </button>`;
 });
@@ -83,13 +85,12 @@ const Rail = memo(function Rail({ servers, selected, page, unread, onPage, onPic
 const NavItem = ({ id, label, icon, on, badge, urgent, onGo }) => html`<button class=${`nav-item ${on ? 'on' : ''}`} aria-current=${on ? 'page' : undefined} onClick=${() => onGo(id)}>
   <${Icon} name=${icon} size=${17} /><span class="grow">${label}</span>${badge > 0 && html`<span class=${`nav-badge ${urgent ? 'urgent' : ''}`}>${badge > 99 ? '99+' : badge}</span>`}</button>`;
 
-/** "Update ready", at the bottom of the side menu until it's installed. */
+/** "Update to v1.2.3", one row at the bottom of the side menu until it's installed. */
 export function UpdateCard({ update }) {
   if (!update.info?.available) return null;
   return html`<div class="update-card">
-    <b><${Icon} name="download" /> Update ready: v${update.info.available.version}</b>
-    <span class="sub">Servers keep running while HostPilot updates and restarts.</span>
-    <button class="btn primary block" disabled=${update.busy} onClick=${update.install}>${update.busy ? 'Updating…' : 'Install update'}</button>
+    <button class="btn primary block" disabled=${update.busy} title="Servers keep running while HostPilot updates and restarts." onClick=${update.install}>
+      <${Icon} name="download" size=${15} /> <span>${update.busy ? 'Updating…' : `Update to v${update.info.available.version}`}</span></button>
     ${update.err && html`<div class="err" key="err">${update.err}</div>`}
   </div>`;
 }
@@ -128,7 +129,7 @@ function Address({ server, onSetUp }) {
   const address = useAddress(server);
   if (server.lobby) return null;
   if (address === undefined) return html`<div class="side-address wait"></div>`;
-  if (!address) return html`<button class="side-address empty" onClick=${onSetUp}><${Icon} name="link" size=${15} /><span class="grow">Set up how friends join</span></button>`;
+  if (!address) return html`<button class="side-address unset" onClick=${onSetUp}><${Icon} name="link" size=${15} /><span class="grow">Set up how friends join</span></button>`;
   return html`<button class="side-address" title="Copy the address friends join with" onClick=${() => copy(address, () => say('Address copied. Send it to your friends.'))}>
     <span class="grow"><small>Address for friends</small><code>${address}</code></span><${Icon} name="copy" size=${15} /></button>`;
 }
@@ -147,6 +148,7 @@ function ServerMenu({ server, tab, unread, update, onTab, onOpen }) {
   return html`
     <div class="side-top">
       <div class="side-server"><${SrvIcon} server=${server} big /><div class="grow"><b title=${server.name} translate="no">${server.name}</b><small>${kindName(server)}</small></div></div>
+      <${SrvMarks} s=${server} />
       <div class="side-state"><span class=${`status ${server.state}`}><span class="status-dot"></span>${STATE_TEXT[server.state] || server.state}</span>
         ${isMc(server) && server.state === 'running' && html`<span class="sub">${server.players.length} of ${server.maxPlayers} playing</span>`}</div>
       <div class="side-power"><${Power} server=${server} /></div>

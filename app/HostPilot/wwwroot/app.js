@@ -3,6 +3,7 @@ import { api } from './api.js';
 import { loadPc } from './pc.js';
 import { Icon } from './icons.js';
 import { Asker, THEMES, setTheme, getTheme, mayLeave, readingTime, say, unsay, useNotes } from './ui.js';
+import { inOrder } from './order.js';
 import { STATE_TEXT, PageGuard, PageHead, RamSlider, isMc, isUp } from './lib.js';
 import { PAGES, Side, act, navFor, pagesOf, useUpdate } from './shell.js';
 import { Home } from './home.js';
@@ -252,8 +253,8 @@ function App() {
   const [missing, setMissing] = useState(0);
   const [menu, setMenu] = useState(false);       // the side menu, on a narrow window
   // Sorted once per change to the servers, not on every draw, so the menus see the same list between console lines.
-  const servers = useMemo(() => Object.values(state.servers).sort((a, b) => byName.compare(a.name, b.name)), [state.servers]);
-  const server = place.page ? null : state.servers[place.id] || null;
+  const servers = useMemo(() => inOrder(Object.values(state.servers), byName.compare), [state.servers]);
+  const server = place.page ? null : servers.find(s => s.id === place.id) || null;
   const tab = server && pagesOf(server).some(([k]) => k === place.tab) ? place.tab : 'overview';
   const page = place.page || (server || !state.online ? null : 'home'); // a server that's gone: back to Home
 
@@ -336,7 +337,7 @@ function App() {
         ...navFor(server).flatMap(([group, items]) => items.map(([k, label, icon, text]) => ({ label, hint: server.name, icon, run: () => setTab(k), keywords: `open ${group} ${text}` }))),
         ...(isMc(server) ? SECTIONS.map(([k, label, icon]) => ({ label: `Settings: ${label}`, hint: server.name, icon, keywords: 'change option', run: async () => { if (await setTab('settings')) openSection(k); } })) : []),
       ] : []),
-      ...servers.filter(x => x.id !== server?.id).map(x => ({ label: x.name, hint: `${STATE_TEXT[x.state] || x.state} · server`, icon: 'arrow', run: () => openServer(x.id), keywords: 'switch go server open' })),
+      ...servers.filter(x => x.id !== server?.id).map(x => ({ label: x.name, hint: x.twin ? `${STATE_TEXT[x.state] || x.state} · ${x.id}` : `${STATE_TEXT[x.state] || x.state} · server`, icon: 'arrow', run: () => openServer(x.id), keywords: 'switch go server open' })),
       { label: 'New server', icon: 'plus', run: () => open('new'), keywords: 'create make modpack custom game' },
       { label: 'Move a server in', icon: 'download', run: () => open('import'), keywords: 'import transfer migrate aternos realms host auto-mcs world backup zip' },
       { label: "Get a friend's world", icon: 'community', run: () => open('shared'), keywords: 'shared world host join code sync drive' },

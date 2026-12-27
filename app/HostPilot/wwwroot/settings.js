@@ -168,7 +168,7 @@ function RemoveCard({ server }) {
     <div class="row"><button class="btn danger-solid" disabled=${!stopped} onClick=${() => setOn(true)}>Delete server</button>
       ${!stopped && html`<span class="sub">Stop the server first.</span>`}</div>
     ${on && html`<${DangerConfirm} title="Delete this server" word=${server.name.trim().toLowerCase()} onClose=${() => setOn(false)}
-      body=${`${server.name} disappears from HostPilot and its folder goes to ${where}. Friends can't join it any more. Its backups are kept.`}
+      body=${`${server.name} disappears from HostPilot and its folder goes to ${where}. Friends can't join it any more. Its backups are kept.${server.twin ? ` You have more than one server with this name: this one's folder is ${server.id}.` : ''}`}
       go=${() => api('DELETE', `/servers/${server.id}`).then(() => say(`${server.name} is deleted.`)).catch(e => say(e.message, 'error'))} />`}
   </section>`;
 }

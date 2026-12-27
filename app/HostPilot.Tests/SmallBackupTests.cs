@@ -237,6 +237,7 @@ public sealed class SmallBackupTests : IDisposable
             var made = mgr.Get(id);
             Assert.Equal(name, made.Config.Name);
             Assert.False(made.Config.BackupLocked);
+            Assert.Equal("backup", ServerCopy.Kind(made.Id, made.Config));
             Assert.Equal("1.21.4", File.ReadAllText(Path.Combine(made.Dir, "server.jar")));
             Assert.Equal("mod", File.ReadAllText(Path.Combine(made.Dir, "mods", "a.jar")));
             Assert.Contains("motd=" + name, File.ReadAllText(Path.Combine(made.Dir, "server.properties")));

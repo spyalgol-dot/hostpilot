@@ -197,6 +197,7 @@ public sealed partial class ServerInstance
             Config.Owners,
             Config.Bot,
             BotPlaying = BotPlayer.ServerId == Id,
+            Copy = ServerCopy.Kind(Id, Config), Config.CopyOf,
             Icon = File.Exists(Path.Combine(Dir, "server-icon.png")) ? File.GetLastWriteTimeUtc(Path.Combine(Dir, "server-icon.png")).Ticks : 0,
         };
     }

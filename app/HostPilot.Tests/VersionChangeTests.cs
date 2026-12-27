@@ -131,6 +131,17 @@ public sealed class VersionChangeTests : IDisposable
         Assert.Equal("1.21.4", VersionChange.Oldest(_s)); // a world it can't read: then the server's own version
     }
 
+    [Theory]
+    [InlineData("smp-backup", "SMP", "backup")]
+    [InlineData("SMP - Copy", "SMP", "copy")]
+    [InlineData("smp_backup_2026", "SMP", "backup")]
+    [InlineData("smp - Kopie", "SMP", "copy")]
+    [InlineData("smp-2", "SMP", null)]
+    [InlineData("copycats", "Cats", null)] // a word with "copy" in it isn't one
+    [InlineData("backup-smp", "Backup SMP", null)] // its name says it already
+    public void TellsCopiesMadeByHandByTheirFolder(string folder, string name, string? kind) =>
+        Assert.Equal(kind, ServerCopy.Kind(folder, new ServerConfig { Name = name }));
+
     [Fact]
     public async Task CopiesAServerWithoutItsTiesToTheOutside()
     {
@@ -145,6 +156,7 @@ public sealed class VersionChangeTests : IDisposable
             Assert.False(Directory.Exists(Path.Combine(copy.Dir, "logs")) || Directory.Exists(Path.Combine(copy.Dir, ".hostpilot")));
             Assert.Equal((null, null, null), (copy.Config.LinkToken, copy.Config.DiscordWebhook, copy.Config.PublicAddress));
             Assert.Equal("Test two", copy.Props().Get("motd"));
+            Assert.Equal(("Test", "copy"), (copy.Config.CopyOf, ServerCopy.Kind(copy.Id, copy.Config)));
             Assert.NotEqual("secret", copy.Props().Get("rcon.password"));
             Assert.Equal(("Test", "token"), (_s.Config.Name, _s.Config.LinkToken));
             await Assert.ThrowsAsync<InvalidOperationException>(() => ServerCopy.RunAsync(mgr, _s, "test TWO", new Quiet()));
