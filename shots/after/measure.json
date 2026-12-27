@@ -72,17 +72,12 @@
   "elements": 551
  },
  "on-players 1000": {
-  "over": 21,
-  "wide": [
-   "DIV.inv-main",
-   "DIV.grid9",
-   "DIV.slot  ",
-   "DIV.slot  "
-  ],
+  "over": 0,
+  "wide": [],
   "small": {},
   "nav": "12 of 12",
   "gap": 32,
-  "elements": 373
+  "elements": 375
  },
  "on-friends 1000": {
   "over": 0,
@@ -274,7 +269,7 @@
   "small": {},
   "nav": "12 of 12",
   "gap": 40,
-  "elements": 373
+  "elements": 375
  },
  "on-friends 1200": {
   "over": 0,
@@ -442,7 +437,7 @@
   "small": {},
   "nav": "12 of 12",
   "gap": 40,
-  "elements": 481
+  "elements": 471
  },
  "on-console 1920": {
   "over": 0,
@@ -466,7 +461,7 @@
   "small": {},
   "nav": "12 of 12",
   "gap": 40,
-  "elements": 373
+  "elements": 375
  },
  "on-friends 1920": {
   "over": 0,
