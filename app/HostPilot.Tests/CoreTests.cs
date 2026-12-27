@@ -828,7 +828,13 @@ public class BotPlayerTests
 static class TestHome
 {
     [System.Runtime.CompilerServices.ModuleInitializer]
-    internal static void Init() => Environment.SetEnvironmentVariable("HOSTPILOT_HOME", Path.Combine(Path.GetTempPath(), "hostpilot-tests"));
+    internal static void Init()
+    {
+        Environment.SetEnvironmentVariable("HOSTPILOT_HOME", Path.Combine(Path.GetTempPath(), "hostpilot-tests"));
+        // Dozens of tests begin at once and some of them block a thread. On a small build machine the pool
+        // then has none left for the stand-in servers, which answer seconds late and fail a test at random.
+        ThreadPool.SetMinThreads(64, 64);
+    }
 }
 
 [Collection("Mojang")] // one stand-in for Mojang at a time
