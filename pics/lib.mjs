@@ -26,9 +26,14 @@ export function seed(folder, config, files = {}) {
   for (const [f, text] of Object.entries(files)) { fs.mkdirSync(path.dirname(path.join(dir, f)), { recursive: true }); fs.writeFileSync(path.join(dir, f), text); }
 }
 let app;
-export async function start() {
+export async function stop() {
+  spawn('taskkill', ['/pid', String(app.pid), '/T', '/F'], { stdio: 'ignore' });
+  await until('HostPilot is gone', 30, async () => { try { await fetch('http://127.0.0.1:9333/json'); return false; } catch { return true; } });
+  await wait(2000);
+}
+export async function start(home = HOME) {
   fs.mkdirSync(OUT, { recursive: true });
-  app = spawn(path.resolve('app/HostPilot.exe'), [], { stdio: 'ignore', env: { ...process.env, HOSTPILOT_HOME: HOME } });
+  app = spawn(path.resolve('app/HostPilot.exe'), [], { stdio: 'ignore', env: { ...process.env, HOSTPILOT_HOME: home } });
   app.on('exit', c => log('HostPilot ended with', c));
   await until('HostPilot answers', 60, () => api('GET', '/system'));
   await until('its window can be reached', 90, async () => (await fetch('http://127.0.0.1:9333/json')).ok);

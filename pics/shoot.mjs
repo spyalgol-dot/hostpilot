@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { api, bot, log, MEASURE, OUT, seed, start, until, wait, window_ } from './lib.mjs';
+import { spawn } from 'node:child_process';
+import { api, bot, log, MEASURE, OUT, seed, start, stop, until, wait, window_ } from './lib.mjs';
 const V = '1.21.8', mc = (name, loader, more = {}) => ({ name, loader, mcVersion: V, ramMb: 4096, ...more });
 const props = p => ({ 'server.properties': `server-port=${p}\nmotd=A Minecraft Server\nmax-players=20\nonline-mode=true\n` });
 seed('smp', mc('SMP', 'fabric'), props(25570)); seed('smp-2', mc('SMP', 'paper'), props(25571)); seed('smp-backup', mc('SMP', 'fabric'), props(25572));
@@ -36,7 +37,30 @@ try {
     }
   }
   fs.writeFileSync(path.join(OUT, 'measure.json'), JSON.stringify(found, null, 1));
+  // Other looks of Home and the Overview, at the middle size.
+  await w.size(1200, 800);
+  for (const theme of ['latte', 'linen', 'moss', 'obsidian']) {
+    await w.run(`document.documentElement.dataset.theme = '${theme}'; location.hash = '#home'`); await wait(1500); await w.shot('home-' + theme);
+    await w.run(`location.hash = '#${s.id}/overview'`); await wait(1500); await w.shot('overview-' + theme);
+  }
+  await w.run(`document.documentElement.dataset.theme = 'ember'; location.hash = '#home'`); await wait(800);
+  await w.run(`[...document.querySelectorAll('button')].find(b => b.textContent.trim() === 'List')?.click()`); await wait(800); await w.shot('home-list');
+  await w.run(`[...document.querySelectorAll('button')].find(b => b.textContent.trim() === 'Islands')?.click()`); await wait(800);
   for (const b of bots) b.quit?.();
-  await api('POST', `/servers/${s.id}/stop`);
+  await new Promise(ok => spawn('taskkill', ['/im', 'java.exe', '/F'], { stdio: 'ignore' }).on('exit', ok)); // a crash, as far as HostPilot can tell
+  for (const [i, ms] of [[1, 700], [2, 3000]]) { await wait(ms); await w.shot('home-crash-' + i); }
+  await w.run(`location.hash = '#${s.id}/overview'`); await wait(1200); await w.shot('overview-crash');
+  await api('POST', `/servers/${s.id}/stop`).catch(() => {});
+  w.ws.close(); await stop();
+  // And one with no servers at all.
+  await start(path.join(process.env.RUNNER_TEMP, 'hp-none')); await wait(4000);
+  const e = await window_(), none = {};
+  for (const [width, height] of [[1000, 700], [1200, 800], [1920, 1080]]) {
+    await e.size(width, height); await wait(500);
+    for (const name of ['home', 'people', 'bot', 'setup', 'look', 'about', 'new']) {
+      await e.run(`location.hash = '#${name}'`); await wait(900); none[`${name} ${width}`] = await e.run(MEASURE); await e.shot(`none-${name}-${width}`);
+    }
+  }
+  fs.writeFileSync(path.join(OUT, 'measure-none.json'), JSON.stringify(none, null, 1));
 } catch (e) { failed = 1; console.log(e.stack); }
 process.exit(failed);
