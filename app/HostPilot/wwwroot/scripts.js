@@ -73,8 +73,7 @@ export function ScriptsTab({ server }) {
   return html`<div class="scripts">
     <aside class="script-list">
       <div class="row" style="margin-bottom:10px"><b class="grow">Scripts</b>
-        <button class="btn primary small" onClick=${() => setGallery(true)}><${Icon} name="plus" size=${14} /> New</button></div>
-      ${list?.length === 0 && html`<p class="sub">None yet.</p>`}
+        <button class=${`btn small ${list?.length ? 'primary' : ''}`} onClick=${() => setGallery(true)}><${Icon} name="plus" size=${14} /> New</button></div>
       ${list?.map(s => html`<div class=${`script-item ${open?.file === s.file ? 'active' : ''}`}>
         <button class="script-open" onClick=${() => openFile(s.file)}>
           <span class=${`dot ${!s.enabled ? '' : s.errors.length ? 'crashed' : s.running ? 'running' : ''}`}></span>

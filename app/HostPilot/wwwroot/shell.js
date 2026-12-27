@@ -92,7 +92,7 @@ const NavItem = ({ id, label, icon, on, badge, urgent, onGo }) => html`<button c
 export function UpdateCard({ update }) {
   if (!update.info?.available) return null;
   return html`<div class="update-card">
-    <button class="btn primary block" disabled=${update.busy} title="Servers keep running while HostPilot updates and restarts." onClick=${update.install}>
+    <button class="btn block" disabled=${update.busy} title="Servers keep running while HostPilot updates and restarts." onClick=${update.install}>
       <${Icon} name="download" size=${15} /> <span>${update.busy ? 'Updating…' : `Update to v${update.info.available.version}`}</span></button>
     ${update.err && html`<div class="err" key="err">${update.err}</div>`}
   </div>`;

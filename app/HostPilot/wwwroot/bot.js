@@ -45,7 +45,7 @@ export function BotPage({ servers, onSetup }) {
 
   return html`<${PageHead} title="Bot player" text="An AI player that keeps you company, does what you ask in chat and builds its own base in between." />
     ${!mc.length ? html`<section class="card"><p class="sub" style="margin:0">Make a Minecraft server first, then the Bot can join it.</p></section>` : html`<section class="card">
-      <p class="sub">An AI player that does what you ask in chat and builds its own base in between. It runs as a tiny, minimized game on this PC, on the built-in graphics so your own game keeps the graphics card.</p>
+      <p class="sub">It runs as a tiny, minimized game on this PC, on the built-in graphics so your own game keeps the graphics card.</p>
       ${info && !info.installed ? html`<div class="conn-verdict warn">The Bot isn't set up on this PC. It comes from the Autopilot project (gradlew botLauncher).</div>` : html`
         <label class="field"><span>Plays on</span>
           <select value=${current?.id || ''} disabled=${!!busy} onChange=${e => pick(e.target.value)}>

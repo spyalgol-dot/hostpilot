@@ -92,7 +92,7 @@ export function FilesTab({ server }) {
       </div>
       ${err && html`<div class="err" key="err">${err}</div>`}
       <div class="ftable">
-        ${dir && html`<div class="frow" onClick=${() => setDir(crumbs.slice(0, -1).join('/'))}><span class="ficon">↩</span><span class="grow">..</span></div>`}
+        ${dir && html`<div class="frow"><span class="ficon">↩</span><button class="fname grow" onClick=${() => setDir(crumbs.slice(0, -1).join('/'))} title="Up one folder" aria-label="Up one folder">..</button></div>`}
         ${!entries && !err && html`<${Loading} rows=${6} />`}
         ${entries?.length === 0 && html`<p class="sub" style="padding:10px">Empty folder. Drop files here to upload them.</p>`}
         ${entries?.length > 0 && matches.length === 0 && html`<p class="sub" style="padding:10px">Nothing here matches "${find.trim()}".</p>`}

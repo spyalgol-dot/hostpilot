@@ -4,7 +4,7 @@ import { Backdrop, memo, ask, askText } from './ui.js';
 import { Icon } from './icons.js';
 import { ItemIcon, nameOf, useItems } from './items.js';
 import { GiveWindow } from './give.js';
-import { want, Loading, Nothing } from './lib.js';
+import { hue, want, Loading, Nothing } from './lib.js';
 
 // ---------- inventory grids ----------
 
@@ -132,9 +132,9 @@ function PlayerDetail({ server, player, live, dispatch, refreshList, giveNow }) 
 
   return html`<div class="pdetail">
     <div class="head-row">
-      <span class="avatar big">${player.name[0]?.toUpperCase()}</span>
+      <span class="avatar big" style=${`--h:${hue(player.name)}`}>${player.name[0]?.toUpperCase()}</span>
       <div><h2 style="margin:0" translate="no">${player.name}</h2>
-        <div class="sub">${online ? html`<span style="color:var(--accent)">● Online</span> · ${info.gamemode}${info.ping != null ? ` · ${info.ping} ms` : ''}` : 'Offline'}
+        <div class="sub">${online ? html`<span style="color:var(--good)">● Online</span> · ${info.gamemode}${info.ping != null ? ` · ${info.ping} ms` : ''}` : 'Offline'}
           ${player.op ? ' · op' : ''}${isOwner ? ' · owner' : ''}${player.banned ? ' · banned' : ''}</div></div>
     </div>
     ${online && html`<div class="chips">
@@ -264,9 +264,9 @@ const PlayerList = memo(function PlayerList({ list, online, selected, onPick }) 
     ${shown?.map(p => {
       const info = online.get(p.uuid);
       return html`<button key=${p.uuid} class=${`prow ${p.uuid === selected ? 'active' : ''}`} onClick=${() => onPick(p.uuid)}>
-        <span class="avatar">${p.name[0]?.toUpperCase()}</span>
+        <span class="avatar" style=${`--h:${hue(p.name)}`}>${p.name[0]?.toUpperCase()}</span>
         <span class="grow"><div translate="no">${p.name}${p.owner ? ' ★' : ''}</div>
-          <div class="meta">${info ? html`<span style="color:var(--accent)">online</span>${info.ping != null ? ` · ${info.ping} ms` : ''}${p.relayed ? html` · <span style="color:var(--warn)">relayed</span>` : ''}` : 'offline'}</div></span>
+          <div class="meta">${info ? html`<span style="color:var(--good)">online</span>${info.ping != null ? ` · ${info.ping} ms` : ''}${p.relayed ? html` · <span style="color:var(--warn)">relayed</span>` : ''}` : 'offline'}</div></span>
       </button>`;
     })}
     ${matches && matches.length > shown.length && html`<button class="btn ghost small" onClick=${() => setLimit(l => l + PLIST_PAGE)}>

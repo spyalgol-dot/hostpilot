@@ -79,7 +79,7 @@ const Row = memo(function Row({ s, unread, onOpen, onInvite }) {
     <td class="list-name"><button class="home-open" aria-label=${`Open ${s.name}`} onClick=${() => onOpen(s.id)} translate="no">${s.name}</button><small>${kindName(s)}</small><${SrvMarks} s=${s} /></td>
     <td><${StateText} s=${s} /></td>
     <td class="list-more">${up && isMc(s) ? html`${s.players.length} <small>of ${s.maxPlayers}</small>` : ''}</td>
-    <td class="list-more">${up ? memoryOf(s) : html`<small><${Note} s=${s} /></small>`}</td>
+    <td class="list-more">${up ? memoryOf(s) : s.state === 'crashed' || s.takesRam === false ? '' : html`<small><${Note} s=${s} /></small>`}</td>
     <td class="list-act"><span class="ways"><${Ways} s=${s} unread=${unread} onOpen=${onOpen} onInvite=${onInvite} /></span><${Power} server=${s} calm short /></td></tr>`;
 });
 

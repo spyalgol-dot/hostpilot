@@ -103,7 +103,7 @@ export function Overview({ server, live, hist, onJob, goto }) {
         <${Spark} points=${h.filter(p => p.tps != null).map(p => p.tps)} max=${perf?.sprinting ? 0 : perf?.target || 20} color=${LEVEL_COLOR[hp?.level] || 'var(--good)'} /><//>
       <${Stat} label="Memory" value=${html`${fmtGb(server.ramMb)} ${server.ramLimitMb > 0 && html`<small>of ${fmtGb(server.ramLimitMb)}</small>`}`}>
         <${Spark} points=${h.map(p => p.ram)} max=${server.ramLimitMb} color="var(--violet)" /><//>
-      <${Stat} label="Processor" value=${html`${server.cpu}% <small>of this computer</small>`}>
+      <${Stat} label="Processor" value=${html`${server.cpu}% <small>of this PC</small>`}>
         <${Spark} points=${h.map(p => p.cpu)} max=${100} color="var(--warn)" /><//>
     </div>`}
 
@@ -176,7 +176,7 @@ export function GameOverview({ server, hist, onJob, goto }) {
       <${Stat} label="Playing" value=${lobby ? html`${inside} <small>in all its servers</small>` : html`– <small>${server.gameName} doesn't say</small>`} />
       <${Stat} label="Memory" value=${fmtGb(server.ramMb)}>
         <${Spark} points=${h.map(p => p.ram)} max=${0} color="var(--violet)" /><//>
-      <${Stat} label="Processor" value=${html`${server.cpu}% <small>of this computer</small>`}>
+      <${Stat} label="Processor" value=${html`${server.cpu}% <small>of this PC</small>`}>
         <${Spark} points=${h.map(p => p.cpu)} max=${100} color="var(--warn)" /><//>
     </div>`}
     <div class=${`ov-grid ${lobby ? '' : 'even'}`}>

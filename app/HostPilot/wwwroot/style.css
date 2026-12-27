@@ -129,6 +129,7 @@ kbd { font: 600 11.5px var(--font); padding: 1px 6px; border-radius: var(--r-xs)
 .side-top { padding: 16px 14px 10px 6px; display: grid; gap: 12px; }
 .brand { padding: 2px 8px; font: 700 20px var(--display); letter-spacing: -.01em; }
 .jump { width: 100%; display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-radius: var(--r-sm); border: 1px solid var(--line); background: var(--bg); color: var(--muted); cursor: pointer; text-align: left; transition: border-color .12s, color .12s; }
+.jump .grow { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .jump:hover { border-color: var(--line-2); color: var(--text-2); }
 .side-server { display: flex; align-items: center; gap: 12px; min-width: 0; padding: 0 4px; }
 .side-server .srv-icon.big { width: 42px; height: 42px; border-radius: var(--radius); font-size: 20px; }
@@ -149,7 +150,7 @@ kbd { font: 600 11.5px var(--font); padding: 1px 6px; border-radius: var(--r-xs)
 .side-ver { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 0 8px; color: var(--muted); font-size: 12.5px; }
 .linkish { min-height: 24px; border: 0; padding: 0; background: none; color: var(--muted); cursor: pointer; font-size: 12.5px; text-decoration: underline; text-decoration-color: var(--line-2); text-underline-offset: 3px; }
 .linkish:hover { color: var(--text); text-decoration-color: currentColor; }
-.update-card .btn { min-width: 0; padding: 6px 10px; }
+.update-card .btn { min-width: 0; padding: 6px 10px; background: var(--accent-soft); border-color: var(--accent-line); } .update-card svg { color: var(--accent); }
 .update-card .btn span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .update-card .err { margin: 6px 4px 0; font-size: 12.5px; }
 .report-text { width: 100%; font: 12.5px/1.5 var(--mono); resize: vertical; }
@@ -231,6 +232,7 @@ a.btn { text-decoration: none; color: inherit; }
 .field { display: grid; gap: 8px; margin-bottom: 16px; }
 .field > span { color: var(--text-2); font-size: 12.5px; font-weight: 550; }
 .field small { color: var(--muted); }
+.second-copy { margin-top: 16px; }
 .look-lang { max-width: 320px; }
 input[type=text], input[type=number], input[type=time], select, textarea {
   background: var(--field); border: 1px solid var(--line-2); border-radius: var(--r-sm); padding: 7px 11px; width: 100%; transition: border-color .12s, box-shadow .12s; }
@@ -496,6 +498,7 @@ li.on .pal-icon { color: var(--accent); background: var(--accent-soft); }
 .home-up { display: grid; grid-template-columns: minmax(150px, 250px) minmax(0, 1fr); column-gap: 24px; align-items: center; padding: 20px 24px 20px 12px; border-radius: var(--r-lg); background: var(--surface); }
 .home-up > .isle { width: 100%; margin: -52px 0 -4px; align-self: end; }
 .home-up .home-open { font-size: 20px; line-height: 1.3; }
+.home-up > .home-body { max-width: 760px; }
 .up-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 12px 24px; margin: 16px 0; }
 .up-facts > div { min-width: 0; }
 .up-facts dt { color: var(--muted); font-size: 12.5px; }
@@ -510,10 +513,10 @@ li.on .pal-icon { color: var(--accent); background: var(--accent-soft); }
 .home-down:hover { background: var(--surface); }
 .home-down.crashed { border-color: var(--danger-line); }
 .home-down > .isle { width: 116px; margin: -8px; }
-.home-body.off { display: grid; align-content: space-between; height: 100%; }
+.home-body.off { display: grid; align-content: center; }
 .home-server .down-note { margin: 8px 0; }
 .home-down.crashed .down-note { color: var(--danger); font-weight: 600; }
-.home-down .home-actions { gap: 4px; margin-top: auto; }
+.home-down .home-actions { gap: 4px; } .home-down .ways { gap: 2px; }
 .list { width: 100%; border-collapse: collapse; }
 .list th { padding: 0 12px 8px; color: var(--muted); font-size: 12.5px; font-weight: 500; text-align: left; }
 .list td { height: 56px; padding: 8px 12px; border-top: 1px solid var(--line); font-variant-numeric: tabular-nums; }
@@ -645,12 +648,12 @@ input.short { width: 110px; flex: none; }
 .chart-dot { position: absolute; width: 8px; height: 8px; border-radius: 50%; transform: translate(-50%, -50%); box-shadow: 0 0 0 2px var(--surface); pointer-events: none; }
 .chart-x { position: relative; height: 16px; margin-top: 4px; font-size: 11.5px; color: var(--muted); }
 .chart-x span { position: absolute; transform: translateX(-50%); white-space: nowrap; }
-.figs { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 1px; background: var(--line); border: 1px solid var(--line); border-radius: var(--r-lg); overflow: hidden; }
+.figs { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 1px; background: var(--line); border: 1px solid var(--line); border-radius: var(--r-lg); overflow: hidden; }
 .fig { background: var(--surface); padding: 16px 20px 12px; min-width: 0; }
 .fig-name { display: flex; justify-content: space-between; gap: 8px; color: var(--muted); font-size: 12.5px; }
 .fig-name em { font-style: normal; } .fig-name em.good { color: var(--good); } .fig-name em.warn { color: var(--warn); }
 .fig-name em.bad { color: var(--danger); } .fig-name em.info { color: var(--info); }
-.fig b { display: block; margin-top: 4px; font: 650 28px/1.25 var(--display); font-variant-numeric: tabular-nums; }
+.fig b { display: block; margin-top: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font: 650 28px/1.25 var(--display); font-variant-numeric: tabular-nums; }
 .fig b small { font: 500 12.5px var(--font); color: var(--muted); }
 .rows { list-style: none; margin: 0; padding: 0; }
 .rows li { display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 6px 0; border-bottom: 1px solid var(--line); }
@@ -720,12 +723,12 @@ small.warn-text, .conn-option small.warn-text { color: var(--warn); }
 .inv-main { display: grid; gap: 12px; align-content: start; }
 .grid9 { display: grid; grid-template-columns: repeat(9, minmax(0, 44px)); gap: 4px; }
 /* Minecraft-style inventory slots stay dark in every theme, like the game's own. */
-.slot { width: 100%; max-width: 44px; aspect-ratio: 1; background: #1b1d22; border: 1px solid #353a44; border-radius: var(--r-xs); position: relative;
+.slot { width: 100%; max-width: 44px; aspect-ratio: 1; background: var(--field); border: 1px solid var(--line-2); border-radius: var(--r-xs); position: relative;
   display: grid; place-items: center; cursor: pointer; user-select: none; }
-.slot:hover { border-color: #565e6e; }
+.slot:hover { border-color: var(--muted); }
 .slot.sel { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-line); }
 .slot.ench .icon { filter: drop-shadow(0 0 3px #b07cff); }
-.slot .count { position: absolute; right: 3px; bottom: 1px; font-weight: 700; font-size: 12.5px; color: #fff; text-shadow: 1px 1px 0 #000; }
+.slot .count { position: absolute; right: 3px; bottom: 1px; font-weight: 700; font-size: 12.5px; color: var(--text); text-shadow: 0 0 2px var(--field), 0 0 2px var(--field), 1px 1px 0 var(--field); }
 .slot .dur { position: absolute; left: 6px; right: 6px; bottom: 4px; height: 3px; background: #000; }
 .slot .dur i { display: block; height: 100%; }
 .icon { pointer-events: none; }
@@ -846,7 +849,8 @@ small.warn-text, .conn-option small.warn-text { color: var(--warn); }
 textarea.code { flex: 1; min-height: 420px; font: 12.5px/1.5 var(--mono); resize: vertical; tab-size: 2; white-space: pre; }
 
 /* ---------- narrow windows ---------- */
-@media (max-width: 1100px) { .home-up { grid-template-columns: 170px minmax(0, 1fr); } .live { grid-template-columns: minmax(0, 1fr); } }
+@media (max-height: 820px) { .welcome > .isle { width: 230px; } .welcome-ways { grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); } }
+@media (max-width: 1100px) { .figs:has(.fig:nth-child(4)) { grid-template-columns: 1fr 1fr; } .home-down { grid-template-columns: 84px minmax(0, 1fr); } .home-down > .isle { width: 96px; margin: -6px; } .home-up { grid-template-columns: 170px minmax(0, 1fr); } .live { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 1040px) { .side { width: 212px; } .body { padding-left: 24px; padding-right: 24px; } }
 /* A low window: every page of a server still fits in the menu. */
 @media (max-height: 880px) {
