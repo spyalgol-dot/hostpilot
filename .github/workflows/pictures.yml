@@ -40,7 +40,8 @@ jobs:
         run: mkdir -p bot && cd bot && npm init -y > /dev/null && npm install mineflayer --no-audit --no-fund --ignore-scripts
       - name: Take the pictures
         if: steps.ref.outputs.ref != 'null'
-        run: node tool/pics/shoot.mjs ${{ matrix.side }}
+        run: node tool/pics/$(jq -r '.what' tool/refs.json).mjs ${{ matrix.side }}
+        shell: bash
       - name: What runs
         if: failure()
         run: Get-CimInstance Win32_Process | Where-Object { $_.Name -match 'HostPilot|webview2' } | ForEach-Object { "$($_.ProcessId) $($_.Name) $($_.CommandLine)" }
