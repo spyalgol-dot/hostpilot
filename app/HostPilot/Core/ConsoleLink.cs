@@ -20,7 +20,7 @@ public sealed partial class ConsoleLink : LinkSession, IDisposable
     readonly CancellationTokenSource _stop = new();
     readonly SemaphoreSlim _edit = new(1, 1), _nudge = new(0, 1);
     readonly Func<CancellationToken, Task<Func<string, CancellationToken, Task<string>>>> _connect;
-    readonly string _mc;
+    readonly string _mc, _dir;
     readonly bool _plugins;
     /// <summary>Items a moment before the latest look, and people who just left: a death empties the pockets before anyone can ask.</summary>
     readonly ConcurrentDictionary<string, (JsonObject inv, JsonObject ender, DateTime at)> _before = new();
@@ -44,6 +44,7 @@ public sealed partial class ConsoleLink : LinkSession, IDisposable
     internal ConsoleLink(ServerInstance s, Hub hub, Func<string, CancellationToken, Task<string>>? console) : base(null, s, hub)
     {
         _mc = s.Config.McVersion;
+        _dir = s.Dir;
         _plugins = ServerTypes.AddonDir(s.Config) == "plugins";
         _connect = console != null ? _ => Task.FromResult(console) : async ct =>
         {
@@ -358,8 +359,6 @@ public sealed partial class ConsoleLink : LinkSession, IDisposable
         switch (op)
         {
             case "settings": return null; // only the mod keeps a copy of these
-            case "items":
-                return new JsonArray((await Icons.MapAsync(_mc, ct)).Select(i => "minecraft:" + i.Key).Order(StringComparer.Ordinal).Select(i => (JsonNode)i).ToArray());
             case "describe":
                 return GameItem.View(GameItem.FromRaw(Item(m), _mc));
             case "complete": return await CompleteAsync((string?)m["text"] ?? "", ct);
@@ -594,7 +593,7 @@ public sealed partial class ConsoleLink : LinkSession, IDisposable
             from = _commands;
         }
         else from = (Next.GetValueOrDefault(before) ?? []).Concat(before.Contains(' ') || !Next.ContainsKey(before) || before == "gamemode" ? Players.Values.Select(p => p.Name).Order(StringComparer.OrdinalIgnoreCase) : []);
-        if (before.Split(' ') is ["give", _] && Json.ReadNode(Path.Combine(Icons.Dir(_mc), "icons.json")) is JsonObject known) from = known.Select(i => "minecraft:" + i.Key);
+        if (before.Split(' ') is ["give", _] && ItemArt.AtHand(_dir) is { } known) from = known;
         var a = new JsonArray();
         foreach (var s in from.Where(s => word.Length > 0 || before.Length > 0)
                      .Where(s => s.StartsWith(word, StringComparison.OrdinalIgnoreCase) || s.StartsWith("minecraft:") && s.AsSpan(10).StartsWith(word, StringComparison.OrdinalIgnoreCase)).Take(50))

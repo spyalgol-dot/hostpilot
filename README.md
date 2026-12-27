@@ -6,7 +6,7 @@ HostPilot checks for new versions itself and updates in one click; your servers 
 
 Host Minecraft servers for your friends from one desktop app: create Fabric, Paper, Purpur, NeoForge, Forge or
 Vanilla servers (or move one in from another host), run them detached with a live console, and, with the HostPilot
-Link mod, see and edit every player's inventory, ender chest, position and stats. HostPilot also hosts a few other games' dedicated servers, and friends
+Link mod, see and edit every player's inventory (with real item pictures, mods and resource packs included), ender chest, position and stats. HostPilot also hosts a few other games' dedicated servers, and friends
 can join over Tailscale or one of the free alternatives below.
 
 - `app/` .NET 8 desktop app (WPF + WebView2) with the backend built in
