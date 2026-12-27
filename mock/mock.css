@@ -189,3 +189,13 @@ html.bare .show { display: none; }
   .finds { flex-wrap: wrap; } .finds .field:first-child { flex: 1 0 100%; } .list .hide { display: none; } .show select { margin-left: 0; }
 }
 @media (prefers-reduced-motion: no-preference) { .btn, .item, .down, .nav button { transition: background .12s, border-color .12s; } .up > .island, .down > .island { transition: transform .18s ease-out; } .up:hover > .island, .down:hover > .island { transform: translateY(-4px); } }
+
+/* Small things seen in the pictures. */
+.item .tick svg { width: 12px; height: 12px; }
+.chip { display: inline-flex; align-items: center; justify-content: center; gap: 4px; white-space: nowrap; }
+.rows .hearts, .strip .lab em, .strip b small, .list td { white-space: nowrap; }
+.down { align-items: stretch; }
+.down > .island { align-self: center; }
+.down > div:last-child { align-self: end; }
+@media (max-width: 1100px) { .strip .lab em { display: none; } }
+@media (max-width: 860px) { .head > .grow { flex: 1 0 100%; } .head { gap: 12px; } .need { flex-wrap: wrap; } .need .grow { flex: 1 0 200px; } .down > div:last-child { align-self: start; } .rows .hearts { display: none; } }

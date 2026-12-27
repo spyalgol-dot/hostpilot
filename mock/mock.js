@@ -61,7 +61,7 @@ const overview = () => `${rail('survival')}${sideServer('Overview')}<main class=
     <button class="btn">${ic('copy')} <span class="addr">survival.playit.gg</span></button></header>
   <section class="panel strip">
     <div><span class="lab">Playing <em>Most today 5</em></span><b>3 <small>of 20</small></b>${line(wave(40, i => [0, .2, .2, .4, .4, .6, 1, 1, .8, .6][Math.floor(i / 4)]), 40, 1, 'var(--info)')}</div>
-    <div><span class="lab">Speed <em>Smooth</em></span><b>20 <small>of 20 a second</small></b>${line(wave(40, i => i === 17 ? .75 : .97), 40, 1, 'var(--good)')}</div>
+    <div><span class="lab">Speed <em>Smooth</em></span><b>20 <small>a second</small></b>${line(wave(40, i => i === 17 ? .75 : .97), 40, 1, 'var(--good)')}</div>
     <div><span class="lab">Memory</span><b>1.1 <small>of 2 GB</small></b>${line(wave(40, i => .3 + .25 * i / 40 + .06 * Math.sin(i)), 40, 1, 'var(--violet)')}</div>
     <div><span class="lab">Processor</span><b>6 <small>% of this PC</small></b>${line(wave(40, i => .22 + .14 * Math.sin(i * 1.7) + .1 * Math.sin(i * .6)), 40, 1, 'var(--warn)')}</div></section>
   <div class="two"><div class="stack">
@@ -121,6 +121,6 @@ document.addEventListener('click', e => {
   else if (b.dataset.amount) { const [i, a] = b.dataset.amount.split(',').map(Number); picked.set(i, a); go('give', 1); }
   else if ('give' in b.dataset) { given = true; go('give', 1); }
 });
-$('#theme').addEventListener('change', e => { document.documentElement.dataset.theme = e.target.value; go($('.app').dataset.view, 1); });
-window.mock = (v, theme) => { if (theme) { document.documentElement.dataset.theme = theme; $('#theme').value = theme; } go(v); };
+$('#theme').addEventListener('change', e => { document.documentElement.dataset.look = e.target.value; go($('.app').dataset.view, 1); });
+window.mock = (v, theme) => { if (theme) { document.documentElement.dataset.look = theme; $('#theme').value = theme; } go(v); };
 go('home');

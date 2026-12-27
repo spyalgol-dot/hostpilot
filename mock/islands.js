@@ -35,11 +35,11 @@ function build(id, look, R) {
   const L = LOOKS[look], small = R < 4;
   const wob = [r() * 6.28, r() * 6.28], edge = a => R * (1 + (small ? .04 : .1) * Math.sin(3 * a + wob[0]) + (small ? 0 : .06) * Math.sin(5 * a + wob[1]));
   const inside = (x, y) => { const d = Math.hypot(x + .5, y + .5), e = edge(Math.atan2(y, x)); return d <= e ? d / e : null; };
-  const N = Math.ceil(R) + 1, deep = R * 1.25;
+  const N = Math.ceil(R) + 1, deep = R * (small ? 1.7 : 1.25);
   const pondX = small ? 0 : Math.round(R * .45), pondY = small ? 0 : -Math.round(R * .15);
   for (let x = -N; x < N; x++) for (let y = -N; y < N; y++) {
     const d = inside(x, y); if (d === null) continue;
-    const depth = Math.max(1, Math.round(deep * Math.pow(1 - d, .72) + r() * (small ? .8 : 2.2)));
+    const depth = Math.max(1, Math.round(deep * Math.pow(1 - d, small ? 1 : .72) + r() * (small ? .5 : 2.2)));
     const wet = L.water && !small && Math.hypot(x - pondX - 1, y - pondY) < R * .42 + r() * .4;
     put(x, y, 0, wet ? 'water' : 'top');
     for (let z = 1; z <= depth; z++) put(x, y, -z, z <= (small ? 1 : 1 + Math.round(r() * .8 + .3)) ? 'soil' : 'rock');
@@ -58,8 +58,8 @@ function build(id, look, R) {
   if (small) { // the little one for menus: one clear thing on top
     if (look === 'snow' || look === 'fjord') { box(-1, -1, 1, 1, 1, 1, 'wood'); for (const [z, q] of [[2, 1], [3, 1], [4, 0]]) for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) if (Math.abs(a) + Math.abs(b) <= q) put(a - 1, b - 1, z, 'leaf'); }
     else if (look === 'desert') { box(-2, -2, 1, 3, 3, 1, 'wall'); box(-1, -1, 2, 1, 1, 1, 'roof'); put(0, 0, 1, 'light'); }
-    else if (look === 'works') { box(-2, -2, 1, 2, 2, 2, 'wall'); box(-2, -2, 3, 1, 1, 2, 'roof'); put(-1, -1, 1, 'light'); }
-    else if (look === 'town') { box(-2, -2, 1, 2, 2, 3, 'wall'); box(-2, -2, 4, 2, 2, 1, 'roof'); put(-1, -1, 2, 'light'); }
+    else if (look === 'works') { box(-2, -2, 1, 2, 2, 2, 'wall'); box(-2, -2, 3, 1, 1, 1, 'roof'); put(-1, -1, 1, 'light'); }
+    else if (look === 'town') { box(-2, -2, 1, 2, 2, 2, 'wall'); box(-2, -2, 3, 2, 2, 1, 'roof'); put(-1, -1, 2, 'light'); }
     else { box(-1, -1, 1, 1, 1, 1, 'wood'); box(-2, -2, 2, 2, 2, 2, 'leaf'); put(0, -1, 2, 'leaf'); put(-1, 0, 2, 'leaf'); }
     return at;
   }
@@ -129,7 +129,7 @@ export function island({ id, look, state = 'running', size = 'big', ground = '#2
   if (kept.has(key)) return kept.get(key);
   const R = size === 'small' ? 2.6 : 6.3, L = LOOKS[look], all = [...build(id, look, R).values()], g = rgb(ground);
   const draw = (list, s = state) => shapes(list, L, s, g, id).map(([c, d]) => `<path fill="${c}" stroke="${c}" d="${d}"/>`).join('');
-  const W = size === 'small' ? 4.3 : 18.5, H = size === 'small' ? 4.3 : 15.5, cy = size === 'small' ? -.95 : -.8;
+  const W = size === 'small' ? 5.5 : 18.5, H = size === 'small' ? 5.5 : 15.5, cy = size === 'small' ? -.6 : -.8;
   const rx = size === 'small' ? 0 : 16.6, ry = 4.9, oy = size === 'small' ? 0 : 2.6;
   let back = '', front = '', body;
   if (size !== 'small' && state === 'running') {
