@@ -1,1 +1,6 @@
-{ "before": "main", "after": "claude/layout-fixes", "what": "pages" }
+{
+ "before": "main",
+ "after": "claude/layout-fixes",
+ "what": "pages",
+ "items": "claude/item-pictures"
+}

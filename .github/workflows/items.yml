@@ -1,0 +1,51 @@
+name: items
+on:
+  push:
+    branches: [claude/pictures]
+    paths: ["pics/items.mjs", ".github/workflows/items.yml"]
+permissions:
+  contents: read
+jobs:
+  items:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [plain, fabric, forge]
+    steps:
+      - uses: actions/checkout@v4
+        with: { path: tool }
+      - id: ref
+        shell: bash
+        run: echo "ref=$(jq -r .items tool/refs.json)" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v4
+        with: { path: src, ref: "${{ steps.ref.outputs.ref }}" }
+      - uses: actions/setup-dotnet@v4
+        with: { dotnet-version: 8.0.x }
+      - uses: actions/setup-node@v4
+        with: { node-version: 24 }
+      - shell: bash
+        run: sed -i 's/const string LightArgs = "/&--remote-debugging-port=9333 --remote-allow-origins=* /' src/app/HostPilot/MainWindow.xaml.cs
+      - run: dotnet publish src/app/HostPilot -c Release -o app
+      - shell: bash
+        run: mkdir -p bot && cd bot && npm init -y > /dev/null && npm install mineflayer --no-audit --no-fund --ignore-scripts
+      - run: node tool/pics/items.mjs ${{ matrix.part }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "items-${{ matrix.part }}", path: out, if-no-files-found: ignore }
+  keep:
+    needs: items
+    if: always()
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { path: got, merge-multiple: true }
+      - run: |
+          rm -rf sheets && mkdir sheets && mv got/* sheets/ && rm -rf got
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add sheets && git commit -m "Item pictures of run ${{ github.run_number }}" && git pull --rebase && git push

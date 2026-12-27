@@ -2,7 +2,7 @@ name: pictures
 on:
   push:
     branches: [claude/pictures]
-    paths-ignore: ["shots/**", "README.md"]
+    paths-ignore: ["shots/**", "sheets/**", "README.md", "pics/items.mjs", ".github/workflows/items.yml"]
 permissions:
   contents: read
 jobs:
