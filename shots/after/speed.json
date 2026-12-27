@@ -1,0 +1,97 @@
+{
+ "start": {
+  "files": 15,
+  "sentKb": 80,
+  "codeKb": 196,
+  "firstPictureMs": 36,
+  "each": [
+   60,
+   28,
+   36,
+   28,
+   36
+  ]
+ },
+ "walk": {
+  "settingsAsked": 1
+ },
+ "idle, Home": {
+  "corePercent": 1.13,
+  "hostPilotOnly": 0.36,
+  "memoryMb": 122,
+  "hostPilotMb": 45,
+  "asked": 5,
+  "names": {
+   "/api/system": 5
+  }
+ },
+ "idle, Overview": {
+  "corePercent": 1.11,
+  "hostPilotOnly": 0.31,
+  "memoryMb": 105,
+  "hostPilotMb": 36,
+  "asked": 5,
+  "names": {
+   "/api/servers/survival/lag": 4,
+   "/api/servers/survival/performance?hours=24": 1
+  }
+ },
+ "idle, Scripts": {
+  "corePercent": 0.26,
+  "hostPilotOnly": 0.2,
+  "memoryMb": 80,
+  "hostPilotMb": 16,
+  "asked": 0,
+  "names": {}
+ },
+ "idle, Overview, minimised": {
+  "corePercent": 0.49,
+  "hostPilotOnly": 0.26,
+  "memoryMb": 52,
+  "hostPilotMb": 31,
+  "asked": 0,
+  "names": {}
+ },
+ "lines": {
+  "overview": {
+   "ms": 39,
+   "quietMs": 20
+  },
+  "files": {
+   "ms": 36,
+   "quietMs": 6
+  },
+  "settings": {
+   "ms": 38,
+   "quietMs": 6
+  },
+  "players": {
+   "ms": 29,
+   "quietMs": 5
+  },
+  "backups": {
+   "ms": 30,
+   "quietMs": 5
+  },
+  "console": {
+   "ms": 410,
+   "quietMs": 5
+  }
+ },
+ "chat": {
+  "lines": 273,
+  "elements": 714,
+  "openMs": 41,
+  "twentyMoreMs": 216
+ },
+ "idle, Home, at the end": {
+  "corePercent": 0.51,
+  "hostPilotOnly": 0.1,
+  "memoryMb": 102,
+  "hostPilotMb": 36,
+  "asked": 2,
+  "names": {
+   "/api/system": 2
+  }
+ }
+}
