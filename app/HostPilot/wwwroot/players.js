@@ -227,13 +227,14 @@ function PlayerDetail({ server, player, live, dispatch, refreshList }) {
   };
 
   const selItem = sel && (sel.where === 'ender' ? ender : inv)?.[sel.slot];
-  const canEdit = server.linked;
+  // Someone away has their items in their save file: changed there while the server is off (`looking` says when not).
+  const canEdit = online ? server.linked : !!inv && !detail?.looking;
 
   return html`<div class="pdetail">
     <div class="head-row">
       <span class="avatar big">${player.name[0]?.toUpperCase()}</span>
       <div><h2 style="margin:0">${player.name}</h2>
-        <div class="sub">${online ? html`<span style="color:var(--accent)">● Online</span> · ${info.gamemode} · ${info.ping} ms` : 'Offline'}
+        <div class="sub">${online ? html`<span style="color:var(--accent)">● Online</span> · ${info.gamemode}${info.ping != null ? ` · ${info.ping} ms` : ''}` : 'Offline'}
           ${player.op ? ' · op' : ''}${isOwner ? ' · owner' : ''}${player.banned ? ' · banned' : ''}</div></div>
     </div>
     ${online && html`<div class="chips">
@@ -256,7 +257,7 @@ function PlayerDetail({ server, player, live, dispatch, refreshList }) {
       <button class="btn danger" onClick=${() => { const r = prompt(`Kick ${player.name}? Reason:`, 'Kicked by the server owner.'); if (r !== null) run({ op: 'kick', reason: r }, 'Kicked.'); }}>Kick</button>
     </div>`}
     <div class="row" style="margin-top:8px">
-      <button class="btn" onClick=${toggleOwner}>${isOwner ? 'Remove owner' : 'Make owner'}</button>
+      ${!server.fromConsole && html`<button class="btn" onClick=${toggleOwner}>${isOwner ? 'Remove owner' : 'Make owner'}</button>`}
       ${server.state === 'running' && html`
         <button class="btn" onClick=${() => list(player.op ? 'deop' : 'op')}>${player.op ? 'Remove op' : 'Make op'}</button>
         <button class="btn" onClick=${() => list(player.whitelisted ? 'unwhitelist' : 'whitelist')}>${player.whitelisted ? 'Remove from whitelist' : 'Whitelist'}</button>
@@ -270,6 +271,7 @@ function PlayerDetail({ server, player, live, dispatch, refreshList }) {
         <span class="spacer"></span>
         ${canEdit && inv && html`<button class="btn" onClick=${() => setGive(true)}>+ Give item</button>`}</div>
       ${detail?.note && !inv && html`<p class="sub">${detail.note}</p>`}
+      ${!online && inv && detail?.looking && html`<p class="sub" style="margin-top:-4px">${detail.looking}</p>`}
       ${!detail && !err && html`<p class="sub">Loading…</p>`}
       ${inv && html`<${Inventory} mc=${mc} inv=${inv} ender=${ender} sel=${sel} setSel=${setSel} move=${move} readOnly=${!canEdit} />`}
       ${inv && canEdit && html`<p class="sub" style="margin:10px 0 0">Drag items between slots (including into the ender chest). Click one to change or remove it.</p>`}
@@ -363,7 +365,7 @@ const PlayerList = memo(function PlayerList({ list, online, selected, onPick }) 
       return html`<button key=${p.uuid} class=${`prow ${p.uuid === selected ? 'active' : ''}`} onClick=${() => onPick(p.uuid)}>
         <span class="avatar">${p.name[0]?.toUpperCase()}</span>
         <span class="grow"><div>${p.name}${p.owner ? ' ★' : ''}</div>
-          <div class="meta">${info ? html`<span style="color:var(--accent)">online</span> · ${info.ping} ms${p.relayed ? html` · <span style="color:var(--warn)">relayed</span>` : ''}` : 'offline'}</div></span>
+          <div class="meta">${info ? html`<span style="color:var(--accent)">online</span>${info.ping != null ? ` · ${info.ping} ms` : ''}${p.relayed ? html` · <span style="color:var(--warn)">relayed</span>` : ''}` : 'offline'}</div></span>
       </button>`;
     })}
     ${matches && matches.length > shown.length && html`<button class="btn ghost small" onClick=${() => setLimit(l => l + PLIST_PAGE)}>
@@ -384,7 +386,7 @@ export function Players({ server, live, dispatch }) {
   const player = list?.find(p => p.uuid === selected);
   return html`<div class="players">
     <div class="plist">
-      ${!server.linkSupported && html`<p class="sub">Live inventories and full player control need a Fabric 26.3 server. You can still op, ban and whitelist here.</p>`}
+      ${!server.linkSupported && html`<p class="sub">Minecraft versions before 1.13 can't tell HostPilot what players carry. You can still op, ban and whitelist here.</p>`}
       ${server.linkSupported && !server.linked && server.state === 'running' && html`<p class="sub">Connecting to the server…</p>`}
       ${err && html`<div class="err" key="err">${err}</div>`}
       ${list?.length === 0 && html`<p class="sub">Nobody has joined yet.</p>`}

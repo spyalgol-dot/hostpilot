@@ -88,7 +88,7 @@ export function ChatTab({ server, chat, commands, dispatch }) {
       <div class="chat-log" ref=${box} role="log" aria-live="polite"
         onScroll=${e => { const b = e.target; stick.current = b.scrollHeight - b.scrollTop - b.clientHeight < 60; if (stick.current) setUnseen(0); }}>
         ${lines.length === 0 && html`<div class="chat-empty"><${Icon} name=${filter === 'commands' ? 'console' : 'chat'} size=${28} />
-          <p>${q ? `Nothing matches “${find}”.` : !server.linkSupported && (filter === 'commands' || filter === 'whisper') ? 'These only show on a Fabric 26.3 server.' : filter === 'commands' ? 'Commands players type show up here.' : filter === 'whisper' ? 'Private messages (/msg, /tell, /w) show up here.' : server.linked || !server.linkSupported ? 'No messages yet. Say hi!' : 'Chat shows up once the server is running with HostPilot Link.'}</p></div>`}
+          <p>${q ? `Nothing matches “${find}”.` : !server.linkSupported && (filter === 'commands' || filter === 'whisper') ? 'This server is too old to show these.' : filter === 'commands' ? server.fromConsole && !['paper', 'purpur'].includes(server.loader) ? 'Commands show up here when the server writes them down. Paper and Purpur write down every one.' : 'Commands players type show up here.' : filter === 'whisper' ? 'Private messages (/msg, /tell, /w) show up here.' : server.linked || !server.linkSupported ? 'No messages yet. Say hi!' : 'Chat shows up once the server is running.'}</p></div>`}
         ${rows}
       </div>
       ${unseen > 0 && html`<button class="jump-latest" onClick=${toBottom}><${Icon} name="download" size=${14} /> ${unseen} new message${unseen === 1 ? '' : 's'}</button>`}

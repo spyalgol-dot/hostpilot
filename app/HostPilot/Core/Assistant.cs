@@ -5,11 +5,14 @@ namespace HostPilot.Core;
 
 /// <summary>
 /// The assistant in the panel: answers questions about hosting and about the host's own servers, with the server's
-/// settings and recent console in view, using the free local AI (Ollama). Nothing leaves this PC.
+/// settings and recent console in view, using the free local AI (Ollama). Nothing leaves this PC. It can also offer
+/// to do things (<see cref="AssistantActions"/>), which happen only after the host says yes.
 /// </summary>
 public static class Assistant
 {
     public sealed record Message(string Role, string Content);
+    /// <summary>What the assistant says, and what it offers to do about it.</summary>
+    public sealed record Answer(string Reply, AssistantActions.Offer? Offer = null);
     sealed class Saved { public string? Model { get; set; } }
 
     static string SettingsFile => Path.Combine(Paths.Root, "assistant.json");
@@ -43,14 +46,19 @@ public static class Assistant
         Answer briefly and practically, in plain words, as steps when there are steps. Use the server details and
         console lines you are given. If you aren't sure of a fact, like a game's exact port or command-line flags,
         say so and suggest checking the game's own server guide. Never invent settings HostPilot doesn't have.
+        You can't do anything yourself except through the offer tool, when you have it; never say that you have done something.
         """;
 
     /// <summary>Asks the local AI; server (optional) adds that server's settings and recent console, crash adds its latest crash report.</summary>
-    public static async Task<string> AskAsync(List<Message> messages, ServerInstance? server, bool crash, CancellationToken ct = default)
+    public static async Task<Answer> AskAsync(List<Message> messages, ServerInstance? server, bool crash, CancellationToken ct = default)
     {
         var talk = (messages ?? []).Where(m => m.Role is "user" or "assistant" && !string.IsNullOrWhiteSpace(m.Content))
             .TakeLast(12).Select(m => new Message(m.Role, m.Content.Length > 2000 ? m.Content[..2000] : m.Content)).ToList();
         if (talk.Count == 0 || talk[^1].Role != "user") throw new InvalidOperationException("Ask something first.");
+
+        // "Restart the server" needs no AI: instant, and it works before one is set up.
+        var asked = talk[^1].Content;
+        if (server != null && AssistantActions.FromWords(asked, server.Config.Name) is { } act) return await OfferAsync(server, act, ct);
 
         var status = await LocalAi.StatusAsync();
         if (!status.Installed) throw new InvalidOperationException("The assistant needs the free AI on this PC. Set it up on the Setup page (one click).");
@@ -70,18 +78,43 @@ public static class Assistant
             ["keep_alive"] = "5m",
             ["options"] = new JsonObject { ["num_ctx"] = 8192, ["temperature"] = 0.3, ["num_predict"] = 700 },
         };
+        if (server != null && AssistantActions.MayOffer(asked)) body["tools"] = AssistantActions.Tools();
         if (!await OneAtATime.WaitAsync(TimeSpan.FromSeconds(30), ct)) throw new InvalidOperationException("The assistant is still answering. Try again in a moment.");
         try
         {
-            using var res = await Client.PostAsync($"{ScriptAi.BaseUrl}/api/chat", new StringContent(body.ToJsonString(), Encoding.UTF8, "application/json"), ct);
-            var text = await res.Content.ReadAsStringAsync(ct);
-            var reply = Json.ParseOrNull(text);
-            if (!res.IsSuccessStatusCode) throw new InvalidOperationException($"The AI couldn't answer: {(string?)reply?["error"] ?? res.ReasonPhrase}.");
-            return ((string?)reply?["message"]?["content"])?.Trim() is { Length: > 0 } answer ? answer : "I don't have an answer for that.";
+            for (var plain = !body.ContainsKey("tools"); ; plain = true)
+            {
+                if (plain) body.Remove("tools");
+                using var res = await Client.PostAsync($"{ScriptAi.BaseUrl}/api/chat", new StringContent(body.ToJsonString(), Encoding.UTF8, "application/json"), ct);
+                var text = await res.Content.ReadAsStringAsync(ct);
+                var reply = Json.ParseOrNull(text);
+                if (!res.IsSuccessStatusCode)
+                {
+                    // Not every model can pick actions; those that can't still answer questions.
+                    if (!plain) continue;
+                    throw new InvalidOperationException($"The AI couldn't answer: {(string?)reply?["error"] ?? res.ReasonPhrase}.");
+                }
+                var said = ((string?)reply?["message"]?["content"])?.Trim() ?? "";
+                if (!plain && AssistantActions.FromAi(reply?["message"]) is { } picked)
+                {
+                    var offer = await OfferAsync(server!, picked, ct);
+                    return said.Length > 0 ? offer with { Reply = said } : offer;
+                }
+                if (said.Length > 0) return new(said);
+                if (plain) return new("I don't have an answer for that.");
+            }
         }
         catch (TaskCanceledException) when (!ct.IsCancellationRequested) { throw new InvalidOperationException("The AI took too long. A smaller model answers faster (Setup page)."); }
         catch (HttpRequestException) { throw new InvalidOperationException("The free AI stopped answering. Open the Setup page to start it again."); }
         finally { OneAtATime.Release(); }
+    }
+
+    /// <summary>The offer in words, or why it can't be done as the answer.</summary>
+    static async Task<Answer> OfferAsync(ServerInstance s, AssistantActions.Act act, CancellationToken ct)
+    {
+        try { return new("I can do that. Shall I?", await AssistantActions.OfferAsync(s, act, ct)); }
+        catch (InvalidOperationException e) { return new(e.Message); }
+        catch (HttpRequestException) { return new("I can't reach Modrinth right now. Is this PC online?"); }
     }
 
     /// <summary>What the AI is told about the server: its settings, the last console lines, and the latest crash report if asked.</summary>

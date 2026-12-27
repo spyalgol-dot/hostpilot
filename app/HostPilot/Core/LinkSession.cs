@@ -10,7 +10,7 @@ namespace HostPilot.Core;
 /// The live connection from one server's HostPilot Link mod. Keeps the latest state of every online
 /// player (position, inventory, ender chest, stats) and forwards edits from the panel.
 /// </summary>
-public sealed class LinkSession
+public class LinkSession
 {
     public sealed class Player
     {
@@ -22,9 +22,9 @@ public sealed class LinkSession
         public JsonObject? Stats { get; set; }
     }
 
-    readonly WebSocket _ws;
-    readonly ServerInstance _server;
-    readonly Hub _hub;
+    readonly WebSocket? _ws; // none for a ConsoleLink, which asks the server's console instead
+    protected readonly ServerInstance _server;
+    protected readonly Hub _hub;
     readonly SemaphoreSlim _send = new(1, 1);
     readonly ConcurrentDictionary<long, TaskCompletionSource<JsonNode?>> _pending = new();
     long _nextId;
@@ -35,7 +35,7 @@ public sealed class LinkSession
     public double Tps { get; private set; }
     public JsonObject? Perf { get; private set; }
 
-    public LinkSession(WebSocket ws, ServerInstance server, Hub hub)
+    public LinkSession(WebSocket? ws, ServerInstance server, Hub hub)
     {
         _ws = ws;
         _server = server;
@@ -48,7 +48,7 @@ public sealed class LinkSession
         var msg = new MemoryStream();
         try
         {
-            while (_ws.State == WebSocketState.Open)
+            while (_ws!.State == WebSocketState.Open)
             {
                 var r = await _ws.ReceiveAsync(buf, ct);
                 if (r.MessageType == WebSocketMessageType.Close) break;
@@ -66,7 +66,11 @@ public sealed class LinkSession
         }
     }
 
-    void Handle(JsonObject m)
+    /// <summary>A player by id or name, for events that only carry one of them.</summary>
+    public virtual Player? Known(string uuid, string name) =>
+        Players.GetValueOrDefault(uuid) ?? Players.Values.FirstOrDefault(p => string.Equals(p.Name, name, StringComparison.OrdinalIgnoreCase));
+
+    protected void Handle(JsonObject m)
     {
         switch ((string?)m["t"])
         {
@@ -140,7 +144,7 @@ public sealed class LinkSession
     }
 
     /// <summary>Ask the mod to do something; it answers on the server thread within a tick or two.</summary>
-    public async Task<JsonNode?> RequestAsync(JsonObject request, CancellationToken ct = default)
+    public virtual async Task<JsonNode?> RequestAsync(JsonObject request, CancellationToken ct = default)
     {
         var id = Interlocked.Increment(ref _nextId);
         request["id"] = id;
@@ -148,7 +152,7 @@ public sealed class LinkSession
         _pending[id] = tcs;
         var bytes = Encoding.UTF8.GetBytes(request.ToJsonString());
         await _send.WaitAsync(ct);
-        try { await _ws.SendAsync(bytes, WebSocketMessageType.Text, true, ct); }
+        try { await _ws!.SendAsync(bytes, WebSocketMessageType.Text, true, ct); }
         finally { _send.Release(); }
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
         await using (timeout.Token.Register(() => tcs.TrySetException(new InvalidOperationException("The server didn't answer in time."))))

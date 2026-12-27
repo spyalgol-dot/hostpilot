@@ -96,7 +96,7 @@ function AutoMcs({ onStarted, onErr }) {
     ${found?.map(s => html`<div class="list-item">
       <div class="grow"><b>${s.name}</b>
         <div class="sub">${TYPES[s.type] || s.type} ${s.version}${s.ramGb ? ` · ${s.ramGb} GB` : ''}
-          ${s.type !== 'fabric' && html` <span class="badge">no live inventories or Bot</span>`}
+          ${s.type !== 'fabric' && html` <span class="badge">no Bot</span>`}
           ${s.running && html` <span class="badge warn">running in Auto-MCS</span>`}</div></div>
       <button class="btn" disabled=${s.running} title=${s.running ? 'Stop it in Auto-MCS first' : ''} onClick=${() => go(s)}>Import</button></div>`)}`;
 }

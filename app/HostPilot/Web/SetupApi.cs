@@ -53,9 +53,11 @@ public static class SetupApi
         api.MapPost("/assistant", (AskRequest req, CancellationToken ct) => Try(async () =>
         {
             var s = string.IsNullOrEmpty(req.Server) ? null : mgr.Get(req.Server);
-            var reply = await Assistant.AskAsync(req.Messages ?? [], s, req.About == "crash", ct);
-            return Results.Ok(new { reply });
+            return Results.Ok(await Assistant.AskAsync(req.Messages ?? [], s, req.About == "crash", ct)); // reply, and maybe an offer
         }));
+        // The host said yes to an offer: it's checked again and done.
+        api.MapPost("/assistant/do", (DoRequest req, CancellationToken ct) => Try(async () =>
+            Results.Ok(await AssistantActions.RunAsync(mgr, mgr.Get(req.Server), new(req.Do, req.Name, req.Value), ct))));
         api.MapPost("/setup/bot-folder", (PathRequest req) => Try(() =>
         {
             var dir = Setup.UseBotFolder(req.Path);
@@ -92,4 +94,5 @@ public static class SetupApi
 }
 
 public sealed record ModelRequest(string Model);
+public sealed record DoRequest(string Server, string Do, string? Name, string? Value);
 public sealed record AskRequest(List<Assistant.Message>? Messages, string? Server, string? About);

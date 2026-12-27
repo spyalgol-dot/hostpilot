@@ -228,8 +228,8 @@ public static class WebHost
         {
             if (!PlayerLines.IsName(player)) throw new InvalidOperationException("That isn't a player name.");
             if (BotPlayer.ServerId is not { } id || mgr.All.FirstOrDefault(o => o.Id == id) is not { } s) return Results.NotFound();
-            if (BotPlayer.Locate(s, player) is { } at) return Results.Ok(at);
-            if (s.Link != null || !s.Players.Contains(player, StringComparer.OrdinalIgnoreCase)) return Results.NotFound();
+            if (s.Link is not ConsoleLink && BotPlayer.Locate(s, player) is { } at) return Results.Ok(at);
+            if (s.Link is not (null or ConsoleLink) || !s.Players.Contains(player, StringComparer.OrdinalIgnoreCase)) return Results.NotFound();
             return await BotPlayer.LocateByConsoleAsync(s, player) is { } found ? Results.Ok(found) : Results.NotFound();
         }));
         api.MapPut("/bot/settings", (BotPlayer.Settings u) => Try(async () =>
@@ -279,6 +279,11 @@ public static class WebHost
         {
             var h = mgr.Get(id).History;
             lock (h) return Task.FromResult(Results.Ok(h.ToArray()));
+        }));
+        one.MapGet("/performance", (string id, int? hours) => Try(() =>
+        {
+            var (minutes, points, summary) = mgr.Get(id).Performance.Read(hours ?? 24, DateTimeOffset.UtcNow);
+            return Task.FromResult(Results.Ok(new { hours = Math.Clamp(hours ?? 24, 1, PerfHistory.KeepDays * 24), now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), minutes, points, summary }));
         }));
         one.MapGet("/log", (string id) => Try(() => Task.FromResult(Results.Ok(mgr.Get(id).Log()))));
         one.MapGet("/properties", (string id) => Try(() => Task.FromResult(Results.Ok(mgr.Get(id).Props().All()))));

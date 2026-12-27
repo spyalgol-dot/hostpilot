@@ -459,7 +459,7 @@ function NewMinecraftServer({ onClose, onCreated, picker }) {
     </div>
     <${RamSlider} value=${f.ramMb} onChange=${v => set('ramMb', v)} system=${system} />
     <${Check} checked=${f.allowCracked} onChange=${v => set('allowCracked', v)}
-      label="Allow TLauncher (non-premium) players" hint=${`Turns off Mojang login checks. Keep the server reachable only over Tailscale, ZeroTier or Radmin VPN.${fresh && f.loader !== 'fabric' ? " This server type can't lock names to accounts, so anyone you let in could join under any name, yours too." : ''}`} />
+      label="Allow TLauncher (non-premium) players" hint=${`Turns off Mojang login checks. Keep the server reachable only over Tailscale, ZeroTier or Radmin VPN.${fresh && f.loader !== 'fabric' ? " Over Tailscale, HostPilot checks each name right after someone joins and removes anyone using a taken one." : ''}`} />
     ${fresh && type?.addons === 'mods' && html`<${Check} checked=${f.optimize} onChange=${v => set('optimize', v)}
       label="Add performance mods (recommended)" hint=${`${{ fabric: 'Lithium, C2ME, FerriteCore, ScalableLux, Krypton, spark and Chunky', neoforge: 'Lithium, FerriteCore, ScalableLux, spark and Chunky', forge: 'FerriteCore, spark and Chunky' }[f.loader]}, where they exist for this version. Server-side only: players don't need them.`} />`}
     <${Check} checked=${f.acceptEula} onChange=${v => set('acceptEula', v)}
@@ -768,14 +768,14 @@ Move everyone's save files to their new IDs now? (A backup is made first. The se
         label="Only players on Tailscale (when TLauncher players are allowed)" hint="Without Mojang logins, this stops strangers from the internet joining under any name." />
       <${Check} checked=${cfg('lockNames')} onChange=${v => setCfg('lockNames', v)}
         label="Lock each name to its Tailscale account" hint="The first account a name joins from owns it, so nobody can log in as you or your friends. Unlock a name on the Players tab." />
-      <p class="sub" style="margin:0">These need the HostPilot Link mod (Fabric 26.3), and only apply when friends join over Tailscale.</p>
+      <p class="sub" style="margin:0">These only apply when friends join over Tailscale.${server.fromConsole ? ' On this kind of server HostPilot checks right after someone joins, so a wrong name is in the world for a second or two before it is removed.' : ''}</p>
     </div>
-    <div class="card"><h3><${Icon} name="lock" /> Owners' privacy</h3>
+    ${!server.fromConsole && html`<div class="card"><h3><${Icon} name="lock" /> Owners' privacy</h3>
       <${Check} checked=${cfg('hideOwnerCommands')} onChange=${v => setCfg('hideOwnerCommands', v)}
         label="Hide owners' commands from other players"
         hint="Minecraft tells every op when someone runs a command (\"[Steve: Gave 1 diamond to Steve]\"). With this on, owners' commands aren't announced. You still see every command and whisper in the Chat tab." />
       <p class="sub" style="margin:0">Owners are set on the Players tab. Applies right away while the server runs.</p>
-    </div>
+    </div>`}
     ${val('online-mode') === 'false' && server.loader === 'fabric' && html`<div class="card"><h3>Skins</h3>
       <${Check} checked=${cfg('skins')} onChange=${v => setCfg('skins', v)}
         label="Show everyone's skins" hint="With TLauncher players allowed, nobody's skin shows by default. HostPilot adds the SkinRestorer mod, which looks each player up when they join." />
@@ -1162,13 +1162,14 @@ function App() {
 
   const started = job => { setDialog(null); setPage(null); setWaitJob(job.id); };
   const [watched, setWatched] = useState({});
-  const watchJob = (job, onDone, onResult) => setWatched(w => ({ ...w, [job.id]: { onDone, onResult } }));
+  const watchJob = (job, onDone, onResult, onEnd) => setWatched(w => ({ ...w, [job.id]: { onDone, onResult, onEnd } }));
   useEffect(() => {
     for (const [id, w] of Object.entries(watched)) {
       const j = state.jobs[id];
       if (!j?.done) continue;
       setWatched(x => { const y = { ...x }; delete y[id]; return y; });
       w.onDone?.();
+      w.onEnd?.(j);
       if (!j.error && j.result) w.onResult?.(j.result);
     }
   }, [state.jobs]);
@@ -1225,7 +1226,7 @@ function App() {
     ${dialog === 'invite' && selected && html`<${InviteDialog} server=${selected} onJob=${watchJob} onClose=${() => setDialog(null)} />`}
     ${dialog === 'bot' && html`<${BotDialog} servers=${servers} onClose=${() => setDialog(null)} />`}
     ${palette && html`<${Palette} commands=${commands()} onClose=${() => setPalette(false)} />`}
-    ${assist && html`<${Assistant} server=${page ? null : selected} about=${assist.about} onClose=${() => setAssist(null)} onSetup=${openSetup} />`}
+    ${assist && html`<${Assistant} server=${page ? null : selected} about=${assist.about} onJob=${watchJob} onClose=${() => setAssist(null)} onSetup=${openSetup} />`}
     <${Jobs} jobs=${state.jobs} dispatch=${dispatch} />`;
 }
 

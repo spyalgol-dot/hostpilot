@@ -78,6 +78,9 @@ public sealed partial class ScriptHost : IDisposable
     public List<object> List() =>
         Directory.Exists(Dir) ? Directory.GetFiles(Dir, "*.js").Select(Path.GetFileName).Order().Select(f => Describe(f!)).ToList() : [];
 
+    /// <summary>Whether any script runs here: they read where players are, so the server is asked more often then.</summary>
+    public bool Any { get { lock (_gate) return _scripts.Count > 0; } }
+
     // ---------- events ----------
 
     public void Fire(string ev, Func<ScriptRuntime, JsValue[]> args)
