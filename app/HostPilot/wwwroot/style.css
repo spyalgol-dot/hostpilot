@@ -696,12 +696,12 @@ small.warn-text, .conn-option small.warn-text { color: var(--warn); }
 .pdetail .head-row { gap: 14px; }
 .pdetail .row select.btn { width: auto; }
 .invwrap { position: relative; }
-.inv { display: flex; gap: 14px; flex-wrap: wrap; }
+.inv { display: grid; grid-template-columns: minmax(0, 44fr) minmax(0, 428fr); gap: 14px; max-width: 486px; }
 .gear { display: grid; gap: 4px; align-content: start; }
-.inv-main { display: grid; gap: 10px; }
-.grid9 { display: grid; grid-template-columns: repeat(9, 44px); gap: 4px; }
+.inv-main { display: grid; gap: 10px; align-content: start; }
+.grid9 { display: grid; grid-template-columns: repeat(9, minmax(0, 44px)); gap: 4px; }
 /* Minecraft-style inventory slots stay dark in every theme, like the game's own. */
-.slot { width: 44px; height: 44px; background: #1b1d22; border: 1px solid #353a44; border-radius: var(--r-xs); position: relative;
+.slot { width: 100%; max-width: 44px; aspect-ratio: 1; background: #1b1d22; border: 1px solid #353a44; border-radius: var(--r-xs); position: relative;
   display: grid; place-items: center; cursor: pointer; user-select: none; }
 .slot:hover { border-color: #565e6e; }
 .slot.sel { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-line); }
@@ -710,6 +710,7 @@ small.warn-text, .conn-option small.warn-text { color: var(--warn); }
 .slot .dur { position: absolute; left: 6px; right: 6px; bottom: 4px; height: 3px; background: #000; }
 .slot .dur i { display: block; height: 100%; }
 .icon { pointer-events: none; }
+.slot .icon { max-width: 84%; max-height: 84%; object-fit: contain; }
 .icon.letter { position: relative; display: grid; place-items: center; background: #2a2f39; border-radius: 4px; color: #9aa3b2; font-weight: 700; }
 .icon.letter .of-mod { position: absolute; right: -2px; bottom: -2px; width: 45%; height: 45%; border-radius: 3px; object-fit: contain; }
 .tip { position: fixed; z-index: 40; background: #160a1f; border: 2px solid #2b0e57; border-radius: 4px; padding: 6px 9px; pointer-events: none; max-width: 300px; font-size: 13px; color: #fff; }
@@ -725,8 +726,6 @@ small.warn-text, .conn-option small.warn-text { color: var(--warn); }
 @media (max-width: 900px) {
   .players { grid-template-columns: minmax(0, 1fr); }
   .plist { position: static; grid-auto-flow: column; overflow-x: auto; }
-  .grid9 { grid-template-columns: repeat(9, minmax(30px, 40px)); }
-  .slot { width: auto; aspect-ratio: 1; height: auto; }
 }
 
 /* ---------- danger zone, world import ---------- */
