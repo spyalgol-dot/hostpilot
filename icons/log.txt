@@ -1,0 +1,138 @@
+GetItems 200 application/json; charset=UTF-8 22305
+sample {"item_type":0,"id":892970,"success":1,"visible":true,"name":"Valheim","store_url_path":"app/892970/Valheim","store_url_slug":"Valheim","appid":892970,"type":0,"categories":{"supported_player_categoryids":[2,1,9,38],"feature_categoryids":[22,67,68,69,78,79,23,15,42,62],"controller_categoryids":[28,55,56,57,58]},"assets":{"asset_url_format":"steam/apps/892970/${FILENAME}?t=1791544831","main_capsule":"8da3c04f8f09236af2a84f01e708a7d76ac7175c/capsule_616x353.jpg","main_capsule_2x":"8da3c04f8f09236af2a84f01e708a7d76ac7175c/capsule_616x353_2x.jpg","small_capsule":"cc4520a33c5a7c4d9d8df5f48598c0817d781514/capsule_231x87.jpg","small_capsule_2x":"cc4520a33c5a7c4d9d8df5f48598c0817d781514/capsule_231x87_2x.jpg","header":"df65cafab20dae97a243c7cc988e8bf959e4b906/header.jpg","header_2x":"df65cafab20dae97a243c7cc988e8bf959e4b906/header_2x.jpg","page_background":"page_bg_generated_v6b.jpg","hero_capsu
+valheim 892970 Valheim icon 2f64c9a826e2c6cf3253fea4834c2e612db09143 | server 896660   
+   a 200 image/jpeg 1101
+   b 200 image/jpeg 1101
+   info 200 clienticon e63a5c06f103cef62c44a492c48af7d0118c9421 icon 2f64c9a826e2c6cf3253fea4834c2e612db09143
+   ico 200 image/x-icon 4286 00000100 32:32bit:4264bmp
+   ico2 200 image/x-icon 4286 00000100 32:32bit:4264bmp
+palworld 1623730 Palworld icon f5523077a8f4c923c2e8d8c17794b3319035fa73 | server 2394010   
+   a 200 image/jpeg 844
+   b 200 image/jpeg 844
+   info 200 clienticon 22a20bdaa6d782f60caa45eb7b02fc2411dcd988 icon f5523077a8f4c923c2e8d8c17794b3319035fa73
+   ico 200 image/x-icon 120798 00000100 16:32bit:1128bmp 32:32bit:4264bmp 48:32bit:9640bmp 96:32bit:38056bmp 128:32bit:67624bmp
+   ico2 200 image/x-icon 120798 00000100 16:32bit:1128bmp 32:32bit:4264bmp 48:32bit:9640bmp 96:32bit:38056bmp 128:32bit:67624bmp
+satisfactory 526870 Satisfactory icon ee3406fe5ec813b1987ad67e37e5cd6fb4f620e6 | server 1690800   
+   a 200 image/jpeg 1107
+   b 200 image/jpeg 1107
+   info 200 clienticon b830a7fe1880ee85614322be91d9903078708945 icon ee3406fe5ec813b1987ad67e37e5cd6fb4f620e6
+   ico 200 image/x-icon 4286 00000100 32:32bit:4264bmp
+   ico2 200 image/x-icon 4286 00000100 32:32bit:4264bmp
+enshrouded 1203620 Enshrouded icon b51ff4aa19722a1f3587b35f37f590a998f36a9a | server 2278520 1 Enshrouded Dedicated Server b51ff4aa19722a1f3587b35f37f590a998f36a9a
+   a 200 image/jpeg 939
+   b 200 image/jpeg 939
+   info 200 clienticon b51ff4aa19722a1f3587b35f37f590a998f36a9a icon b51ff4aa19722a1f3587b35f37f590a998f36a9a
+   ico 200 image/x-icon 371280 00000100 16:32bit:1128bmp 32:32bit:4264bmp 48:32bit:9640bmp 64:32bit:16936bmp 128:32bit:67624bmp 256:32bit:68921png 256:32bit:202649png
+   ico2 200 image/x-icon 371280 00000100 16:32bit:1128bmp 32:32bit:4264bmp 48:32bit:9640bmp 64:32bit:16936bmp 128:32bit:67624bmp 256:32bit:68921png 256:32bit:202649png
+7dtd 251570 7 Days to Die icon f6515dd177b2992aebcb563151fbe836a600f364 | server 294420   
+   a 200 image/jpeg 1065
+   b 200 image/jpeg 1065
+   info 200 clienticon 01840052e8bc61931392423adcd4912262b2ce54 icon f6515dd177b2992aebcb563151fbe836a600f364
+   ico 200 image/x-icon 94800 00000100 256:32bit:69570png 48:32bit:9640bmp 32:32bit:4264bmp 16:32bit:1128bmp 48:8bit:3752bmp 32:8bit:2216bmp 16:8bit:1384bmp 48:4bit:1640bmp 32:4bit:744bmp 16:4bit:296bmp
+   ico2 200 image/x-icon 94800 00000100 256:32bit:69570png 48:32bit:9640bmp 32:32bit:4264bmp 16:32bit:1128bmp 48:8bit:3752bmp 32:8bit:2216bmp 16:8bit:1384bmp 48:4bit:1640bmp 32:4bit:744bmp 16:4bit:296bmp
+terraria 105600 Terraria icon 858961e95fbf869f136e1770d586e0caefd4cfac | server 105610   
+   a 200 image/jpeg 1129
+   b 200 image/jpeg 1129
+   info 200 clienticon a4ce7b163832f35ffcbf560ca40974bccd5d4cd5 icon 858961e95fbf869f136e1770d586e0caefd4cfac
+   ico 200 image/x-icon 99678 00000100 16:32bit:1128bmp 32:32bit:4264bmp 48:32bit:9640bmp 64:32bit:16936bmp 128:32bit:67624bmp
+   ico2 200 image/x-icon 99678 00000100 16:32bit:1128bmp 32:32bit:4264bmp 48:32bit:9640bmp 64:32bit:16936bmp 128:32bit:67624bmp
+zomboid 108600 Project Zomboid icon 2bd4642ae337e378e7b04a19d19683425c5f81a4 | server 380870   
+   a 200 image/jpeg 1622
+   b 200 image/jpeg 1622
+   info 200 clienticon b8036444b2a8889663bc232c142ac888e8353415 icon 2bd4642ae337e378e7b04a19d19683425c5f81a4
+   ico 200 image/x-icon 172686 00000100 16:32bit:1128bmp 32:32bit:4264bmp 48:32bit:9640bmp 64:32bit:16936bmp 128:32bit:67624bmp 256:32bit:72992png
+   ico2 200 image/x-icon 172686 00000100 16:32bit:1128bmp 32:32bit:4264bmp 48:32bit:9640bmp 64:32bit:16936bmp 128:32bit:67624bmp 256:32bit:72992png
+rust 252490 Rust icon 820be4782639f9c4b64fa3ca7e6c26a95ae4fd1c | server 258550   
+   a 200 image/jpeg 1075
+   b 200 image/jpeg 1075
+   info 200 clienticon acf87ad23570b3c81f8c9cfc19544a07edd8b632 icon 820be4782639f9c4b64fa3ca7e6c26a95ae4fd1c
+   ico 200 image/x-icon 231774 00000100 256:24bit:204840bmp 128:8bit:19496bmp 48:8bit:3752bmp 32:8bit:2216bmp 16:8bit:1384bmp
+   ico2 200 image/x-icon 231774 00000100 256:24bit:204840bmp 128:8bit:19496bmp 48:8bit:3752bmp 32:8bit:2216bmp 16:8bit:1384bmp
+ark 346110 ARK: Survival Evolved icon fef1799533131c10f538d2dd697bbbd89e663265 | server 376030   
+   a 200 image/jpeg 1051
+   b 200 image/jpeg 1051
+   info 200 clienticon dac744aa968646e803f73db3f47829ea6508e706 icon fef1799533131c10f538d2dd697bbbd89e663265
+   ico 200 image/x-icon 5430 00000100 16:32bit:1128bmp 32:32bit:4264bmp
+   ico2 200 image/x-icon 5430 00000100 16:32bit:1128bmp 32:32bit:4264bmp
+cs2 730 Counter-Strike 2 icon 8dbc71957312bbd3baea65848b545be9eae2a355 | server 740   
+   a 200 image/jpeg 702
+   b 200 image/jpeg 702
+   info 200 clienticon 324b323045b09bace182f928f4104dfcd93cb7f3 icon 8dbc71957312bbd3baea65848b545be9eae2a355
+   ico 200 image/x-icon 98268 00000100 16:8bit:1384bmp 24:8bit:1736bmp 32:8bit:2216bmp 48:8bit:3752bmp 64:8bit:5672bmp 128:32bit:67624bmp 256:32bit:7310png 256:32bit:8440png
+   ico2 200 image/x-icon 98268 00000100 16:8bit:1384bmp 24:8bit:1736bmp 32:8bit:2216bmp 48:8bit:3752bmp 64:8bit:5672bmp 128:32bit:67624bmp 256:32bit:7310png 256:32bit:8440png
+garrysmod 4000 Garry's Mod icon 68078a0db9730232d72798ff40edda3fa38c512c | server 4020   
+   a 200 image/jpeg 1187
+   b 404 text/html 146
+   info 200 clienticon 68078a0db9730232d72798ff40edda3fa38c512c icon 68078a0db9730232d72798ff40edda3fa38c512c
+   ico 200 image/x-icon 130388 00000100 16:32bit:1128bmp 32:32bit:4264bmp 48:32bit:9640bmp 64:32bit:16936bmp 128:32bit:67624bmp 256:32bit:30694png
+   ico2 404 text/html 146 3c68746d 
+storesearch valheim 200 892970=Valheim/app | 1620250=Valheim Soundtrack/app
+storesearch ARK: Survival Evolved 200 346110=ARK: Survival Evolved/app | 1646550=ARK: Survival Evolved Original Soundtrack/app
+storesearch Counter-Strike 2 200 730=Counter-Strike 2/app | 2678630=Counter-Strike 2 Soundtrack/app | 666220=CS2D/app | 647631=Pure Farming 2018 - Gomselmash Palesse CS-200/app
+storesearch Garry's Mod 200 4000=Garry's Mod/app
+storesearch V Rising 200 1604030=V Rising/app | 3604340=V Rising - Eternal Dominance Pack/app | 1999270=V Rising Soundtrack/app | 2358430=V Rising - Sinister Evolution Pack/app
+storesearch Core Keeper 200 1621690=Core Keeper/app | 3398360=Core Keeper Soundtrack/app | 4160230=Core Keeper - Explorer's Guide/app
+1.12.2 icons/icon_16x16.png 781
+   200 781 5ff04807c356f1beed0b86ccf659b44b9983e3fa
+1.12.2 icons/icon_32x32.png 2063
+   200 2063 af96f55a90eaf11b327f1b5f8834a051027dc506
+1.12.2 icons/minecraft.icns 374665
+1.12.2 minecraft/icons/icon_16x16.png 781
+   200 781 5ff04807c356f1beed0b86ccf659b44b9983e3fa
+1.12.2 minecraft/icons/icon_32x32.png 2063
+   200 2063 af96f55a90eaf11b327f1b5f8834a051027dc506
+1.12.2 minecraft/icons/minecraft.icns 374665
+1.16.5 icons/icon_16x16.png 781
+   200 781 5ff04807c356f1beed0b86ccf659b44b9983e3fa
+1.16.5 icons/icon_32x32.png 2063
+   200 2063 af96f55a90eaf11b327f1b5f8834a051027dc506
+1.16.5 icons/minecraft.icns 374665
+1.16.5 minecraft/icons/icon_16x16.png 781
+   200 781 5ff04807c356f1beed0b86ccf659b44b9983e3fa
+1.16.5 minecraft/icons/icon_32x32.png 2063
+   200 2063 af96f55a90eaf11b327f1b5f8834a051027dc506
+1.16.5 minecraft/icons/minecraft.icns 374665
+1.21.8 icons/icon_128x128.png 9101
+   200 9101 b62ca8ec10d07e6bf5ac8dae0c8c1d2e6a1e3356
+1.21.8 icons/icon_16x16.png 781
+   200 781 5ff04807c356f1beed0b86ccf659b44b9983e3fa
+1.21.8 icons/icon_256x256.png 19642
+   200 19642 8030dd9dc315c0381d52c4782ea36c6baf6e8135
+1.21.8 icons/icon_32x32.png 2063
+   200 2063 af96f55a90eaf11b327f1b5f8834a051027dc506
+1.21.8 icons/icon_48x48.png 3409
+   200 3409 b80b6e9ff01c78c624df5429e1d3dcd3d5130834
+1.21.8 icons/minecraft.icns 374665
+1.21.8 icons/snapshot/icon_128x128.png 9083
+   200 9083 958d57021d8009de55d6e9e19957a72545e3c30c
+1.21.8 icons/snapshot/icon_16x16.png 783
+   200 783 949afe72d4d3d785dab52d8baaefeb0e38b3c067
+1.21.8 icons/snapshot/icon_256x256.png 19683
+   200 19683 9f84f917a09facacf1235eed3fa77789e4554afb
+1.21.8 icons/snapshot/icon_32x32.png 1970
+   200 1970 26ad18d9f4ef0a71255459b5f01b738b81dbc7dc
+1.21.8 icons/snapshot/icon_48x48.png 3225
+   200 3225 df274fe57c49ef1af6d218703d805db76a5c8af9
+1.21.8 icons/snapshot/minecraft.icns 318515
+26.4.1 icons/icon_128x128.png 9101
+   200 9101 b62ca8ec10d07e6bf5ac8dae0c8c1d2e6a1e3356
+26.4.1 icons/icon_16x16.png 781
+   200 781 5ff04807c356f1beed0b86ccf659b44b9983e3fa
+26.4.1 icons/icon_256x256.png 19642
+   200 19642 8030dd9dc315c0381d52c4782ea36c6baf6e8135
+26.4.1 icons/icon_32x32.png 2063
+   200 2063 af96f55a90eaf11b327f1b5f8834a051027dc506
+26.4.1 icons/icon_48x48.png 3409
+   200 3409 b80b6e9ff01c78c624df5429e1d3dcd3d5130834
+26.4.1 icons/minecraft.icns 374665
+26.4.1 icons/snapshot/icon_128x128.png 9083
+   200 9083 958d57021d8009de55d6e9e19957a72545e3c30c
+26.4.1 icons/snapshot/icon_16x16.png 783
+   200 783 949afe72d4d3d785dab52d8baaefeb0e38b3c067
+26.4.1 icons/snapshot/icon_256x256.png 19683
+   200 19683 9f84f917a09facacf1235eed3fa77789e4554afb
+26.4.1 icons/snapshot/icon_32x32.png 1970
+   200 1970 26ad18d9f4ef0a71255459b5f01b738b81dbc7dc
+26.4.1 icons/snapshot/icon_48x48.png 3225
+   200 3225 df274fe57c49ef1af6d218703d805db76a5c8af9
+26.4.1 icons/snapshot/minecraft.icns 318515
