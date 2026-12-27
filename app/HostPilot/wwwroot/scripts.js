@@ -1,7 +1,7 @@
 import { html, useState, useEffect, useRef, say } from './words.js';
 import { api } from './api.js';
 import { Icon } from './icons.js';
-import { Backdrop, ask } from './ui.js';
+import { Backdrop, ask, useUnsaved } from './ui.js';
 
 const SIM_EVENTS = [['join', 'Player joins'], ['leave', 'Player leaves'], ['chat', 'Player chats'], ['command', 'Player types a !command'],
   ['death', 'Player dies'], ['advancement', 'Player gets an advancement'], ['ready', 'Server is ready'], ['stop', 'Server stops']];
@@ -27,7 +27,12 @@ export function ScriptsTab({ server }) {
     return () => clearInterval(t);
   }, [open?.file]);
 
+  const dirty = !!open && open.text !== open.saved;
+  useUnsaved(dirty);
+  const mayClose = async () => !dirty || await ask({ title: 'Close without saving?', body: 'Your changes to this file are lost.', yes: 'Close it', danger: true });
+
   const openFile = async file => {
+    if (!await mayClose()) return;
     setErr('');
     try {
       const r = await api('GET', `${base}/${encodeURIComponent(file)}`);
@@ -35,21 +40,26 @@ export function ScriptsTab({ server }) {
       setStatus(list?.find(x => x.file === file) || null);
     } catch (e) { setErr(e.message); }
   };
-  const save = async (file = open.file, text = open.text) => {
+  const save = async (file = open.file, text = open.text, isNew = false) => {
     setErr('');
     try {
       const st = await api('PUT', `${base}/${encodeURIComponent(file)}`, { text });
       setStatus(st);
-      setOpen({ file, text, saved: text });
+      setOpen(now => isNew ? { file, text, saved: text } : now?.file === file ? { ...now, saved: text } : now); // keeps what was typed meanwhile
       load();
     } catch (e) { setErr(e.message); }
   };
   const create = async t => {
     let name = prompt(say('Name for the script:'), t.title.toLowerCase().replace(/[^a-z0-9 _-]/g, '').trim().replace(/\s+/g, '-'));
     if (!name) return;
-    if (!name.endsWith('.js')) name += '.js';
+    name = name.trim().replace(/\.js$/i, '');
+    if (!name || !await mayClose()) return;
+    // A script that's already there is never replaced: the new one gets a number.
+    const have = new Set((await load() || list || []).map(s => s.file.toLowerCase()));
+    let file = `${name}.js`;
+    for (let n = 2; have.has(file.toLowerCase()); n++) file = `${name}-${n}.js`;
     setGallery(false);
-    await save(name, t.code);
+    await save(file, t.code, true);
   };
   const toggle = async (s, enabled) => {
     try { await api('POST', `${base}/${encodeURIComponent(s.file)}/enabled`, { enabled }); load(); } catch (e) { setErr(e.message); }
@@ -78,7 +88,7 @@ export function ScriptsTab({ server }) {
     <section class="script-main">
       ${err && html`<div class="err" key="err">${err}</div>`}
       ${!open ? html`<${Docs} />` : html`<${Editor} file=${open} status=${status} onChange=${text => setOpen(o => ({ ...o, text }))}
-        onSave=${() => save()} onDelete=${() => remove(list.find(x => x.file === open.file) || open)} onClose=${() => setOpen(null)} />`}
+        onSave=${() => save()} onDelete=${() => remove(list.find(x => x.file === open.file) || open)} onClose=${async () => await mayClose() && setOpen(null)} />`}
     </section>
     ${gallery && html`<${Gallery} onPick=${create} onClose=${() => setGallery(false)} />`}
   </div>`;
@@ -199,7 +209,7 @@ const API = [
     ["server.run('time set day')", 'any command; returns the reply'],
     ["server.say('Hi!', 'gold')", 'message everyone'],
     ['server.players / server.player(name)', 'who is online'],
-    ['server.log(text) · server.backup()', 'console line · backup'],
+    ['server.log(text) · server.backup() · server.restart()', 'console line · backup · restart'],
     ["server.sayAs('Bot', 'Hi!', 'aqua')", 'talk as a named bot (shows on the Chat page)'],
     ['server.name, version, tps, online', ''],
   ]],

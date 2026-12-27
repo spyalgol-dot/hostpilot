@@ -34,7 +34,7 @@ export function ChatTab({ server, chat, commands, dispatch }) {
   useEffect(() => {
     if (!chat) api('GET', `/servers/${server.id}/chat`).then(lines => dispatch({ t: 'chatset', id: server.id, lines })).catch(() => {});
     if (!commands) api('GET', `/servers/${server.id}/player-commands`).then(lines => dispatch({ t: 'pcmdset', id: server.id, lines })).catch(() => {});
-  }, [server.id]);
+  }, [server.id, !chat, !commands]);
 
   const q = find.trim().toLowerCase();
   const lines = useMemo(() => (filter === 'commands' ? commands || []

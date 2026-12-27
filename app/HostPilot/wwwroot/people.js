@@ -1,8 +1,8 @@
 import { html, useState, useEffect } from './words.js';
 import { api } from './api.js';
-import { copyText, pc } from './pc.js';
+import { pc } from './pc.js';
 import { Icon } from './icons.js';
-import { Switch, ask } from './ui.js';
+import { Switch, ask, copy } from './ui.js';
 import { PageHead } from './lib.js';
 import { qrPath } from './qr.js';
 
@@ -132,7 +132,7 @@ function LinkView({ link, data: people, onWifi: peopleOnWifi, onDone }) {
         <div class="grow"><p style="margin-top:0">${link.owner ? html`<b>Open this link on your other computer.</b> Keep it to yourself.` : html`<b>Scan this with the phone's camera,</b> or send the link.`}</p>
           ${list.length > 1 && html`<div class="seg" role="group" aria-label="Network">${list.map((n, i) => html`<button class=${i === at ? 'on' : ''} onClick=${() => setAt(i)}>${n.network}</button>`)}</div>`}
           <textarea readonly rows="3" aria-label="Link" onFocus=${e => e.target.select()}>${url}</textarea>
-          <button class="btn small" onClick=${() => { copyText(url); setCopied(true); }}>${copied ? 'Copied' : 'Copy the link'}</button>
+          <button class="btn small" onClick=${() => copy(url, () => setCopied(true))}>${copied ? 'Copied' : 'Copy the link'}</button>
           <p class="sub">${a.vpn ? `The other device needs ${a.network} too, on your network.` : 'The other device has to be on the same Wi-Fi.'} The link works once, ${link.owner ? 'within an hour' : 'for two days'}.${pc.windows ? ' If Windows asks about the network, press Allow.' : ''}</p></div></div>`}
     <div class="foot"><button class="btn primary" onClick=${onDone}>Done</button></div></div>`;
 }

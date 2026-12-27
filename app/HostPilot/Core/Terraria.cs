@@ -42,12 +42,12 @@ public static partial class Terraria
             Unpack(zip, fresh);
             File.WriteAllText(Path.Combine(fresh, VersionFile), version);
             if (Directory.Exists(home)) Directory.Delete(home, true);
-            Directory.Move(fresh, home);
+            Files.Move(fresh, home);
         }
         finally
         {
             File.Delete(zip);
-            if (Directory.Exists(fresh)) Directory.Delete(fresh, true);
+            Files.TryDeleteFolder(fresh);
         }
         log.Report("Up to date.");
     }

@@ -1,5 +1,5 @@
 import { html, useState, useEffect, useRef } from './words.js';
-import { api } from './api.js';
+import { api, reach } from './api.js';
 import { asIcon, pc } from './pc.js';
 import { Icon } from './icons.js';
 import { Row, SaveBar, Switch, DangerConfirm, say, useUnsaved } from './ui.js';
@@ -11,16 +11,23 @@ import { DiscordCard } from './discord.js';
 /** How a custom server starts: the program, its command line, ports, log, ready line and saves. */
 function CustomCard({ server, custom, onSaved }) {
   const [c, setC] = useState(custom);
+  const clean = useRef(JSON.stringify(custom));
   const [programs, setPrograms] = useState(null);
   const [msg, setMsg] = useState('');
   const [err, setErr] = useState('');
-  useEffect(() => { setC(custom); }, [custom]);
+  // Saving anything else on this page loads this again: keep what's being typed here.
+  useEffect(() => {
+    const was = clean.current;
+    clean.current = JSON.stringify(custom);
+    setC(now => JSON.stringify(now) === was ? custom : now);
+  }, [custom]);
+  useUnsaved(JSON.stringify(c) !== clean.current);
   useEffect(() => { api('GET', `/servers/${server.id}/programs`).then(setPrograms).catch(() => setPrograms([])); }, [server.id]);
   const set = (k, v) => { setC(x => ({ ...x, [k]: v })); setMsg(''); };
   const up = server.state !== 'stopped' && server.state !== 'crashed';
   const save = async () => {
     setErr(''); setMsg('');
-    try { await api('PUT', `/servers/${server.id}/custom`, c); setMsg('Saved.'); onSaved(); } catch (e) { setErr(e.message); }
+    try { await api('PUT', `/servers/${server.id}/custom`, c); clean.current = JSON.stringify(c); setMsg('Saved.'); onSaved(); } catch (e) { setErr(e.message); }
   };
   const list = programs || [];
   return html`<div class="card"><h3><${Icon} name="code" /> Custom server</h3>
@@ -104,7 +111,7 @@ function useEdits(server, minecraft) {
   const [busy, setBusy] = useState(false);
   const [restart, setRestart] = useState(false);
   const load = () => Promise.all([minecraft ? api('GET', `/servers/${server.id}/properties`) : {}, api('GET', `/servers/${server.id}/config`)])
-    .then(([p, c]) => { setProps(p); setConfig(c); setEdits({}); setCfgEdits({}); }).catch(e => setErr(e.message));
+    .then(([p, c]) => { setProps(p); setConfig(c); return true; }).catch(e => setErr(e.message));
   useEffect(() => { load(); }, [server.id]);
   useEffect(() => { if (!isUp(server)) setRestart(false); }, [server.state]);
   const dirty = Object.keys(edits).length > 0 || Object.keys(cfgEdits).length > 0;
@@ -117,7 +124,9 @@ function useEdits(server, minecraft) {
       if (Object.keys(cfgEdits).length) await api('PUT', `/servers/${server.id}/config`, cfgEdits);
       // These count at once; anything else is read by the game when it starts.
       const later = Object.keys(edits).length > 0 || Object.keys(cfgEdits).some(k => !['name', 'autoRestart', 'sleepAfterMinutes', 'hideOwnerCommands', 'allowFastMovement'].includes(k));
-      await load();
+      // Only what was sent counts as saved: something typed in the meantime stays.
+      const rest = sent => now => Object.fromEntries(Object.entries(now).filter(([k, v]) => !(k in sent) || sent[k] !== v));
+      if (await load()) { setEdits(rest(edits)); setCfgEdits(rest(cfgEdits)); }
       if (isUp(server) && later) setRestart(true); else say('Saved.');
     } catch (e) { setErr(e.message); } finally { setBusy(false); }
   };
@@ -138,7 +147,7 @@ function PictureRow({ server }) {
   const [busy, setBusy] = useState(false);
   const run = async f => { setBusy(true); try { await f(); } catch (e) { say(e.message, 'error'); } finally { setBusy(false); } };
   const upload = file => run(async () => {
-    const r = await fetch(`/api/servers/${server.id}/icon`, { method: 'POST', headers: { 'X-HostPilot': '1' }, body: await asIcon(file) });
+    const r = await reach(`/api/servers/${server.id}/icon`, { method: 'POST', headers: { 'X-HostPilot': '1' }, body: await asIcon(file) });
     if (!r.ok) throw new Error((await r.json().catch(() => null))?.error || "That picture couldn't be used.");
     say('New picture saved. Friends see it after a restart.');
   });

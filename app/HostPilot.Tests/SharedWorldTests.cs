@@ -432,6 +432,18 @@ public sealed class SharedWorldTests : IDisposable
         SharedKeys.Forget(ben.Id);
     }
 
+    [Fact] // a file that isn't there is an empty answer; a bucket that isn't there must never look like one
+    public async Task ABucketThatWasDeletedIsntAnEmptyWorld()
+    {
+        using var bucket = new PretendBucket();
+        BucketStorage.AllowThisPc = true;
+        var storage = new BucketStorage(new BucketStorage.Keys(bucket.Url, "worlds", "id", "secret", "our-world"));
+        Assert.Null(await storage.ReadAsync("latest.json", 1000));
+        bucket.Gone = true;
+        foreach (var act in new Func<Task>[] { () => storage.ReadAsync("latest.json", 1000), () => storage.WriteAsync("latest.json", [1, 2, 3]), () => storage.ListAsync("versions/") })
+            Assert.Contains("no bucket with that name", (await Assert.ThrowsAsync<IOException>(act)).Message);
+    }
+
     /// <summary>Just enough of S3: put, get, delete and list (two at a time), refusing content that doesn't match its hash.</summary>
     sealed class PretendBucket : IDisposable
     {
@@ -439,7 +451,7 @@ public sealed class SharedWorldTests : IDisposable
         readonly SortedDictionary<string, (byte[] data, DateTime at)> _files = new(StringComparer.Ordinal);
         public string Url { get; }
         public int FailNext;
-        public bool Refuse;
+        public bool Refuse, Gone;
 
         public PretendBucket()
         {
@@ -465,6 +477,7 @@ public sealed class SharedWorldTests : IDisposable
             lock (_files)
             {
                 if (Refuse) (status, answer) = (403, Encoding.UTF8.GetBytes("<Error><Code>AccessDenied</Code></Error>"));
+                else if (Gone) (status, answer) = (404, Encoding.UTF8.GetBytes("<Error><Code>NoSuchBucket</Code></Error>"));
                 else if (FailNext > 0) (FailNext, status) = (FailNext - 1, 503);
                 else if (c.Request.HttpMethod == "PUT")
                 {

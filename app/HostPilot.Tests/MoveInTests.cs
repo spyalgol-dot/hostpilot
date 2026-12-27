@@ -8,6 +8,7 @@ using HostPilot;
 namespace HostPilot.Tests;
 
 /// <summary>Moving a server in from another host's download, without downloading Minecraft or asking Modrinth.</summary>
+[Collection("Mojang")] // one stand-in for Mojang at a time
 public sealed class MoveInTests : IDisposable
 {
     const string Alex = "11111111-2222-4333-8444-555555555555";

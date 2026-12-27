@@ -77,7 +77,7 @@ public static class Templates
                 var loaders = p.DataPack ? ["datapack"] : ServerTypes.Get(t.Loader).ModrinthLoaders;
                 return (p.Name, (HashSet<string>?)await Modrinth.GameVersionsAsync(p.Slug, loaders, ct));
             }
-            catch (Exception e) when (e is HttpRequestException or InvalidOperationException or JsonException) { return (p.Name, null); }
+            catch (Exception e) when (e is HttpRequestException or InvalidOperationException or JsonException or TaskCanceledException && !ct.IsCancellationRequested) { return (p.Name, null); }
         }));
         return Fit(versions, parts);
     }
@@ -100,7 +100,7 @@ public static class Templates
                 log.Report($"{p.Name}: {p.Why}.");
             }
             catch (InvalidOperationException) when (Already(s, p)) { /* another add-on brought it along */ }
-            catch (Exception e) when (e is InvalidOperationException or HttpRequestException or IOException)
+            catch (Exception e) when (e is InvalidOperationException or HttpRequestException or IOException or UnauthorizedAccessException or JsonException or TaskCanceledException && !ct.IsCancellationRequested)
             {
                 skipped.Add(p.Name);
                 log.Report($"Left out {p.Name}: {e.Message}");

@@ -23,8 +23,14 @@ jobs:
         run: ./gradlew.bat jar runGameTest --no-daemon
       - name: App tests
         run: dotnet test app/HostPilot.Tests -c Release
-      - name: Package (app folder + installer; NSIS is preinstalled on windows runners)
+      - name: NSIS
+        shell: pwsh
+        run: if (-not (Test-Path "${env:ProgramFiles(x86)}\NSIS\makensis.exe")) { choco install nsis -y --no-progress }
+      - name: Package (app folder + installer)
         run: ./build/publish.ps1 -SkipMod
+        shell: pwsh
+      - name: Install it, update it, take it off again
+        run: ./build/windows-try.ps1
         shell: pwsh
       - uses: actions/upload-artifact@v4
         with:
@@ -32,6 +38,7 @@ jobs:
           path: |
             publish/HostPilot-Setup.exe
             link/build/libs/*.jar
+          if-no-files-found: error
 
   linux:
     runs-on: ubuntu-latest

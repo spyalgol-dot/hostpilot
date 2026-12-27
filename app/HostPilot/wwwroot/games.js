@@ -1,6 +1,7 @@
 import { html, useState, useEffect } from './words.js';
 import { api } from './api.js';
-import { copyText, pc } from './pc.js';
+import { copy as copyIt } from './ui.js';
+import { pc } from './pc.js';
 import { Icon } from './icons.js';
 import { PartOfLobby } from './lobby.js';
 
@@ -10,7 +11,7 @@ const ext = (href, text) => html`<a href=${href} target="_blank" rel="noopener">
 /** The address to give friends, as a button that copies it. */
 export function CopyAddress({ address, title }) {
   const [copied, setCopied] = useState(false);
-  const copy = () => { copyText(address); setCopied(true); setTimeout(() => setCopied(false), 1500); };
+  const copy = () => { copyIt(address, () => { setCopied(true); setTimeout(() => setCopied(false), 1500); }); };
   return html`<button class="address" onClick=${copy} title=${title || 'Copy the address friends join with'}>
     <${Icon} name="link" size=${14} /><code>${address}</code><span class="address-copy">${copied ? html`<${Icon} name="check" size=${14} /> Copied` : html`<${Icon} name="copy" size=${14} /> Copy`}</span></button>`;
 }

@@ -31,14 +31,17 @@ public sealed class Hub
         queue.Writer.TryWrite(JsonSerializer.SerializeToUtf8Bytes(hello, Compact));
         var reader = Task.Run(async () =>
         {
-            var buf = new byte[1024];
-            while (ws.State == WebSocketState.Open)
+            try
             {
-                var r = await ws.ReceiveAsync(buf, ct);
-                if (r.MessageType == WebSocketMessageType.Close) break;
+                var buf = new byte[1024];
+                while (ws.State == WebSocketState.Open)
+                {
+                    var r = await ws.ReceiveAsync(buf, ct);
+                    if (r.MessageType == WebSocketMessageType.Close) break;
+                }
             }
-            queue.Writer.TryComplete();
-        }, ct);
+            finally { queue.Writer.TryComplete(); } // also when a phone just drops off: nobody collects messages for it any more
+        });
         try
         {
             await foreach (var msg in queue.Reader.ReadAllAsync(ct))
@@ -48,8 +51,13 @@ public sealed class Hub
         finally
         {
             _clients.TryRemove(id, out _);
-            if (ws.State == WebSocketState.Open)
-                await ws.CloseAsync(WebSocketCloseStatus.NormalClosure, null, CancellationToken.None);
+            if (ws.State is WebSocketState.Open or WebSocketState.CloseReceived)
+                try
+                {
+                    using var soon = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+                    await ws.CloseOutputAsync(WebSocketCloseStatus.NormalClosure, null, soon.Token);
+                }
+                catch (Exception e) when (e is WebSocketException or OperationCanceledException or ObjectDisposedException) { }
         }
         await reader.ContinueWith(_ => { });
     }

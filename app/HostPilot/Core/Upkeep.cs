@@ -17,17 +17,22 @@ public static class Upkeep
     /// <summary>Runs once a minute per server.</summary>
     public static async Task MinuteAsync(ServerInstance s, DateTime now)
     {
+        // Everything since the last look, so a round that comes late skips nothing. Not after the PC slept: a restart hours late helps nobody.
+        var from = s.ScheduleSeen is { } seen && seen < now && now - seen < TimeSpan.FromMinutes(10) ? seen : now.AddMinutes(-1);
+        s.ScheduleSeen = now;
         if (s.State != ServerState.Running) return;
         foreach (var t in s.Config.Schedule)
         {
-            if (!TimeSpan.TryParse(t.Time, out var at)) continue;
-            var due = now.Date + at;
-            var minutesLeft = (int)Math.Round((due - now).TotalMinutes);
+            if (!TimeSpan.TryParse(t.Time, System.Globalization.CultureInfo.InvariantCulture, out var at)) continue;
+            bool Now(int early) => new[] { -1, 0, 1 }.Any(day => now.Date.AddDays(day) + at - TimeSpan.FromMinutes(early) is var due && due > from && due <= now);
             try
             {
-                if (t.Action == "restart" && minutesLeft is 5 or 1 && s.TakesCommands)
-                    await s.SendAsync($"say Scheduled restart in {minutesLeft} minute{(minutesLeft == 1 ? "" : "s")}.");
-                if (minutesLeft != 0) continue;
+                if (t.Action == "restart" && !Now(0) && s.TakesCommands)
+                {
+                    if (Now(1)) await s.SendAsync("say Scheduled restart in 1 minute.");
+                    else if (Now(5)) await s.SendAsync("say Scheduled restart in 5 minutes.");
+                }
+                if (!Now(0)) continue;
                 switch (t.Action)
                 {
                     case "restart": _ = s.RestartAsync(); break;
@@ -74,11 +79,11 @@ public static class Upkeep
         await DiscordGate.WaitAsync();
         try
         {
-            var body = new JsonObject { ["username"] = s.Config.Name, ["content"] = text };
+            var body = new JsonObject { ["username"] = s.Config.Name, ["content"] = text, ["allowed_mentions"] = new JsonObject { ["parse"] = new JsonArray() } }; // a player called @everyone calls nobody
             using var res = await Http.Client.PostAsync(url, new StringContent(body.ToJsonString(), System.Text.Encoding.UTF8, "application/json"));
             await Task.Delay(1000); // stay well inside Discord's rate limit
         }
-        catch (HttpRequestException) { }
+        catch (Exception e) when (e is HttpRequestException or OperationCanceledException) { }
         finally
         {
             DiscordGate.Release();

@@ -54,7 +54,8 @@ public static class Modrinth
     public static async Task<string> InstallAsync(JsonObject version, string dir, CancellationToken ct = default)
     {
         var files = version["files"]!.AsArray().OfType<JsonObject>().ToList();
-        var file = files.FirstOrDefault(f => (bool?)f["primary"] == true) ?? files.First();
+        var file = files.FirstOrDefault(f => (bool?)f["primary"] == true) ?? files.FirstOrDefault()
+            ?? throw new InvalidOperationException("Modrinth has no file for that version. Pick another version.");
         var name = Path.GetFileName((string)file["filename"]!); // a name, never a path out of dir
         await Http.DownloadAsync((string)file["url"]!, Path.Combine(dir, name), (string?)file["hashes"]?["sha1"], null, ct);
         return name;

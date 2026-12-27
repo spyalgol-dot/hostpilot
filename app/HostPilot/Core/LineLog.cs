@@ -26,7 +26,7 @@ public sealed class LineLog
                 catch (JsonException) { /* half-written last line after a crash: skip it */ }
             }
         }
-        catch (IOException) { }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
     }
 
     public List<ServerInstance.ChatLine> All()
@@ -47,7 +47,7 @@ public sealed class LineLog
                 if (new FileInfo(_file).Length > 1_000_000)
                     Files.WriteAtomic(_file, string.Concat(_lines.Select(l => JsonSerializer.Serialize(l, OneLine) + "\n")));
             }
-            catch (IOException) { /* history on disk is a nicety; the live chat still works */ }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { /* history on disk is a nicety; the live chat still works */ }
         }
     }
 }

@@ -1,8 +1,7 @@
 import { html, useState, useEffect, useRef, useCallback } from './words.js';
 import { api } from './api.js';
-import { copyText } from './pc.js';
 import { Icon } from './icons.js';
-import { memo, say } from './ui.js';
+import { memo, say, copy } from './ui.js';
 import { SrvIcon, STATE_TEXT, isMc, kindName, isUp } from './lib.js';
 
 // The frame around every page: a rail with the servers, a side menu for what is open, and the page itself.
@@ -130,7 +129,7 @@ function Address({ server, onSetUp }) {
   if (server.lobby) return null;
   if (address === undefined) return html`<div class="side-address wait"></div>`;
   if (!address) return html`<button class="side-address empty" onClick=${onSetUp}><${Icon} name="link" size=${15} /><span class="grow">Set up how friends join</span></button>`;
-  return html`<button class="side-address" title="Copy the address friends join with" onClick=${() => { copyText(address); say('Address copied. Send it to your friends.'); }}>
+  return html`<button class="side-address" title="Copy the address friends join with" onClick=${() => copy(address, () => say('Address copied. Send it to your friends.'))}>
     <span class="grow"><small>Address for friends</small><code>${address}</code></span><${Icon} name="copy" size=${15} /></button>`;
 }
 

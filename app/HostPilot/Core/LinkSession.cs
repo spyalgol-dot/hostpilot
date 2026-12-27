@@ -17,8 +17,9 @@ public class LinkSession
         public string Uuid { get; init; } = "";
         public string Name { get; set; } = "";
         public JsonObject? Info { get; set; }
-        public JsonObject Inv { get; } = new();
-        public JsonObject Ender { get; } = new();
+        /// <summary>Never changed in place: the panel can be reading it. News comes as a new one.</summary>
+        public JsonObject Inv { get; internal set; } = new();
+        public JsonObject Ender { get; internal set; } = new();
         public JsonObject? Stats { get; set; }
     }
 
@@ -56,7 +57,10 @@ public class LinkSession
                 if (!r.EndOfMessage) continue;
                 var node = JsonNode.Parse(msg.ToArray()) as JsonObject;
                 msg.SetLength(0);
-                if (node != null) Handle(node);
+                if (node == null) continue;
+                try { Handle(node); }
+                // One message that can't be used (a full disk while noting a death, say) is no reason to lose sight of everybody.
+                catch (Exception e) when (e is not OperationCanceledException) { _server.AppendLog([$"[HostPilot] Something about the players couldn't be handled: {e.Message}"]); }
             }
         }
         catch (Exception e) when (e is WebSocketException or OperationCanceledException or JsonException) { }
@@ -100,8 +104,8 @@ public class LinkSession
                 var uuid = (string)m["uuid"]!;
                 var p = Players.GetOrAdd(uuid, u => new Player { Uuid = u });
                 var full = (bool?)m["full"] == true;
-                Apply(p.Inv, m["inv"]!.AsObject(), full);
-                Apply(p.Ender, m["ender"]!.AsObject(), full);
+                p.Inv = Apply(p.Inv, m["inv"]!.AsObject(), full);
+                p.Ender = Apply(p.Ender, m["ender"]!.AsObject(), full);
                 _hub.Broadcast(new { t = "inv", id = _server.Id, uuid, full, inv = m["inv"], ender = m["ender"] });
                 break;
             }
@@ -133,14 +137,15 @@ public class LinkSession
         }
     }
 
-    static void Apply(JsonObject target, JsonObject changes, bool full)
+    static JsonObject Apply(JsonObject now, JsonObject changes, bool full)
     {
-        if (full) target.Clear();
+        var target = full ? [] : now.DeepClone().AsObject();
         foreach (var (slot, item) in changes)
         {
             if (item is null) target.Remove(slot);
             else target[slot] = item.DeepClone();
         }
+        return target;
     }
 
     /// <summary>Ask the mod to do something; it answers on the server thread within a tick or two.</summary>
@@ -151,12 +156,17 @@ public class LinkSession
         var tcs = new TaskCompletionSource<JsonNode?>(TaskCreationOptions.RunContinuationsAsynchronously);
         _pending[id] = tcs;
         var bytes = Encoding.UTF8.GetBytes(request.ToJsonString());
-        await _send.WaitAsync(ct);
-        try { await _ws!.SendAsync(bytes, WebSocketMessageType.Text, true, ct); }
-        finally { _send.Release(); }
-        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
-        await using (timeout.Token.Register(() => tcs.TrySetException(new InvalidOperationException("The server didn't answer in time."))))
-            return await tcs.Task;
+        try
+        {
+            await _send.WaitAsync(ct);
+            try { await _ws!.SendAsync(bytes, WebSocketMessageType.Text, true, ct); }
+            catch (Exception e) when (e is WebSocketException or ObjectDisposedException) { throw new InvalidOperationException("The server disconnected."); }
+            finally { _send.Release(); }
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+            await using (timeout.Token.Register(() => tcs.TrySetException(new InvalidOperationException("The server didn't answer in time."))))
+                return await tcs.Task;
+        }
+        finally { _pending.TryRemove(id, out _); }
     }
 
     string? _lastSettings;

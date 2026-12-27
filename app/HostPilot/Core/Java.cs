@@ -78,8 +78,8 @@ public static class Java
         var inner = Directory.GetDirectories(tmp).Single();
         var home = Path.Combine(Paths.Java, $"temurin-{major}");
         if (Directory.Exists(home)) Directory.Delete(home, true);
-        Directory.Move(inner, home);
-        Directory.Delete(tmp, true);
+        Files.Move(inner, home);
+        Files.TryDeleteFolder(tmp);
         File.Delete(file);
         return Program(home);
     }

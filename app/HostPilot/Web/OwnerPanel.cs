@@ -37,7 +37,8 @@ public sealed class OwnerPanel(ServerManager mgr, Owners owners, PhonePanel phon
                 {
                     // A link made on the command line has to work within seconds; networks change less often, and are slower to list.
                     if (owners.Any != (_app != null) || owners.Home && _on.All(n => n.Vpn) || DateTime.UtcNow - _looked > TimeSpan.FromSeconds(30))
-                        await ApplyAsync();
+                        try { await ApplyAsync(); }
+                        catch (Exception e) when (!_stop.IsCancellationRequested) { Problem = e.Message; }
                     await Task.Delay(TimeSpan.FromSeconds(3), _stop.Token);
                 }
             }
@@ -78,8 +79,9 @@ public sealed class OwnerPanel(ServerManager mgr, Owners owners, PhonePanel phon
         try
         {
             using var soon = new CancellationTokenSource(TimeSpan.FromSeconds(2));
-            await _app.StopAsync(soon.Token);
-            await _app.DisposeAsync();
+            try { await _app.StopAsync(soon.Token); }
+            catch (OperationCanceledException) { } // a panel that's still open: the next line ends it
+            finally { await _app.DisposeAsync(); }
         }
         finally { (_app, _on) = (null, []); } // only now: whoever reads Addresses is told what's really open
     }

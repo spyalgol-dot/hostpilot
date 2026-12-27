@@ -37,7 +37,13 @@ public sealed class SleepListener : IDisposable
         {
             TcpClient client;
             try { client = await _listener.AcceptTcpClientAsync(_cts.Token); }
-            catch (Exception e) when (e is OperationCanceledException or ObjectDisposedException or SocketException) { return; }
+            catch (Exception e) when (e is OperationCanceledException or ObjectDisposedException) { return; }
+            catch (SocketException) // someone hung up while knocking: the next one still has to be able to wake it
+            {
+                if (_cts.IsCancellationRequested) return;
+                await Task.Delay(200);
+                continue;
+            }
             _ = Handle(client);
         }
     }

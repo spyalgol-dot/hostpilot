@@ -1,7 +1,7 @@
 import { html, useState, useEffect, useRef, useMemo, say, locale, dec } from './words.js';
-import { api } from './api.js';
+import { api, reach } from './api.js';
 import { Icon } from './icons.js';
-import { ask } from './ui.js';
+import { ask, useUnsaved } from './ui.js';
 
 const fmtSize = b => b < 1024 ? `${b} B` : b < 1 << 20 ? `${dec(b / 1024, 1)} KB` : b < 1 << 30 ? `${dec(b / (1 << 20), 1)} MB` : `${dec(b / (1 << 30), 2)} GB`;
 const join = (dir, name) => (dir ? `${dir}/${name}` : name);
@@ -27,7 +27,12 @@ export function FilesTab({ server }) {
   const pick = useRef();
   const base = `/servers/${server.id}/files`;
 
-  const load = (d = dir) => api('GET', `${base}?path=${q(d)}`).then(e => { setEntries(e); setErr(''); }).catch(e => setErr(e.message));
+  // Folders can be opened faster than a big one is listed: only the last one asked for is shown.
+  const asked = useRef(0);
+  const load = (d = dir) => {
+    const mine = ++asked.current, still = f => x => { if (mine === asked.current) f(x); };
+    return api('GET', `${base}?path=${q(d)}`).then(still(e => { setEntries(e); setErr(''); })).catch(still(e => setErr(e.message)));
+  };
   useEffect(() => { setEntries(null); setFind(''); setLimit(PAGE); load(dir); }, [dir, server.id]);
   const matches = useMemo(() => {
     const f = find.trim().toLowerCase();
@@ -47,7 +52,7 @@ export function FilesTab({ server }) {
     setBusy(true);
     try {
       for (const f of files) {
-        const r = await fetch(`/api${base}/upload?path=${q(dir)}&name=${q(f.name)}`, { method: 'POST', headers: { 'X-HostPilot': '1' }, body: f });
+        const r = await reach(`/api${base}/upload?path=${q(dir)}&name=${q(f.name)}`, { method: 'POST', headers: { 'X-HostPilot': '1' }, body: f });
         if (!r.ok) throw new Error((await r.json().catch(() => null))?.error || `Couldn't upload ${f.name}.`);
       }
     } finally { setBusy(false); }
@@ -64,7 +69,7 @@ export function FilesTab({ server }) {
   };
 
   if (editing) return html`<${Editor} server=${server} file=${editing} onChange=${setEditing}
-    onSave=${() => run(async () => { await api('PUT', `${base}/write`, { path: editing.path, text: editing.text }); setEditing({ ...editing, original: editing.text }); })}
+    onSave=${() => run(async () => { await api('PUT', `${base}/write`, { path: editing.path, text: editing.text }); setEditing(now => now && { ...now, original: editing.text }); })}
     onClose=${async () => (editing.text === editing.original || await ask({ title: 'Close without saving?', body: 'Your changes to this file are lost.', yes: 'Close it', danger: true })) && setEditing(null)} err=${err} />`;
 
   const crumbs = dir ? dir.split('/') : [];
@@ -112,6 +117,7 @@ export function FilesTab({ server }) {
 
 function Editor({ server, file, onChange, onSave, onClose, err }) {
   const dirty = file.text !== file.original;
+  useUnsaved(dirty);
   useEffect(() => {
     const k = e => { if ((e.ctrlKey || e.metaKey) && e.key === 's') { e.preventDefault(); onSave(); } };
     addEventListener('keydown', k);

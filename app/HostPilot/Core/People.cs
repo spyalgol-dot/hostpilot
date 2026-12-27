@@ -172,7 +172,8 @@ public sealed class People
             if (d.From != from || DateTime.UtcNow - d.LastSeen > TimeSpan.FromMinutes(5))
             {
                 (d.LastSeen, d.From) = (DateTime.UtcNow, from);
-                Save();
+                try { Save(); }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException) { /* "last seen" isn't worth turning them away for */ }
             }
             return new() { Id = p.Id, Name = p.Name, Role = p.Role, Servers = p.Servers };
         }

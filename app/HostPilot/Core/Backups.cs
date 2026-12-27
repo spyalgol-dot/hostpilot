@@ -64,6 +64,8 @@ public static class Backups
         public bool Locked { get; set; }
         public DateTime? Tested { get; set; }
         public string? Problem { get; set; }
+        /// <summary>Files another program held, so this backup hasn't got them (whole).</summary>
+        public List<string>? Missed { get; set; }
     }
 
     static readonly object FactsGate = new();
@@ -141,8 +143,9 @@ public static class Backups
                 else
                 {
                     missed = await Task.Run(() => Zip(s, file + ".part", ct), ct);
-                    File.Move(file + ".part", file);
+                    Core.Files.MoveOver(file + ".part", file);
                 }
+                if (missed.Count > 0) Note(s, Path.GetFileName(file), f => f.Missed = missed);
                 if (missed.Count > 0)
                     log?.Report($"Left out {missed.Count} file{(missed.Count == 1 ? "" : "s")} another program was using: {string.Join(", ", missed.Take(5))}{(missed.Count > 5 ? "…" : "")}");
             }
@@ -221,8 +224,18 @@ public static class Backups
             }
             using (src)
             {
+                // A database locks its file without closing it to others: it opens, and then can't be read.
+                var buffer = new byte[1 << 17];
+                int n;
+                try { n = src.Read(buffer); }
+                catch (IOException) { missed.Add(rel); continue; }
                 using var dst = zip.CreateEntry(rel, CompressionLevel.Fastest).Open();
-                src.CopyTo(dst);
+                while (n > 0)
+                {
+                    dst.Write(buffer, 0, n);
+                    try { n = src.Read(buffer); }
+                    catch (IOException) { missed.Add(rel); break; } // half of it: a restore keeps the one that's there
+                }
             }
         }
         return missed;
@@ -230,7 +243,9 @@ public static class Backups
 
     static void Prune(string dir, int count, string? keep = null)
     {
-        foreach (var old in NewestFirst(Zips(dir).Where(f => f.Name != keep)).Skip(Math.Max(1, count)).ToList()) old.Delete();
+        foreach (var old in NewestFirst(Zips(dir).Where(f => f.Name != keep)).Skip(Math.Max(1, count)).ToList())
+            try { old.Delete(); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { /* being copied or read right now: gone after the next backup */ }
     }
 
     // ---------- the second copy ----------
@@ -312,7 +327,7 @@ public static class Backups
             using (var back = File.OpenRead(part))
                 if (Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(back)) != sent)
                     throw new IOException("The copy came out different from the backup. That drive may be failing.");
-            File.Move(part, to, true);
+            Core.Files.MoveOver(part, to);
         }
         catch
         {
@@ -374,22 +389,24 @@ public static class Backups
         var path = Find(s, file);
 
         // Unpacked beside the server first: a damaged backup is found out while the current world is still in place.
-        var work = Path.Combine(s.Dir, ".hostpilot", "restore");
+        var work = Work(s);
         var fresh = Path.Combine(work, "new");
+        Recover(s);
         if (Directory.Exists(work)) Directory.Delete(work, true);
         try
         {
             log.Report("Unpacking and checking the backup…");
             await ReadAsync(s, () => Unpack(path, KeyFor(s, path), fresh, null, ct), ct);
+            var kept = await Task.Run(() => KeepMissed(s, file, fresh), ct);
+            if (kept.Count > 0) log.Report($"Not in that backup, so these stay as they are now: {string.Join(", ", kept.Take(5))}{(kept.Count > 5 ? "…" : "")}");
             log.Report("Backing up the current state first…");
             await CreateAsync(s, "before-restore", null, file, ct);
             log.Report("Restoring…");
-            await Task.Run(() => PutBack(s, fresh, Path.Combine(work, "old")), CancellationToken.None);
+            await Task.Run(() => PutBack(s, fresh), CancellationToken.None);
         }
         finally
         {
-            try { if (Directory.Exists(work)) Directory.Delete(work, true); }
-            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { /* leftovers: cleared by the next restore */ }
+            if (!File.Exists(Moving(s))) Core.Files.TryDeleteFolder(work); // leftovers are cleared by the next restore
         }
         log.Report("Restored.");
     }
@@ -453,8 +470,9 @@ public static class Backups
     /// Swaps in what the backup has: whole folders (world, mods, config), so nothing newer is left mixed in, and single
     /// files. If anything fails on the way, everything goes back to how it was.
     /// </summary>
-    static void PutBack(ServerInstance s, string fresh, string old)
+    static void PutBack(ServerInstance s, string fresh)
     {
+        var old = Path.Combine(Work(s), "old");
         // Other games: only their save folder, never the game itself.
         var items = s.IsMinecraft
             ? Directory.EnumerateFileSystemEntries(fresh).Select(p => Path.GetFileName(p)!)
@@ -463,33 +481,80 @@ public static class Backups
         // Paper keeps the Nether and End beside the world: the ones from now don't belong with the world from then.
         if (s.IsMinecraft && items.Contains(Path.GetFileName(s.WorldDir)))
             items = items.Union(s.DimensionsBesideWorld().Select(d => Path.GetFileName(Path.GetDirectoryName(d.beside))!)).ToList();
-        var done = new List<string>();
+        // Written down first: when the PC goes off in the middle, the next start knows what to put back.
+        Json.Write(Moving(s), items.Select(i => new Moved(i, Path.Exists(Path.Combine(s.Dir, i)))).ToList());
         try
         {
             foreach (var item in items)
             {
-                done.Add(item);
                 Move(Path.Combine(s.Dir, item), Path.Combine(old, item));
                 Move(Path.Combine(fresh, item), Path.Combine(s.Dir, item));
             }
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
-            foreach (var item in done)
-            {
-                if (!Path.Exists(Path.Combine(old, item)) && Path.Exists(Path.Combine(fresh, item))) continue; // this one never left
-                Move(Path.Combine(s.Dir, item), Path.Combine(fresh, item));
-                Move(Path.Combine(old, item), Path.Combine(s.Dir, item));
-            }
+            Recover(s);
             throw new InvalidOperationException($"Couldn't restore: {e.Message} Everything is back to how it was. Close any program that has the server's files open, then try again.");
         }
+        Core.Files.MoveOver(Moving(s), Moving(s) + ".done"); // from here on it's the restored one
+    }
 
-        static void Move(string from, string to)
+    static string Work(ServerInstance s) => Path.Combine(s.Dir, ".hostpilot", "restore");
+    static string Moving(ServerInstance s) => Path.Combine(Work(s), "moving.json");
+    /// <param name="Had">The server had this one before the restore, so it's either still in its place or set aside.</param>
+    sealed record Moved(string Item, bool Had);
+
+    static void Move(string from, string to)
+    {
+        for (var tries = 1; ; tries++)
+            try
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(to)!);
+                if (Directory.Exists(from)) Core.Files.Move(from, to);
+                else if (File.Exists(from)) Core.Files.Move(from, to);
+                return;
+            }
+            catch (Exception e) when (tries < 6 && e is IOException or UnauthorizedAccessException) { Thread.Sleep(50 * tries); } // a virus scanner looking at it
+    }
+
+    /// <summary>Undoes a restore that didn't finish, also one the PC was switched off in. Nothing is deleted until everything is back.</summary>
+    internal static void Recover(ServerInstance s)
+    {
+        if (!File.Exists(Moving(s))) return;
+        var (fresh, old) = (Path.Combine(Work(s), "new"), Path.Combine(Work(s), "old"));
+        try
         {
-            Directory.CreateDirectory(Path.GetDirectoryName(to)!);
-            if (Directory.Exists(from)) Directory.Move(from, to);
-            else if (File.Exists(from)) File.Move(from, to);
+            foreach (var (item, had) in Json.Read<List<Moved>>(Moving(s)) ?? [])
+            {
+                var (here, aside, back) = (Path.Combine(s.Dir, item), Path.Combine(old, item), Path.Combine(fresh, item));
+                if (had && !Path.Exists(aside)) continue; // this one never left
+                if (Path.Exists(here) && !Path.Exists(back)) Move(here, back);
+                Move(aside, here);
+            }
+            File.Delete(Moving(s));
         }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            throw new InvalidOperationException($"A restore stopped halfway and HostPilot can't put everything back yet: {e.Message} Nothing is lost. Close any program that has the server's files open, then try again.");
+        }
+        Core.Files.TryDeleteFolder(Work(s));
+    }
+
+    /// <summary>Files the backup couldn't read then: the ones from now go along, so restoring its folder doesn't lose them.</summary>
+    static List<string> KeepMissed(ServerInstance s, string file, string fresh)
+    {
+        var kept = new List<string>();
+        foreach (var rel in Facts(s).GetValueOrDefault(file)?.Missed ?? [])
+        {
+            var (now, to) = (Path.GetFullPath(Path.Combine(s.Dir, rel)), Path.Combine(fresh, rel));
+            if (!Inside(now, s.Dir)) continue;
+            if (File.Exists(to)) File.Delete(to); // half a file
+            if (!File.Exists(now)) continue;
+            Directory.CreateDirectory(Path.GetDirectoryName(to)!);
+            File.Copy(now, to);
+            kept.Add(rel);
+        }
+        return kept;
     }
 
     // ---------- world tools ----------
@@ -516,7 +581,7 @@ public static class Backups
     internal static async Task SaveOnAsync(ServerInstance s)
     {
         try { await s.SendAsync("save-on"); }
-        catch (InvalidOperationException)
+        catch (Exception x) when (x is InvalidOperationException or IOException)
         {
             _ = Task.Run(async () =>
             {
@@ -535,13 +600,14 @@ public static class Backups
         var dir = Path.Combine(Paths.Root, "exports");
         Directory.CreateDirectory(dir);
         var file = Path.Combine(dir, $"{s.Id}-world-{DateTime.Now:yyyyMMdd-HHmmss}.zip");
-        var live = s.State == ServerState.Running;
+        await s.BackupGate.WaitAsync(); // a backup that ends in the middle would let Minecraft write again
+        var live = s.State == ServerState.Running && s.IsMinecraft;
         try
         {
             if (live) { await s.SendAsync("save-off"); await s.SendAsync("save-all flush"); }
             await Task.Run(() =>
             {
-                using var zip = ZipFile.Open(file, ZipArchiveMode.Create);
+                using var zip = ZipFile.Open(file + ".part", ZipArchiveMode.Create);
                 var world = Path.GetFileName(s.WorldDir);
                 // Laid out the way plain Minecraft does, so the .zip opens in singleplayer and on any server.
                 foreach (var (from, to) in s.DimensionsBesideWorld().Select(d => (d.beside, $"{world}/{d.inside}")).Prepend((s.WorldDir, world)))
@@ -553,10 +619,17 @@ public static class Backups
                     src.CopyTo(dst);
                 }
             });
+            Core.Files.MoveOver(file + ".part", file);
+        }
+        catch
+        {
+            try { File.Delete(file + ".part"); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+            throw;
         }
         finally
         {
             if (live) await SaveOnAsync(s);
+            s.BackupGate.Release();
         }
         log.Report($"Saved {Path.GetFileName(file)}.");
         return dir;

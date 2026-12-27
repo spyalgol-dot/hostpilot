@@ -1,8 +1,8 @@
 import { html, useState, useEffect, useRef, locale } from './words.js';
-import { api } from './api.js';
-import { copyText, openResult } from './pc.js';
+import { api, reach } from './api.js';
+import { openResult } from './pc.js';
 import { Icon } from './icons.js';
-import { Backdrop, DangerConfirm, Switch, ask, say } from './ui.js';
+import { Backdrop, DangerConfirm, Switch, ask, say, copy } from './ui.js';
 import { askAssistant } from './lib.js';
 import { SharedCard, SendCard } from './shared.js';
 
@@ -26,7 +26,13 @@ export function WorldTab({ server, lines, onJob }) {
   };
   const cmd = async (...list) => {
     setErr('');
-    try { for (const c of list) await api('POST', `/servers/${server.id}/command`, { command: c }); return true; } catch (e) { setErr(e.message); }
+    try {
+      for (const c of list) {
+        const { output } = await api('POST', `/servers/${server.id}/command`, { command: c });
+        if (/unknown (or incomplete )?command|<--\[HERE\]/i.test(output)) throw new Error("This server doesn't have Chunky yet. Add it to the server, restart the server, then try again.");
+      }
+      return true;
+    } catch (e) { setErr(e.message); }
   };
   const chunky = [...(lines || [])].reverse().find(l => l.includes('[Chunky]') || l.includes('Task running for') || l.includes('Task finished for'));
   if (!config) return html`<p class="sub">${err || 'Loading…'}</p>`;
@@ -35,7 +41,7 @@ export function WorldTab({ server, lines, onJob }) {
     ${err && html`<div class="err" key="err">${err}</div>`}
     <${SharedCard} server=${server} stopped=${stopped} onJob=${onJob} />
     <${SendCard} server=${server} stopped=${stopped} onJob=${onJob} />
-    <${ImportWorld} server=${server} stopped=${stopped} onAsk=${setDanger} />
+    <${ImportWorld} server=${server} stopped=${stopped} onAsk=${setDanger} onJob=${onJob} />
     <section class="card"><div class="card-top"><h3><${Icon} name="download" /> Save the world as a file</h3>
       <button class="btn" onClick=${() => job('POST', `/servers/${server.id}/export-world`, undefined, null, openResult)}>Export as .zip</button></div>
       <p class="sub" style="margin:0">A .zip that opens in singleplayer, or on any other server.</p></section>
@@ -94,7 +100,7 @@ const ago = t => {
 };
 
 /** Bring in a singleplayer world from this PC's launchers, or a .zip someone sent. */
-function ImportWorld({ server, stopped, onAsk }) {
+function ImportWorld({ server, stopped, onAsk, onJob }) {
   const [saves, setSaves] = useState(null);
   const [err, setErr] = useState('');
   const [msg, setMsg] = useState('');
@@ -104,11 +110,12 @@ function ImportWorld({ server, stopped, onAsk }) {
 
   const replace = (what, go) => onAsk({ title: 'Replace the world', word: 'replace',
     body: `${server.name}'s current world is swapped for ${what}. HostPilot backs the current one up first, so you can get it back on the Backups page.`, go });
-  const run = async f => { setErr(''); setMsg(''); try { await f(); setMsg('Importing… watch the progress in the corner.'); } catch (e) { setErr(e.message); } };
+  const run = async f => { setErr(''); setMsg(''); try { onJob(await f(), () => setMsg('')); setMsg('Importing… watch the progress in the corner.'); } catch (e) { setErr(e.message); } };
   const fromSave = s => replace(`"${s.name}" (${s.launcher})`, () => run(() => api('POST', `/servers/${server.id}/world/import`, { path: s.path })));
   const fromZip = file => replace(`the world in ${file.name}`, () => run(async () => {
-    const r = await fetch(`/api/servers/${server.id}/world/upload`, { method: 'POST', headers: { 'X-HostPilot': '1' }, body: file });
+    const r = await reach(`/api/servers/${server.id}/world/upload`, { method: 'POST', headers: { 'X-HostPilot': '1' }, body: file });
     if (!r.ok) throw new Error((await r.json().catch(() => null))?.error || 'Upload failed.');
+    return r.json();
   }));
   const shown = (saves || []).filter(s => !q || `${s.name} ${s.launcher}`.toLowerCase().includes(q.toLowerCase()));
 
@@ -151,7 +158,7 @@ export function CrashBox({ server, onJob }) {
     <button class="btn ghost small" onClick=${() => askAssistant('crash')}>Explain this crash</button>
     ${open && html`<${Backdrop} onClose=${() => setOpen(false)}>
       <div class="modal wide" role="dialog"><h2>${crash.file}</h2><pre class="console" style="max-height:60vh" translate="no">${crash.text}</pre>
-        <div class="foot"><button class="btn" onClick=${() => copyText(crash.text)}>Copy</button>
+        <div class="foot"><button class="btn" onClick=${() => copy(crash.text, () => say('Copied.'))}>Copy</button>
           <button class="btn ghost" onClick=${() => setOpen(false)}>Close</button></div></div><//>`}
   </div>`;
 }

@@ -6,7 +6,8 @@ export const loadPc = () => api('GET', '/system').then(s => { pc.windows = s.win
 
 /** Copies text, also where the browser has no clipboard for pages: on a plain http address of another computer. */
 export async function copyText(text) {
-  if (navigator.clipboard) return navigator.clipboard.writeText(text);
+  // Turned down (the window isn't in front, or the browser says no): the older way below may still work.
+  if (navigator.clipboard) try { return await navigator.clipboard.writeText(text); } catch { }
   const box = document.createElement('textarea');
   box.value = text;
   box.style.cssText = 'position:fixed;opacity:0';

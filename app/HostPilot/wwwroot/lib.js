@@ -18,7 +18,7 @@ export const hue = id => [...id].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 3
 
 export const SrvIcon = ({ server, big }) => server.icon
   ? html`<img class=${`srv-icon ${big ? 'big' : ''}`} src=${`/api/servers/${server.id}/icon?v=${server.icon}`} alt="" />`
-  : html`<span class=${`srv-icon letter ${big ? 'big' : ''}`} style=${`--h:${hue(server.id)}`}>${server.name[0]?.toUpperCase()}</span>`;
+  : html`<span class=${`srv-icon letter ${big ? 'big' : ''}`} style=${`--h:${hue(server.id)}`}>${[...server.name][0]?.toUpperCase()}</span>`;
 
 export function RamSlider({ value, onChange, system }) {
   const max = Math.max(4096, Math.min(32768, Math.floor((system?.totalMb || 16384) / 1024) * 1024));

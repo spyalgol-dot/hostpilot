@@ -76,7 +76,8 @@ public static class SteamCmd
         try { await p.WaitForExitAsync(ct); }
         catch (OperationCanceledException)
         {
-            p.Kill(entireProcessTree: true);
+            try { p.Kill(entireProcessTree: true); }
+            catch (Exception x) when (x is InvalidOperationException or System.ComponentModel.Win32Exception or AggregateException) { /* it just ended */ }
             throw;
         }
         return (p.ExitCode, ok, error);

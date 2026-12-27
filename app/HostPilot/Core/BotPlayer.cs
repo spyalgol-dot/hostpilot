@@ -186,7 +186,7 @@ public static class BotPlayer
     public static async Task StartAsync(ServerInstance s)
     {
         if (!Installed) throw new InvalidOperationException($"The Bot isn't set up on this PC ({Path.Combine(Dir, "launch.args")} is missing).");
-        if (!CanJoin(s)) throw new InvalidOperationException("This server checks Minecraft accounts and the Bot doesn't have one. It can join servers with \"Allow TLauncher players\" on.");
+        if (!CanJoin(s)) throw new InvalidOperationException("This server checks Minecraft accounts and the Bot doesn't have one. It can join servers with \"Let TLauncher players in\" switched on.");
         if (s.State != ServerState.Running) throw new InvalidOperationException("The server isn't running.");
         await OneStart.WaitAsync();
         try
@@ -208,7 +208,10 @@ public static class BotPlayer
             // Built-in graphics, not the NVIDIA card (Optimus laptops; ignored elsewhere): the card belongs to the host's
             // own game, and beside it the Bot ran out of video memory on a 4 GB RTX 2050 seconds after joining.
             psi.Environment["SHIM_MCCOMPAT"] = "0x800000000";
-            var p = Process.Start(psi) ?? throw new InvalidOperationException("The Bot's game didn't start.");
+            Process? p;
+            try { p = Process.Start(psi); }
+            catch (System.ComponentModel.Win32Exception) { p = null; }
+            if (p == null) throw new InvalidOperationException("The Bot's game didn't start.");
             // Below the server and the host's own game: it's the one that can wait.
             try { p.PriorityClass = ProcessPriorityClass.BelowNormal; } catch (Exception e) when (e is InvalidOperationException or System.ComponentModel.Win32Exception) { }
             File.WriteAllText(PidFile, $"{p.Id} {ProcessTree.Started(p)} {s.Id}");
@@ -265,7 +268,7 @@ public static class BotPlayer
                 new StringContent(new JsonObject { ["model"] = loaded, ["keep_alive"] = 0 }.ToJsonString(), System.Text.Encoding.UTF8, "application/json"));
             return res.IsSuccessStatusCode;
         }
-        catch (Exception e) when (e is HttpRequestException or InvalidOperationException) { return false; }
+        catch (Exception e) when (e is HttpRequestException or InvalidOperationException or TaskCanceledException or JsonException) { return false; }
     }
 
     // ---------- the Bot's AI, asked through HostPilot (its settings point "ollama" at /bot-ai) ----------
@@ -296,7 +299,7 @@ public static class BotPlayer
             using var res = await Ai.PostAsync($"{ScriptAi.BaseUrl}/api/chat", new StringContent(body, System.Text.Encoding.UTF8, "application/json"));
             return ((int)res.StatusCode, await res.Content.ReadAsStringAsync());
         }
-        catch (HttpRequestException)
+        catch (Exception e) when (e is HttpRequestException or TaskCanceledException)
         {
             return (502, new JsonObject { ["error"] = "Ollama isn't running" }.ToJsonString());
         }
@@ -317,7 +320,7 @@ public static class BotPlayer
             var free = SystemInfo.Memory().freeCommitMb;
             return free >= needMb ? null : $"{model} needs about {needMb / 1024.0:0.#} GB of free memory and {free / 1024.0:0.#} GB is free";
         }
-        catch (Exception e) when (e is HttpRequestException or InvalidOperationException) { return null; } // Ollama is off (or answered oddly): asking it says so
+        catch (Exception e) when (e is HttpRequestException or InvalidOperationException or TaskCanceledException or JsonException) { return null; } // Ollama is off (or answered oddly): asking it says so
     }
 
     /// <summary>The Bot reads its settings when its game starts, so this runs just before each start.</summary>

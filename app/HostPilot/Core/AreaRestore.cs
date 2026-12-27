@@ -37,7 +37,7 @@ public static class AreaRestore
 
         var path = Backups.Find(s, file);
         var work = Path.Combine(s.Dir, ".hostpilot", "area");
-        if (Directory.Exists(work)) Directory.Delete(work, true);
+        if (!Files.TryDeleteFolder(work)) throw new InvalidOperationException("Files of the last try are still open somewhere. Close any program that has the server's folder open, then try again.");
         try
         {
             log.Report("Looking for the area in the backup…");
@@ -59,8 +59,7 @@ public static class AreaRestore
         }
         finally
         {
-            try { if (Directory.Exists(work)) Directory.Delete(work, true); }
-            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { } // cleared the next time
+            Files.TryDeleteFolder(work); // or the next time
         }
     }
 
@@ -124,17 +123,17 @@ public static class AreaRestore
             {
                 Directory.CreateDirectory(Path.GetDirectoryName(w.old)!);
                 Directory.CreateDirectory(Path.GetDirectoryName(w.at)!);
-                if (File.Exists(w.at)) File.Move(w.at, w.old);
+                if (File.Exists(w.at)) Files.Move(w.at, w.old);
                 done.Add(w);
-                File.Move(w.made, w.at);
+                Files.Move(w.made, w.at);
             }
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
             foreach (var w in done)
             {
-                File.Delete(w.at);
-                if (File.Exists(w.old)) File.Move(w.old, w.at);
+                if (File.Exists(w.old)) Files.MoveOver(w.old, w.at);
+                else if (!File.Exists(w.made)) File.Delete(w.at);
             }
             throw new InvalidOperationException($"Couldn't change the world: {e.Message} Everything is back to how it was. Close any program that has the world open, then try again.");
         }

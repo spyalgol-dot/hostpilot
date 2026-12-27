@@ -49,6 +49,7 @@ public sealed partial class ConsoleLink : LinkSession, IDisposable
         {
             var props = s.Props();
             var rcon = await RconClient.ConnectAsync("127.0.0.1", props.GetInt("rcon.port", 25575), props.Get("rcon.password") ?? "", ct);
+            _rcon?.Dispose(); // the one before, if an answer that never came ended it
             _rcon = rcon;
             return rcon.CommandAsync;
         };
@@ -537,8 +538,8 @@ public sealed partial class ConsoleLink : LinkSession, IDisposable
         try { await use(hand); }
         finally
         {
-            await AskAsync(Own($"item replace entity {hand} weapon.mainhand with minecraft:air"), CancellationToken.None);
-            await AskAsync(Own("kill @e[type=minecraft:armor_stand,tag=hostpilot_hand]"), CancellationToken.None);
+            try { await AskAsync(Own($"item replace entity {hand} weapon.mainhand with minecraft:air"), CancellationToken.None); }
+            finally { await AskAsync(Own("kill @e[type=minecraft:armor_stand,tag=hostpilot_hand]"), CancellationToken.None); }
         }
     }
 

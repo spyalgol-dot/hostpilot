@@ -28,7 +28,11 @@ public static class InviteApi
             var s = Invite.Door(mgr.Get(id));
             var way = s.Config.Connection;
             var key = Invite.CleanKey(way, r.Key);
-            s.UpdateConfig(c => { if (key.Length == 0) c.InviteKeys.Remove(way); else c.InviteKeys[way] = key; });
+            s.UpdateConfig(c => 
+            {
+                c.InviteKeys = new(c.InviteKeys);
+                if (key.Length == 0) c.InviteKeys.Remove(way); else c.InviteKeys[way] = key;
+            });
             return Task.FromResult(Results.Ok());
         }));
         one.MapPost("/invite", (string id) => Try(() =>

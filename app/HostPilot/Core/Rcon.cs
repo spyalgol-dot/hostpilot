@@ -47,7 +47,19 @@ public sealed class RconClient : IDisposable
         }
     }
 
+    /// <summary>How long a server may think about one command. Saving a huge world can take minutes; one that hangs never answers.</summary>
+    internal static TimeSpan Patience = TimeSpan.FromMinutes(5);
+
     public async Task<string> CommandAsync(string command, CancellationToken ct = default)
+    {
+        using var hung = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        hung.CancelAfter(Patience);
+        try { return await AskAsync(command, hung.Token); }
+        // Half a reply may be left in the line, so this connection is done.
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested) { throw new IOException("The server doesn't answer."); }
+    }
+
+    async Task<string> AskAsync(string command, CancellationToken ct)
     {
         await _lock.WaitAsync(ct);
         try

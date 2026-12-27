@@ -1,10 +1,10 @@
 import { html, useState, useEffect, locale, dec } from './words.js';
 import { api } from './api.js';
-import { copyText, pc } from './pc.js';
-import { Backdrop, ask } from './ui.js';
+import { pc } from './pc.js';
+import { Backdrop, ask, copy, say } from './ui.js';
 
 const fmtSize = b => b > 1 << 30 ? `${dec(b / (1 << 30), 1)} GB` : `${Math.max(1, Math.round(b / (1 << 20)))} MB`;
-const typeName = t => ({ neoforge: 'NeoForge' })[t] || t[0].toUpperCase() + t.slice(1);
+const typeName = t => ({ neoforge: 'NeoForge' })[t] || (t || '').charAt(0).toUpperCase() + (t || '').slice(1);
 const when = t => new Date(t).toLocaleString(locale);
 
 /**
@@ -142,7 +142,7 @@ export function SendCard({ server, stopped, onJob }) {
         ${s.state === 'sending' && html`<progress max="100" value=${part} style="width:100%" aria-label="Sent"></progress>`}
         ${(s.state === 'waiting' || s.state === 'sent') && html`<textarea readonly rows="3" aria-label="Code for your friend" style="width:100%" onFocus=${e => e.target.select()}>${s.code}</textarea>
           ${pc.windows && html`<p class="sub">If Windows asks whether HostPilot may use the network, press Allow.</p>`}`}
-        <div class="row">${(s.state === 'waiting' || s.state === 'sent') && html`<button class="btn" onClick=${() => copyText(s.code)}>Copy the code</button>`}
+        <div class="row">${(s.state === 'waiting' || s.state === 'sent') && html`<button class="btn" onClick=${() => copy(s.code, () => say('Copied.'))}>Copy the code</button>`}
           <span class="spacer"></span><span class="sub">The server can't start until you stop this.</span>
           <button class="btn ghost" onClick=${() => go('DELETE', '/send')}>${s.state === 'sent' ? 'Done' : 'Stop sending'}</button></div>`}
     ${err && html`<div class="err" key="err">${err}</div>`}</div>`;
@@ -153,6 +153,7 @@ function Invite({ server, world }) {
   const [code, setCode] = useState('');
   const [own, setOwn] = useState(null);
   const [err, setErr] = useState('');
+  const key = k => { setOwn(k); setCode(''); }; // the code shown is for the key above it
   const make = async () => { setErr(''); try { setCode((await api('POST', `/servers/${server.id}/shared/code`, own || {})).code); } catch (e) { setErr(e.message); } };
   return html`<details><summary>Let a friend host it too</summary>
     ${world.kind === 'folder' ? html`<ol class="sub">
@@ -161,12 +162,13 @@ function Invite({ server, world }) {
         <li>In their HostPilot they press <b>Get a friend's world</b>.</li></ol>
         <p class="sub">To keep someone out again, stop sharing the folder with them. The copy on their PC stays theirs.</p>`
       : html`<p class="sub">Your friend pastes this code under <b>Get a friend's world</b>. It holds a key to your storage: anyone who has it can read, change and delete the shared world, so send it privately.</p>
-        ${own ? html`<div class="row"><input type="text" class="grow" autocomplete="off" aria-label="Key ID for this friend" placeholder="Key ID" value=${own.keyId} onInput=${e => setOwn({ ...own, keyId: e.target.value })} />
-            <input type="password" class="grow" autocomplete="off" aria-label="Secret key for this friend" placeholder="Secret key" value=${own.secret} onInput=${e => setOwn({ ...own, secret: e.target.value })} /></div>`
+        ${own ? html`<div class="row"><input type="text" class="grow" autocomplete="off" aria-label="Key ID for this friend" placeholder="Key ID" value=${own.keyId} onInput=${e => key({ ...own, keyId: e.target.value })} />
+            <input type="password" class="grow" autocomplete="off" aria-label="Secret key for this friend" placeholder="Secret key" value=${own.secret} onInput=${e => key({ ...own, secret: e.target.value })} />
+            <button class="btn ghost small" onClick=${() => key(null)}>Use my own key</button></div>`
           : html`<p class="sub">Make a separate key for each friend, and you can take one friend's access away later by deleting their key at the storage.
-              <button class="btn ghost small" onClick=${() => setOwn({ keyId: '', secret: '' })}>Use a separate key</button></p>`}
-        <div class="row" style="margin-top:8px"><button class="btn" onClick=${make}>Make the code</button>
-          ${code && html`<button class="btn" onClick=${() => copyText(code)}>Copy</button>`}</div>
+              <button class="btn ghost small" onClick=${() => key({ keyId: '', secret: '' })}>Use a separate key</button></p>`}
+        <div class="row" style="margin-top:8px"><button class="btn" disabled=${own && !(own.keyId.trim() && own.secret.trim())} onClick=${make}>Make the code</button>
+          ${code && html`<button class="btn" onClick=${() => copy(code, () => say('Copied.'))}>Copy</button>`}</div>
         ${code && html`<textarea readonly rows="3" aria-label="Invite code" style="width:100%;margin-top:8px" onFocus=${e => e.target.select()}>${code}</textarea>`}`}
     ${err && html`<div class="err" key="err">${err}</div>`}
   </details>`;
@@ -184,7 +186,7 @@ export function GetSharedWorld({ onClose, onStarted, system }) {
   const look = async body => {
     setBusy(true); setErr('');
     try { const l = await api('POST', '/shared/look', body); setFound(l); setPick(l.length === 1 ? l[0] : null); }
-    catch (e) { setFound(null); setErr(e.message); }
+    catch (e) { setFound(null); setPick(null); setErr(e.message); }
     setBusy(false);
   };
   useEffect(() => {
@@ -193,9 +195,10 @@ export function GetSharedWorld({ onClose, onStarted, system }) {
     look({});
   }, []);
   const t = text.trim();
+  const [going, setGoing] = useState(false);
   const go = async () => {
-    setErr('');
-    try { onStarted(await api('POST', '/shared/join', { ...f, folder: pick.code ? null : pick.folder, code: pick.code })); } catch (e) { setErr(e.message); }
+    setErr(''); setGoing(true);
+    try { onStarted(await api('POST', '/shared/join', { ...f, folder: pick.code ? null : pick.folder, code: pick.code })); } catch (e) { setErr(e.message); } finally { setGoing(false); }
   };
   return html`<${Backdrop} onClose=${onClose}><div class="modal" role="dialog" aria-label="Get a friend's world"><h2>Get a friend's world</h2>
     <p class="sub">${pick?.copy ? 'You get your own copy of this world. Your friend has to say yes on their PC, so tell them you\'re there.' : 'Host a world your friend shares, on this PC. You take turns: HostPilot always starts from the newest version.'}</p>
@@ -217,6 +220,6 @@ export function GetSharedWorld({ onClose, onStarted, system }) {
         <span>I accept the <a href="https://aka.ms/MinecraftEULA" target="_blank" rel="noreferrer">Minecraft EULA</a></span></label>
       ${err && html`<div class="err" key="err">${err}</div>`}`}
     <div class="foot"><button class="btn ghost" onClick=${onClose}>Cancel</button>
-      <button class="btn primary" disabled=${!pick || !f.acceptEula || !f.myName.trim() || (pick.cracked && !f.allowCracked)} onClick=${go}>Get it</button></div>
+      <button class="btn primary" disabled=${going || !pick || !f.acceptEula || !f.myName.trim() || (pick.cracked && !f.allowCracked)} onClick=${go}>Get it</button></div>
   </div><//>`;
 }

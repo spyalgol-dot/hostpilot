@@ -35,7 +35,7 @@ public static class Connections
     public static string? Blocked(ServerInstance s, string id) =>
         IsPublic(id) && s.Cracked
             ? "This server lets players join without a Minecraft account, so anyone who finds a public address could join as you. " +
-              "Use Tailscale, ZeroTier or Radmin VPN for it, or turn off \"Allow TLauncher players\" in Settings first."
+              "Use Tailscale, ZeroTier or Radmin VPN for it, or switch off \"Let TLauncher players in\" on the Friends page first."
             : null;
 
     public sealed record Option(string Id, string Name, bool Installed, bool Running, string? Ip, string Free, string? Blocked);

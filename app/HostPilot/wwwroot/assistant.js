@@ -12,8 +12,8 @@ const STARTERS = [
 // Things it can do for the server that's open; these work without an AI too.
 const ACTIONS = ['Make a backup', 'Restart the server', 'Set the difficulty to hard', 'Back up every 6 hours'];
 
-// The conversation survives closing the drawer until HostPilot's window is reloaded.
-let kept = [];
+// The conversation survives closing the drawer until HostPilot's window is reloaded, answers that come in meanwhile too.
+let kept = [], chat = 0;
 
 /**
  * The assistant: answers questions about hosting with the free AI on this PC. With "include this server" on, it
@@ -21,7 +21,8 @@ let kept = [];
  * do things on it. An offer is only a button: nothing happens until it's pressed.
  */
 export function Assistant({ server, about, onJob, onClose, onSetup }) {
-  const [msgs, setMsgs] = useState(kept);
+  const [msgs, show] = useState(kept);
+  const setMsgs = change => show(kept = typeof change === 'function' ? change(kept) : change);
   const [text, setText] = useState(about === 'crash' && server ? `${server.name} crashed. What went wrong, and how do I fix it?`
     : about === 'custom' ? 'How do I set up a custom server for ' : '');
   const [withServer, setWithServer] = useState(!!server);
@@ -30,18 +31,18 @@ export function Assistant({ server, about, onJob, onClose, onSetup }) {
   const [ready, setReady] = useState(null);
   const log = useRef();
   useEffect(() => { api('GET', '/setup').then(i => setReady(i.ai.assistantReady)).catch(() => setReady(false)); }, []);
-  useEffect(() => { kept = msgs; log.current?.scrollTo(0, log.current.scrollHeight); }, [msgs, busy]);
+  useEffect(() => { log.current?.scrollTo(0, log.current.scrollHeight); }, [msgs, busy]);
 
   const send = async q => {
     const ask = (q ?? text).trim();
     if (!ask || busy) return;
-    const next = [...msgs, { role: 'user', content: ask }];
+    const mine = chat, next = [...msgs, { role: 'user', content: ask }];
     setMsgs(next); setText(''); setErr(null); setBusy(true);
     try {
       const r = await api('POST', '/assistant', { messages: next.map(({ role, content }) => ({ role, content })), server: withServer && server ? server.id : null, about: withServer ? about : null });
-      setMsgs(m => [...m, { role: 'assistant', content: r.reply, offer: r.offer && { ...r.offer, server: server.id, on: server.name } }]);
-    } catch (e) { setErr(e.message); }
-    finally { setBusy(false); }
+      if (mine === chat) setMsgs(m => [...m, { role: 'assistant', content: r.reply, offer: r.offer && { ...r.offer, server: server.id, on: server.name } }]);
+    } catch (e) { if (mine === chat) setErr(e.message); }
+    finally { if (mine === chat) setBusy(false); }
   };
   // The offer keeps the server it was made for: picking another one in the sidebar can't move the button to it.
   const answer = (i, change) => setMsgs(m => m.map((x, n) => n === i ? { ...x, offer: { ...x.offer, ...change } } : x));
@@ -60,7 +61,7 @@ export function Assistant({ server, about, onJob, onClose, onSetup }) {
   return html`<${Backdrop} cls="drawer-back" onClose=${onClose}>
     <aside class="drawer" role="dialog" aria-label="Assistant">
       <div class="drawer-head"><${Icon} name="sparkle" size=${18} /><b class="grow">Assistant</b>
-        ${msgs.length > 0 && html`<button class="btn ghost small" onClick=${() => { setMsgs([]); setErr(null); }}>New chat</button>`}
+        ${msgs.length > 0 && html`<button class="btn ghost small" onClick=${() => { chat++; setMsgs([]); setErr(null); setBusy(false); }}>New chat</button>`}
         <button class="icon-btn" aria-label="Close" onClick=${onClose}><${Icon} name="x" /></button></div>
       <div class="drawer-log" ref=${log}>
         ${!msgs.length && canDo && html`<div class="drawer-intro"><p class="sub">I can do things on ${server.name}. You always confirm first.</p>

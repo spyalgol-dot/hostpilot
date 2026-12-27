@@ -111,7 +111,8 @@ public sealed class Owners
             if (d.From != from || DateTime.UtcNow - d.LastSeen > TimeSpan.FromMinutes(5)) // saved now and then, not on every look
             {
                 (d.LastSeen, d.From) = (DateTime.UtcNow, from);
-                Save();
+                try { Save(); }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException) { /* "last seen" isn't worth turning them away for */ }
             }
             return true;
         }

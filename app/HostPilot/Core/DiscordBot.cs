@@ -152,17 +152,20 @@ public static partial class DiscordBot
         var wait = Retry;
         while (!ct.IsCancellationRequested)
         {
+            var since = DateTime.UtcNow;
             try
             {
-                if (await ListenAsync(token, session, ct)) wait = Retry;
+                // A line that breaks as soon as it's there isn't tried every few seconds: Discord allows a bot 1000 sign-ins a day.
+                if (await ListenAsync(token, session, ct) && DateTime.UtcNow - since > TimeSpan.FromMinutes(1)) wait = Retry;
             }
             catch (Stuck e)
             {
                 if (!ct.IsCancellationRequested) (State, Note) = ("stuck", e.Message);
                 return;
             }
-            catch (Exception e) when (e is WebSocketException or HttpRequestException or IOException or OperationCanceledException or System.Text.Json.JsonException)
+            catch (Exception)
             {
+                // Whatever broke the line, it's tried again: nobody would restart a bot that quietly gave up.
                 if (ct.IsCancellationRequested) return;
                 Note = "Discord can't be reached right now. HostPilot keeps trying.";
             }
@@ -429,7 +432,7 @@ public static partial class DiscordBot
                     if (said is HttpStatusCode.Forbidden or HttpStatusCode.NotFound) Note = $"The bot may not write in {ChannelName(channel)}. In Discord, let it see that channel and send messages there.";
                     else if (Note?.StartsWith("The bot may not write") == true) Note = null;
                 }
-                catch (Exception e) when (e is HttpRequestException or TaskCanceledException) { }
+                catch (Exception) { /* these lines are lost, the next ones may get through */ }
             }
         });
     }

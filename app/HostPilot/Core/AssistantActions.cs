@@ -219,7 +219,7 @@ public static partial class AssistantActions
                 return new("It's being added.", mgr.RunJob($"Install on {name}", async log => { await Mods.InstallAsync(s, id, log); return s.Id; }));
             }
             case "update_addons":
-                return new("The update is under way.", mgr.RunJob($"Update everything on {name}", async log => { using (s.Exclusive("updating")) await ModUpdates.UpdateAllAsync(s, log, CancellationToken.None); return s.Id; }));
+                return new("The update is under way.", mgr.RunJob($"Update everything on {name}", async log => { log.Report(await ModUpdates.UpdateAllAsync(s, log, CancellationToken.None)); return s.Id; }));
         }
         s.Push();
         return new("Changed.");

@@ -1,7 +1,7 @@
 // The panel talks to HostPilot's backend through this; writes carry the header the backend requires.
 
 export async function api(method, path, body) {
-  const r = await fetch('/api' + path, {
+  const r = await reach('/api' + path, {
     method,
     headers: { 'X-HostPilot': '1', ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}) },
     body: body !== undefined ? JSON.stringify(body) : undefined,
@@ -14,6 +14,11 @@ export async function api(method, path, body) {
   if (data === undefined) throw new Error("HostPilot sent a reply the panel couldn't read. Try again, or restart HostPilot.");
   return data;
 }
+
+/** fetch, with its bare "Failed to fetch" in words that say what to do. */
+export const reach = (url, how) => fetch(url, how).catch(() => {
+  throw new Error("HostPilot isn't answering. If it's restarting or updating, give it a few seconds and try again.");
+});
 
 /** The reply as JSON: null for an empty reply, undefined for one that isn't JSON (an error page, say). */
 export function parse(text) {

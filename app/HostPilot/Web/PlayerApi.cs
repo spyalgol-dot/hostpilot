@@ -107,7 +107,7 @@ public static class PlayerApi
             };
             if (op == "unlock")
             {
-                s.UpdateConfig(c => c.NameLocks.Remove((name ?? "").ToLowerInvariant()));
+                s.UpdateConfig(c => c.NameLocks = c.NameLocks.Where(l => l.Key != (name ?? "").ToLowerInvariant()).ToDictionary());
                 if (s.Link != null) await s.Link.PushSettingsAsync();
                 return Results.Ok(new { output = $"{name} can now join from any Tailscale account (it locks again on their next join)." });
             }

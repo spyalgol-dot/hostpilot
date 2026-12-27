@@ -96,7 +96,7 @@ public static class AutoMcsImport
         }
         catch
         {
-            try { Directory.Delete(dir, true); } catch (IOException) { }
+            Files.TryDeleteFolder(dir);
             throw;
         }
     }

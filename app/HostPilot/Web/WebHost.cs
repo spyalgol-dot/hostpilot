@@ -240,7 +240,7 @@ public static class WebHost
                 return Results.Ok();
             }
             if (!BotPlayer.Installed) throw new InvalidOperationException("The Bot isn't set up on this PC.");
-            if (!BotPlayer.CanJoin(s)) throw new InvalidOperationException("This server checks Minecraft accounts and the Bot doesn't have one. Turn on \"Allow TLauncher players\" first.");
+            if (!BotPlayer.CanJoin(s)) throw new InvalidOperationException("This server checks Minecraft accounts and the Bot doesn't have one. Switch on \"Let TLauncher players in\" on the Friends page first.");
             foreach (var other in mgr.All.Where(o => o != s && o.Config.Bot)) other.UpdateConfig(c => c.Bot = false);
             s.UpdateConfig(c => c.Bot = true);
             BotPlayer.Welcome();
@@ -295,7 +295,7 @@ public static class WebHost
                 foreach (var (left, wait) in new[] { (30, 20), (10, 10) })
                 {
                     try { await s.SendAsync(ScriptHost.Tellraw("@a", $"The server restarts in {left} seconds (applying new settings).", "yellow")); }
-                    catch (InvalidOperationException) { return; }
+                    catch (Exception e) when (e is InvalidOperationException or IOException or OperationCanceledException or System.Net.Sockets.SocketException) { return; }
                     await Task.Delay(TimeSpan.FromSeconds(wait));
                 }
                 if (s.State == ServerState.Running) await s.RestartAsync();
@@ -322,15 +322,14 @@ public static class WebHost
             if (s.Config.Lobby != null && changes.Any(c => c.Key is "online-mode" or "server-ip" && props.Get(c.Key) != c.Value))
                 throw new InvalidOperationException("This server is in a lobby, which checks everyone's Minecraft account. Take it out of the lobby first.");
             // Same rule as picking the connection: no account checks on a public address.
-            if (changes.TryGetValue("online-mode", out var mode) && mode == "false" && props.Get("online-mode") != "false"
-                && Connections.IsPublic(s.Config.Connection))
-                throw new InvalidOperationException("Friends join this server over a public address, so without Minecraft account checks anyone could join as you. " +
-                                                    "Pick Tailscale, ZeroTier or Radmin VPN on the Friends page first.");
+            if (changes.TryGetValue("online-mode", out var mode) && ServerInstance.Unchecked(mode) && !s.Cracked) CheckPrivate(s);
             var oldPorts = s.Ports.Select(p => (p.port, p.proto)).ToList();
             foreach (var (k, v) in changes)
             {
                 if (k.StartsWith("rcon.") || k == "enable-rcon")
                     throw new InvalidOperationException("RCON settings are managed by HostPilot.");
+                if (k == "server-port" && !(int.TryParse(v, out var port) && port is >= 1024 and <= 65535))
+                    throw new InvalidOperationException("Pick a port between 1024 and 65535.");
                 props.Set(k, v);
             }
             props.Save(Path.Combine(s.Dir, "server.properties"));
@@ -373,6 +372,11 @@ public static class WebHost
         {
             var server = mgr.Get(id);
             if (u.RamMb is < 512) throw new InvalidOperationException("RAM must be at least 512 MB.");
+            if (u.DiscordWebhook is { Length: > 0 } hook && !Upkeep.ValidWebhook(hook))
+                throw new InvalidOperationException("That isn't a Discord webhook URL (Server Settings → Integrations → Webhooks → Copy URL).");
+            if (u.Schedule?.Any(t => !TimeSpan.TryParse(t.Time, System.Globalization.CultureInfo.InvariantCulture, out var at) || at < TimeSpan.Zero || at >= TimeSpan.FromDays(1) || t.Action is not ("restart" or "backup" or "command")) == true)
+                throw new InvalidOperationException("Each scheduled job needs a time like 05:00 and an action.");
+            if (u.Name != null && u.Name.Trim().Length is 0 or > 64) throw new InvalidOperationException("Give the server a name of up to 64 characters.");
             if (u.Connection != null)
             {
                 if (!Connections.Known(u.Connection)) throw new InvalidOperationException("Pick one of the ways to connect.");
@@ -399,8 +403,6 @@ public static class WebHost
                 try { await Connections.CloseRouterAsync(server, oldPorts); }
                 catch (InvalidOperationException) { server.UpdateConfig(c => c.RouterPortsOpen = false); }
             }
-            if (u.Schedule?.Any(t => !TimeSpan.TryParse(t.Time, out _) || t.Action is not ("restart" or "backup" or "command")) == true)
-                throw new InvalidOperationException("Each scheduled job needs a time like 05:00 and an action.");
             mgr.Get(id).UpdateConfig(c =>
             {
                 if (u.Name is { Length: > 0 }) c.Name = u.Name.Trim();
@@ -427,12 +429,7 @@ public static class WebHost
                 if (u.GamePort is { } port) c.GamePort = port;
                 if (u.GamePassword != null) c.GamePassword = u.GamePassword;
                 if (u.MaxPlayers is { } mp) c.MaxPlayers = mp;
-                if (u.DiscordWebhook != null)
-                {
-                    if (u.DiscordWebhook.Length > 0 && !Upkeep.ValidWebhook(u.DiscordWebhook))
-                        throw new InvalidOperationException("That isn't a Discord webhook URL (Server Settings → Integrations → Webhooks → Copy URL).");
-                    c.DiscordWebhook = u.DiscordWebhook;
-                }
+                if (u.DiscordWebhook != null) c.DiscordWebhook = u.DiscordWebhook;
             });
             _ = mgr.Get(id).Link?.PushSettingsAsync();
             if (u.AllowFastMovement != null) _ = mgr.Get(id).ApplyMovementRulesAsync();
@@ -581,7 +578,8 @@ public static class WebHost
             if (s.IsRunning) throw new InvalidOperationException("Stop the server first.");
             ctx.Features.Get<Microsoft.AspNetCore.Http.Features.IHttpMaxRequestBodySizeFeature>()!.MaxRequestBodySize = 8L << 30;
             var file = Path.Combine(Paths.Cache, $"world-upload-{Guid.NewGuid():n}.zip");
-            await using (var f = File.Create(file)) await ctx.Request.Body.CopyToAsync(f);
+            try { await using var f = File.Create(file); await ctx.Request.Body.CopyToAsync(f); }
+            catch { File.Delete(file); throw; } // closed halfway: gigabytes nobody will ask for again
             return Results.Ok(mgr.RunJob($"Import a world into {s.Config.Name}", async log => { await WorldImport.FromZipAsync(s, file, log); return s.Id; }));
         }));
         one.MapPost("/export-world", (string id) => Try(() =>
@@ -602,7 +600,18 @@ public static class WebHost
             var s = mgr.Get(id);
             if (s.IsRunning) throw new InvalidOperationException("Stop the server first.");
             if (s.Config.Lobby != null) throw new InvalidOperationException("Take this server out of its lobby first.");
-            return Task.FromResult(Results.Ok(mgr.RunJob($"Move player IDs on {s.Config.Name}", log => UuidMigration.RunAsync(s, req.ToOffline, log)!)));
+            if (req.ToOffline) CheckPrivate(s);
+            return Task.FromResult(Results.Ok(mgr.RunJob($"Move player IDs on {s.Config.Name}", async log =>
+            {
+                using var _ = s.Exclusive("matching everyone's items to their player IDs");
+                var done = await UuidMigration.RunAsync(s, req.ToOffline, log);
+                // The server's own setting last: when the IDs couldn't be matched, everything stays the way it was.
+                var props = s.Props();
+                props.Set("online-mode", req.ToOffline ? "false" : "true");
+                props.Save(Path.Combine(s.Dir, "server.properties"));
+                s.Push();
+                return done;
+            })));
         }));
         PlayerApi.MapPlayers(one, mgr);
         ModsApi.Map(app, one, mgr);
@@ -627,13 +636,30 @@ public static class WebHost
         jobs = mgr.Jobs,
     };
 
+    /// <summary>Same rule as picking the connection: no switching account checks off on a public address.</summary>
+    static void CheckPrivate(ServerInstance s)
+    {
+        if (Connections.IsPublic(s.Config.Connection) || s.Config.RouterPortsOpen)
+            throw new InvalidOperationException("Friends join this server over a public address, so without Minecraft account checks anyone could join as you. " +
+                                                "Pick Tailscale, ZeroTier or Radmin VPN on the Friends page first.");
+    }
+
     /// <summary>Errors the user can act on become a 400 with a readable message.</summary>
     internal static async Task<IResult> Try(Func<Task<IResult>> f)
     {
         try { return await f(); }
-        catch (Exception e) when (e is InvalidOperationException or KeyNotFoundException or IOException)
+        catch (Exception e) when (e is InvalidOperationException or KeyNotFoundException or IOException or UnauthorizedAccessException
+                                       or InvalidDataException or System.ComponentModel.Win32Exception or System.Net.Sockets.SocketException)
         {
             return Results.BadRequest(new { error = e.Message });
+        }
+        catch (OperationCanceledException)
+        {
+            return Results.BadRequest(new { error = "That took too long to answer. Try again in a moment." });
+        }
+        catch (System.Text.Json.JsonException)
+        {
+            return Results.BadRequest(new { error = "HostPilot got an answer it couldn't read. Try again in a moment." });
         }
         catch (HttpRequestException e)
         {

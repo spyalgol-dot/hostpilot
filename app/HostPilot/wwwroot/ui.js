@@ -1,4 +1,5 @@
 import { html, h, useState, useEffect, useRef } from './words.js';
+import { copyText } from './pc.js';
 
 // ---------- themes ----------
 // Each theme is a block of colours in style.css (html[data-theme=...]). index.html applies the saved one before
@@ -149,6 +150,8 @@ export function say(text, kind = 'done') {
   if (kind !== 'error') setTimeout(() => unsay(id), readingTime(text));
   return id;
 }
+/** Copies a text; done runs only when it's really on the clipboard, and otherwise a message says so. */
+export const copy = (text, done) => copyText(text).then(() => done?.(), e => { say(e.message, 'error'); });
 export const unsay = id => setNotes(notes.filter(n => n.id !== id));
 export const useNotes = () => useList(noteSubs, () => notes);
 

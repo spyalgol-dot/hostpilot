@@ -55,6 +55,7 @@ public sealed class LogTail : IDisposable
             try { ReadNew(); }
             catch (IOException) { }
             catch (UnauthorizedAccessException) { }
+            catch (Exception e) { ServerManager.NoteProblem($"Reading {_path}: {e}"); } // one odd line must not end the console
             await Task.Delay(250).ConfigureAwait(false);
         }
     }

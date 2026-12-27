@@ -58,7 +58,9 @@ public sealed partial class PhonePanel(ServerManager mgr, People people, string 
             {
                 while (true)
                 {
-                    await ApplyAsync();
+                    // Whatever goes wrong once (a network that's just changing) is tried again: this round is all that opens the page.
+                    try { await ApplyAsync(); }
+                    catch (Exception e) when (!_stop.IsCancellationRequested) { Problem = e.Message; }
                     await Task.Delay(TimeSpan.FromSeconds(30), _stop.Token);
                 }
             }
@@ -98,8 +100,9 @@ public sealed partial class PhonePanel(ServerManager mgr, People people, string 
         var app = _app;
         (_app, _on) = (null, []);
         using var soon = new CancellationTokenSource(TimeSpan.FromSeconds(2));
-        await app.StopAsync(soon.Token);
-        await app.DisposeAsync();
+        try { await app.StopAsync(soon.Token); }
+        catch (OperationCanceledException) { } // a phone that kept its line open: the next one ends it
+        finally { await app.DisposeAsync(); }
     }
 
     public async ValueTask DisposeAsync()

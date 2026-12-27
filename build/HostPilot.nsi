@@ -15,6 +15,8 @@ RequestExecutionLevel user
 Name        "${APP_NAME}"
 OutFile     "..\publish\HostPilot-Setup.exe"
 InstallDir  "$LOCALAPPDATA\Programs\HostPilot"
+; An update goes where HostPilot already is, also when that isn't the usual folder (NSIS drops the quotes and the file name).
+InstallDirRegKey HKCU "${UNINST_KEY}" "UninstallString"
 BrandingText "${APP_NAME} ${APP_VERSION}"
 
 !include "MUI2.nsh"
@@ -30,7 +32,32 @@ BrandingText "${APP_NAME} ${APP_VERSION}"
 !insertmacro MUI_UNPAGE_INSTFILES
 !insertmacro MUI_LANGUAGE "English"
 
+; Uninstalling removes the whole folder, so it has to be HostPilot's own: a folder with other things in it, or the one
+; that holds the servers, gets a folder inside or the usual place instead.
+Function OwnFolder
+    StrCmp $INSTDIR "$LOCALAPPDATA\Programs\HostPilot" done
+    StrCmp $INSTDIR "$LOCALAPPDATA\HostPilot" 0 other
+    StrCpy $INSTDIR "$LOCALAPPDATA\Programs\HostPilot"
+    Goto done
+  other:
+    IfFileExists "$INSTDIR\${APP_EXE}" done
+    FindFirst $0 $1 "$INSTDIR\*.*"
+  look:
+    StrCmp $1 "" empty
+    StrCmp $1 "." next
+    StrCmp $1 ".." next
+    StrCpy $INSTDIR "$INSTDIR\HostPilot"
+    Goto empty
+  next:
+    FindNext $0 $1
+    Goto look
+  empty:
+    FindClose $0
+  done:
+FunctionEnd
+
 Section "Install"
+    Call OwnFolder
     ; /F: a normal close only sends HostPilot to the tray. Servers are separate processes and keep running.
     nsExec::Exec 'taskkill /F /IM "${APP_EXE}"'
     Pop $0
@@ -59,7 +86,14 @@ Section "Uninstall"
     Pop $0
     Sleep 1500
     ; Only the program. Servers, worlds and backups in %LOCALAPPDATA%\HostPilot stay.
+    IfFileExists "$INSTDIR\servers\*.*" 0 own ; an older version could be put into the folder with the servers: keep those
+    RMDir /r "$INSTDIR\wwwroot"
+    Delete "$INSTDIR\*.exe"
+    Delete "$INSTDIR\*.dll"
+    Goto gone
+  own:
     RMDir /r "$INSTDIR"
+  gone:
     Delete "$SMPROGRAMS\${APP_NAME}.lnk"
     Delete "$DESKTOP\${APP_NAME}.lnk"
     DeleteRegKey HKCU "${UNINST_KEY}"

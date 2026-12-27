@@ -48,7 +48,8 @@ function reducer(s, a) {
     case 'batch': // everything that arrived during one frame, applied in order, then drawn once
       return a.list.reduce(reducer, s);
     case 'hello':
-      return { ...s, online: true, servers: Object.fromEntries(a.servers.map(x => [x.id, x])), jobs: Object.fromEntries(a.jobs.map(j => [j.id, j])) };
+      // What was said while HostPilot was out of reach isn't in these lists, so they are fetched again.
+      return { ...s, online: true, logs: {}, logBase: {}, chat: {}, pcmds: {}, hist: {}, servers: Object.fromEntries(a.servers.map(x => [x.id, x])), jobs: Object.fromEntries(a.jobs.map(j => [j.id, j])) };
     case 'server':
       return { ...s, servers: { ...s.servers, [a.server.id]: a.server } };
     case 'deleted': {
@@ -302,7 +303,7 @@ function App() {
     if (!server) return;
     if (!state.logs[server.id]) api('GET', `/servers/${server.id}/log`).then(lines => dispatch({ t: 'backlog', id: server.id, lines })).catch(() => {});
     if (!state.hist[server.id]) api('GET', `/servers/${server.id}/history`).then(points => dispatch({ t: 'hist', id: server.id, points })).catch(() => {});
-  }, [server?.id]);
+  }, [server?.id, !!server && !state.logs[server.id], !!server && !state.hist[server.id]]);
   // Go to a server as soon as the job that makes it, or moves it in, finishes.
   useEffect(() => {
     const j = waitJob && state.jobs[waitJob];
