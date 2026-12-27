@@ -1,6 +1,5 @@
 import { html, useState, useEffect, locale, dec } from './words.js';
 import { api } from './api.js';
-import { Icon } from './icons.js';
 import { every } from './live.js';
 
 const RANGES = [[1, 'Hour'], [24, 'Day'], [168, 'Week'], [720, 'Month']];
@@ -74,7 +73,7 @@ export function story(sum, hours, minecraft) {
 }
 
 /** How the server did over the last hour, day, week or month. */
-export function Performance({ server }) {
+export function Performance({ server, onDay }) {
   const [hours, setHours] = useState(24);
   const [raw, setRaw] = useState(null);
   const [err, setErr] = useState('');
@@ -82,7 +81,7 @@ export function Performance({ server }) {
   const minecraft = !server.game || server.game === 'minecraft';
   useEffect(() => {
     let here = true;
-    const load = () => api('GET', `/servers/${server.id}/performance?hours=${hours}`).then(r => { if (here) { setRaw(r); setErr(''); } }).catch(e => here && setErr(e.message));
+    const load = () => api('GET', `/servers/${server.id}/performance?hours=${hours}`).then(r => { if (here) { setRaw(r); setErr(''); if (hours === 24) onDay?.(r.summary?.mostPlayers || 0); } }).catch(e => here && setErr(e.message));
     load();
     const stop = every(60000, load);
     return () => { here = false; stop(); };
@@ -93,11 +92,11 @@ export function Performance({ server }) {
   const cpuMax = Math.max(10, ...pts.map(p => p.cpuMax)), ramMax = Math.max(server.ramLimitMb || 0, 512, ...pts.map(p => p.ramMax));
   const most = Math.max(4, ...pts.map(p => p.players));
   const share = { data, at, setAt };
-  return html`<section class="card perf">
-    <div class="perf-head"><h3><${Icon} name="ticks" /> Performance over time</h3><span class="spacer"></span>
+  return html`<section class="perf">
+    <div class="title"><h2>Over time</h2><span class="spacer"></span>
       <div class="seg" role="group" aria-label="How far back">${RANGES.map(([h, label]) => html`<button class=${h === hours ? 'on' : ''} aria-pressed=${h === hours} onClick=${() => { setAt(null); setHours(h); }}>${label}</button>`)}</div></div>
     ${err && html`<div class="err" key="err">${err}</div>`}
-    ${ready && !pts.length && html`<p class="sub" style="margin:0">Nothing in this time. HostPilot writes down one line a minute while the server runs, and keeps five weeks.</p>`}
+    ${ready && !pts.length && html`<p class="sub">Nothing in this time. HostPilot writes down one line a minute while the server runs, and keeps five weeks.</p>`}
     ${ready && pts.length > 0 && html`
       <p class="sub perf-story">${at != null ? when(at, hours) : story(raw.summary, hours, minecraft)}</p>
       <div class="charts">

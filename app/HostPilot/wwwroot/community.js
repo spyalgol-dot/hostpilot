@@ -3,6 +3,7 @@ import { api } from './api.js';
 import { Icon } from './icons.js';
 import { every } from './live.js';
 import { ask, useUnsaved } from './ui.js';
+import { Loading } from './lib.js';
 
 const off = server => ['stopped', 'crashed', 'sleeping'].includes(server.state);
 const HOURS = { 1: 'the last hour', 3: 'the last 3 hours', 12: 'the last 12 hours', 24: 'the last day', 72: 'the last 3 days', 168: 'the last week' };
@@ -14,7 +15,7 @@ export function CommunityTab({ server, onJob }) {
   const [err, setErr] = useState('');
   const load = () => api('GET', `/servers/${server.id}/community`).then(r => { setC(r); setErr(''); }).catch(e => setErr(e.message));
   useEffect(() => { load(); }, [server.id, server.state]);
-  if (!c) return html`<p class="sub">${err || 'Loading…'}</p>`;
+  if (!c) return html`<${Loading} err=${err} />`;
   const has = id => c.addons.find(a => a.id === id)?.on;
   return html`
     ${err && html`<div class="err" key="err">${err}</div>`}

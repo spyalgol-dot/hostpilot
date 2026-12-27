@@ -2,6 +2,7 @@ import { html, useState, useEffect, useRef, useMemo, locale, dec } from './words
 import { api, reach } from './api.js';
 import { Icon } from './icons.js';
 import { ask, askText, useUnsaved } from './ui.js';
+import { Loading } from './lib.js';
 
 const fmtSize = b => b < 1024 ? `${b} B` : b < 1 << 20 ? `${dec(b / 1024, 1)} KB` : b < 1 << 30 ? `${dec(b / (1 << 20), 1)} MB` : `${dec(b / (1 << 30), 2)} GB`;
 const join = (dir, name) => (dir ? `${dir}/${name}` : name);
@@ -92,7 +93,7 @@ export function FilesTab({ server }) {
       ${err && html`<div class="err" key="err">${err}</div>`}
       <div class="ftable">
         ${dir && html`<div class="frow" onClick=${() => setDir(crumbs.slice(0, -1).join('/'))}><span class="ficon">↩</span><span class="grow">..</span></div>`}
-        ${!entries && !err && html`<p class="sub">Loading…</p>`}
+        ${!entries && !err && html`<${Loading} rows=${6} />`}
         ${entries?.length === 0 && html`<p class="sub" style="padding:10px">Empty folder. Drop files here to upload them.</p>`}
         ${entries?.length > 0 && matches.length === 0 && html`<p class="sub" style="padding:10px">Nothing here matches "${find.trim()}".</p>`}
         ${shown?.map(e => html`<div class="frow" key=${e.name}>

@@ -7,7 +7,7 @@ import { inOrder } from './order.js';
 import { SECTIONS, STATE_TEXT, PageGuard, PageHead, RamSlider, isMc, isUp, openSection } from './lib.js';
 import { addLines, startOver } from './live.js';
 import { page as part } from './page.js';
-import { PAGES, Side, act, navFor, pagesOf, useUpdate } from './shell.js';
+import { PAGES, ServerHead, Side, act, navFor, pagesOf, useUpdate } from './shell.js';
 import { Home } from './home.js';
 import { Palette } from './palette.js';
 
@@ -174,9 +174,9 @@ const FILL = ['console', 'chat', 'scripts']; // these fill the window and scroll
 function ServerPage({ server, tab, setTab, system, live, hist, chat, pcmds, unread, dispatch, onJob }) {
   useEffect(() => { if (tab === 'chat' && unread) dispatch({ t: 'seen', id: server.id }); }, [tab, unread]);
   const mc = isMc(server);
-  const [, title, icon, text] = pagesOf(server).find(([k]) => k === tab);
+  const [, title, , text] = pagesOf(server).find(([k]) => k === tab);
   return html`<main class="main"><div class=${`body ${FILL.includes(tab) ? 'fill' : ''}`} key=${tab}>
-    <${PageHead} icon=${icon} title=${title} text=${text} />
+    ${tab === 'overview' ? html`<${ServerHead} server=${server} perf=${live.perf} onSetUp=${() => setTab('friends')} />` : html`<${PageHead} title=${title} text=${text} />`}
     <div class="alerts">
       ${server.needs && html`<div class="alert soft"><span class="grow">${server.needs.why}</span>
         <a class="btn" href=${server.needs.url} target="_blank" rel="noopener">Get ${server.needs.name}</a></div>`}

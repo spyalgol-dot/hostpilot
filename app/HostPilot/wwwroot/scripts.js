@@ -3,6 +3,7 @@ import { api } from './api.js';
 import { Icon } from './icons.js';
 import { Backdrop, ask, askText, useUnsaved } from './ui.js';
 import { every } from './live.js';
+import { Nothing } from './lib.js';
 
 const SIM_EVENTS = [['join', 'Player joins'], ['leave', 'Player leaves'], ['chat', 'Player chats'], ['command', 'Player types a !command'],
   ['death', 'Player dies'], ['advancement', 'Player gets an advancement'], ['ready', 'Server is ready'], ['stop', 'Server stops']];
@@ -73,8 +74,7 @@ export function ScriptsTab({ server }) {
     <aside class="script-list">
       <div class="row" style="margin-bottom:10px"><b class="grow">Scripts</b>
         <button class="btn primary small" onClick=${() => setGallery(true)}><${Icon} name="plus" size=${14} /> New</button></div>
-      ${list?.length === 0 && html`<div class="empty-mini"><p class="sub" style="margin:0 0 10px">Scripts make the server do things by itself: welcome players, add !home, reward playtime…</p>
-        <button class="btn small" onClick=${() => setGallery(true)}>Pick a ready-made one</button></div>`}
+      ${list?.length === 0 && html`<p class="sub">None yet.</p>`}
       ${list?.map(s => html`<div class=${`script-item ${open?.file === s.file ? 'active' : ''}`}>
         <button class="script-open" onClick=${() => openFile(s.file)}>
           <span class=${`dot ${!s.enabled ? '' : s.errors.length ? 'crashed' : s.running ? 'running' : ''}`}></span>
@@ -87,7 +87,7 @@ export function ScriptsTab({ server }) {
     </aside>
     <section class="script-main">
       ${err && html`<div class="err" key="err">${err}</div>`}
-      ${!open ? html`<${Docs} />` : html`<${Editor} file=${open} status=${status} onChange=${text => setOpen(o => ({ ...o, text }))}
+      ${!open ? html`${list?.length === 0 && html`<${Nothing} server=${server} title="No scripts yet" text="Scripts make the server do things by itself: welcome players, add !home, reward playtime."><button class="btn primary" onClick=${() => setGallery(true)}>Pick a ready-made one</button><//>`}<${Docs} />` : html`<${Editor} file=${open} status=${status} onChange=${text => setOpen(o => ({ ...o, text }))}
         onSave=${() => save()} onDelete=${() => remove(list.find(x => x.file === open.file) || open)} onClose=${async () => await mayClose() && setOpen(null)} />`}
     </section>
     ${gallery && html`<${Gallery} onPick=${create} onClose=${() => setGallery(false)} />`}

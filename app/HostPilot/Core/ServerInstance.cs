@@ -182,6 +182,7 @@ public sealed partial class ServerInstance
             Needs = IsRunning ? null : Game.Missing(Dir),
             Config.Connection, Config.PublicAddress, Config.RouterPortsOpen,
             State = Asleep ? "sleeping" : State.ToString().ToLowerInvariant(), Error,
+            OnSince = IsRunning ? Unix(_onSince) : null, BackupAt = Unix(Backups.NewestSeen(Id)),
             Config.SleepAfterMinutes,
             Asks = Asks.Now, AsksFirst = JoinAsks.AsksFirst(this),
             Port,
@@ -201,6 +202,9 @@ public sealed partial class ServerInstance
             Icon = File.Exists(Path.Combine(Dir, "server-icon.png")) ? File.GetLastWriteTimeUtc(Path.Combine(Dir, "server-icon.png")).Ticks : 0,
         };
     }
+
+    static long? Unix(DateTime? at) => at is { } t ? new DateTimeOffset(t).ToUnixTimeMilliseconds() : null;
+    DateTime? _onSince; // when the program that runs now was started, also from before HostPilot itself restarted
 
     string? _work;
     /// <summary>What HostPilot is doing to this server's files right now ("restoring a backup"), or null.</summary>
@@ -556,6 +560,8 @@ public sealed partial class ServerInstance
 
     void Watch(Process p)
     {
+        _onSince = null;
+        Quietly("Reading when the server was started", () => _onSince = p.StartTime);
         var bookkept = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         _exited = bookkept.Task;
         _ = Task.Run(() => OnExitAsync(p, bookkept));

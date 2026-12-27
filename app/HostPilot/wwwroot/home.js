@@ -2,9 +2,9 @@ import { html, useState, useEffect } from './words.js';
 import { api } from './api.js';
 import { Icon } from './icons.js';
 import { memo } from './ui.js';
-import { SrvIcon, SrvMarks, STATE_TEXT, health, isMc, isUp, kindName, fmtGb } from './lib.js';
+import { Island, SrvIcon, SrvMarks, StateText, health, hue, isMc, isUp, kindName, fmtGb } from './lib.js';
 import { every } from './live.js';
-import { Power } from './shell.js';
+import { Power, act } from './shell.js';
 
 const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
@@ -21,26 +21,66 @@ function todo(servers) {
   return out.sort((a, b) => !!b.bad - !!a.bad);
 }
 
-const ServerCard = memo(function ServerCard({ s, perf, unread, onOpen, onInvite }) {
-  const h = s.state === 'running' && isMc(s) && health(perf || s.perf);
-  const up = isUp(s);
-  return html`<article class=${`home-server ${s.state}`}>
-    <button class="home-open" aria-label=${`Open ${s.name}`} onClick=${() => onOpen(s.id)}>
-      <${SrvIcon} server=${s} big />
-      <span class="grow"><b translate="no">${s.name}</b><small>${kindName(s)}</small><${SrvMarks} s=${s} /></span>
-      <span class=${`status ${s.state}`}><span class="status-dot"></span>${STATE_TEXT[s.state] || s.state}</span>
-    </button>
-    <div class="home-facts">
-      ${up ? html`${isMc(s) && html`<span title="Players online"><${Icon} name="players" size=${14} /> ${s.players.length} / ${s.maxPlayers}</span>`}
-          <span title="Memory in use"><${Icon} name="memory" size=${14} /> ${fmtGb(s.ramMb)}</span><span title="Processor"><${Icon} name="cpu" size=${14} /> ${s.cpu}%</span>
-          ${h && h.level !== 'good' && html`<span class=${`hp-text ${h.level}`}>${h.label}</span>`}`
-        : html`<span>${s.state === 'sleeping' ? 'Starts by itself when a friend joins' : s.state === 'crashed' ? 'Stopped unexpectedly' : s.takesRam === false ? 'Not running' : `Uses up to ${fmtGb(s.ramLimitMb)} when it runs`}</span>`}
+/** What to know about a server that's off. */
+const Note = ({ s }) => s.state === 'crashed' ? 'Stopped unexpectedly' : s.state === 'sleeping' ? 'Starts by itself when a friend joins' : s.takesRam === false ? 'Not running' : `Uses up to ${fmtGb(s.ramLimitMb)} when it runs`;
+
+/** Who is on, as small faces; the names are in the tooltip and read out. */
+const Faces = ({ names }) => names.length > 0 && html`<span class="faces" role="img" aria-label=${names.join(', ')} title=${names.join(', ')} translate="no">
+  ${names.slice(0, 5).map(n => html`<i class="avatar" key=${n} style=${`--h:${hue(n)}`}>${n[0]?.toUpperCase()}</i>`)}${names.length > 5 && html`<small>+${names.length - 5}</small>`}</span>`;
+
+const share = s => s.ramLimitMb > 0 ? Math.min(100, Math.round(s.ramMb / s.ramLimitMb * 100)) : null;
+const memoryOf = s => s.ramLimitMb > 0 ? html`${fmtGb(s.ramMb)} <small>of ${fmtGb(s.ramLimitMb)}</small>` : fmtGb(s.ramMb);
+const Meter = ({ used, label }) => html`<span class="meter" role="img" aria-label=${label || `${used}% in use`}><i class=${used > 95 ? 'bad' : used > 85 ? 'warn' : ''} style=${`width:${used}%`}></i></span>`;
+
+/** The small ways into a server: a friend's invite, the console and the chat. */
+const Ways = ({ s, unread, onOpen, onInvite }) => html`<button class="btn ghost" title="Invite a friend" aria-label=${`Invite a friend to ${s.name}`} onClick=${() => onInvite(s.id)}><${Icon} name="user" size=${16} /></button>
+  <button class="btn ghost" title="Console" aria-label=${`Console of ${s.name}`} onClick=${() => onOpen(s.id, 'console')}><${Icon} name="console" size=${16} /></button>
+  ${isMc(s) && html`<button class="btn ghost" title="Chat" aria-label=${`Chat of ${s.name}`} onClick=${() => onOpen(s.id, 'chat')}><${Icon} name="chat" size=${16} />${unread > 0 && html`<span class="nav-badge">${unread > 99 ? '99+' : unread}</span>`}</button>`}`;
+
+/** A server that's on: its island floats out of the card, with who's playing and how much memory it takes. */
+const UpCard = memo(function UpCard({ s, perf, unread, onOpen, onInvite }) {
+  const h = s.state === 'running' && isMc(s) && health(perf || s.perf), used = share(s);
+  return html`<article class=${`home-server home-up ${s.state}`}>
+    <${Island} server=${s} />
+    <div class="home-body">
+      <h3><button class="home-open" aria-label=${`Open ${s.name}`} onClick=${() => onOpen(s.id)} translate="no">${s.name}</button> <${StateText} s=${s} />
+        ${h && h.level !== 'good' && html`<span class=${`hp-text ${h.level}`}>${h.label}</span>`}</h3>
+      <small>${kindName(s)}</small><${SrvMarks} s=${s} />
+      <dl class="up-facts">
+        ${isMc(s) && html`<div><dt>Playing</dt><dd>${s.players.length} <small>of ${s.maxPlayers}</small></dd><${Faces} names=${s.players} /></div>`}
+        <div><dt>Memory</dt><dd>${memoryOf(s)}</dd>${used != null && html`<${Meter} used=${used} />`}<small class="up-cpu">Processor ${s.cpu}%</small></div>
+      </dl>
+      <div class="home-actions"><button class="btn" onClick=${() => onOpen(s.id)}>Open</button><${Power} server=${s} calm short /><span class="spacer"></span>
+        <span class="ways">${isUp(s) && html`<button class="btn ghost" title="Restart" aria-label=${`Restart ${s.name}`} onClick=${() => act(s, 'restart')}><${Icon} name="restart" size=${16} /></button>`}<${Ways} s=${s} unread=${unread} onOpen=${onOpen} onInvite=${onInvite} /></span></div>
     </div>
-    <div class="home-actions"><${Power} server=${s} /><span class="spacer"></span>
-      <button class="btn ghost" title="Invite a friend" aria-label=${`Invite a friend to ${s.name}`} onClick=${() => onInvite(s.id)}><${Icon} name="user" size=${15} /></button>
-      <button class="btn ghost" title="Console" aria-label=${`Console of ${s.name}`} onClick=${() => onOpen(s.id, 'console')}><${Icon} name="console" size=${15} /></button>
-      ${isMc(s) && html`<button class="btn ghost" title="Chat" aria-label=${`Chat of ${s.name}`} onClick=${() => onOpen(s.id, 'chat')}><${Icon} name="chat" size=${15} />${unread > 0 && html`<span class="nav-badge">${unread > 99 ? '99+' : unread}</span>`}</button>`}</div>
   </article>`;
+});
+
+/** A server that's off: smaller, its island dim, with the button that starts it. */
+const DownCard = memo(function DownCard({ s, onOpen, onInvite }) {
+  return html`<article class=${`home-server home-down ${s.state}`}>
+    <${Island} server=${s} />
+    <div class="home-body off">
+      <h3><button class="home-open" aria-label=${`Open ${s.name}`} onClick=${() => onOpen(s.id)} translate="no">${s.name}</button></h3>
+      <small>${kindName(s)}</small><${SrvMarks} s=${s} />
+      <small class="down-note"><${Note} s=${s} /></small>
+      <div class="home-actions"><${Power} server=${s} calm />
+        ${s.state === 'crashed' ? html`<button class="btn ghost" onClick=${() => onOpen(s.id, 'overview')}>See why</button>`
+          : html`<span class="ways"><${Ways} s=${s} unread=${0} onOpen=${onOpen} onInvite=${onInvite} /></span>`}</div>
+    </div>
+  </article>`;
+});
+
+/** Every server as one row, for when there are many. */
+const Row = memo(function Row({ s, unread, onOpen, onInvite }) {
+  const up = isUp(s);
+  return html`<tr class=${s.state}>
+    <td class="list-icon"><${SrvIcon} server=${s} /></td>
+    <td class="list-name"><button class="home-open" aria-label=${`Open ${s.name}`} onClick=${() => onOpen(s.id)} translate="no">${s.name}</button><small>${kindName(s)}</small><${SrvMarks} s=${s} /></td>
+    <td><${StateText} s=${s} /></td>
+    <td class="list-more">${up && isMc(s) ? html`${s.players.length} <small>of ${s.maxPlayers}</small>` : ''}</td>
+    <td class="list-more">${up ? memoryOf(s) : html`<small><${Note} s=${s} /></small>`}</td>
+    <td class="list-act"><span class="ways"><${Ways} s=${s} unread=${unread} onOpen=${onOpen} onInvite=${onInvite} /></span><${Power} server=${s} calm short /></td></tr>`;
 });
 
 /** Memory of the whole PC, looked up while Home is open. */
@@ -53,9 +93,21 @@ function PcMemory({ first }) {
   }, []);
   if (!pc) return null;
   const used = Math.min(100, Math.round((1 - pc.freeMb / pc.totalMb) * 100));
-  return html`<div class="sum"><span class="sum-label"><${Icon} name="memory" size=${15} /> This computer's memory</span>
-    <b>${fmtGb(pc.freeMb)}<small> free of ${fmtGb(pc.totalMb)}</small></b>
-    <span class="meter" role="img" aria-label=${`${used}% in use`}><i class=${used > 90 ? 'bad' : used > 75 ? 'warn' : ''} style=${`width:${used}%`}></i></span></div>`;
+  return html`<p class="pc-memory"><${Icon} name="memory" size=${16} /><span>This computer has ${fmtGb(pc.freeMb)} of ${fmtGb(pc.totalMb)} of memory free.</span><${Meter} used=${used} /></p>`;
+}
+
+/** Islands or a list: the choice is kept on this computer. */
+const KEY = 'hostpilot-home';
+const saved = () => { try { return localStorage.getItem(KEY) === 'list' ? 'list' : 'islands'; } catch { return 'islands'; } };
+
+/** One sentence on how things are: how many servers are on, and how many people play. Other games don't say who's on. */
+function now(on) {
+  const n = on.length, playing = on.reduce((k, s) => k + s.players.length, 0);
+  if (!n) return 'Nothing is running right now.';
+  if (!playing && !on.every(isMc)) return n === 1 ? 'One server is online.' : `${n} servers are online.`;
+  if (!playing) return n === 1 ? 'One server is online, and nobody is playing yet.' : `${n} servers are online, and nobody is playing yet.`;
+  if (playing === 1) return n === 1 ? 'One server is online, with one person playing.' : `${n} servers are online, with one person playing.`;
+  return n === 1 ? `One server is online, with ${playing} people playing.` : `${n} servers are online, with ${playing} people playing.`;
 }
 
 const hello = () => { const h = new Date().getHours(); return h < 5 ? 'Good evening' : h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening'; };
@@ -63,27 +115,28 @@ const hello = () => { const h = new Date().getHours(); return h < 5 ? 'Good even
 /** Every server at a glance, what needs an answer, and the way in for someone new. */
 export function Home({ servers, live, unread, system, missing, onOpen, onInvite, onDialog, onPage }) {
   if (!servers.length) return html`<${Welcome} onDialog=${onDialog} onPage=${onPage} />`;
-  const on = servers.filter(s => s.state === 'running'), playing = on.reduce((n, s) => n + s.players.length, 0);
+  const [view, setView] = useState(saved);
+  const show = v => { setView(v); try { localStorage.setItem(KEY, v); } catch { } };
+  const up = servers.filter(s => isUp(s) || s.state === 'stopping');
+  const off = servers.filter(s => !up.includes(s)).sort((a, b) => (b.state === 'crashed') - (a.state === 'crashed'));
   const need = todo(servers);
-  const names = on.flatMap(s => s.players);
-  return html`<header class="page-head home-head"><div class="grow"><h1>${hello()}</h1>
-      <p>${need.length ? (need.length === 1 ? 'One thing needs you.' : `${need.length} things need you.`) : on.length ? (on.length === 1 ? 'One server is online and nothing needs you.' : `${on.length} servers are online and nothing needs you.`) : 'Nothing is running right now.'}</p></div>
+  const toggle = html`<span class="seg" role="group" aria-label="How to show them">
+    ${[['islands', 'mods', 'Islands'], ['list', 'menu', 'List']].map(([k, icon, label]) => html`<button key=${k} class=${view === k ? 'on' : ''} aria-pressed=${view === k} onClick=${() => show(k)}><${Icon} name=${icon} size=${15} /> ${label}</button>`)}</span>`;
+  return html`<header class="page-head"><div class="grow"><h1>${hello()}</h1><p>${now(servers.filter(s => s.state === 'running'))}</p></div>
       <div class="page-actions"><button class="btn" onClick=${() => onDialog('import')}><${Icon} name="download" size=${15} /> Move a server in</button>
         <button class="btn primary" onClick=${() => onDialog('new')}><${Icon} name="plus" size=${15} /> New server</button></div></header>
     ${need.length > 0 && html`<ul class="todo" aria-label="Needs you">${need.map((t, i) => html`<li key=${`${t.s.id}-${i}`} class=${t.bad ? 'bad' : ''}>
-      <${Icon} name=${t.icon} size=${17} /><span class="grow"><b translate="no">${t.s.name}</b>${t.s.twin && html` <span class="sub" translate="no">(${t.s.id})</span>`} ${t.text}</span>
-      <button class="btn small" onClick=${() => onOpen(t.s.id, t.tab)}>${t.label}</button></li>`)}</ul>`}
-    <div class="sums">
-      <div class="sum"><span class="sum-label"><${Icon} name="overview" size=${15} /> Servers online</span><b>${on.length}<small> of ${servers.length}</small></b>
-        <span class="sub">${on.map(s => s.name).join(', ') || 'Start one below'}</span></div>
-      <div class="sum"><span class="sum-label"><${Icon} name="players" size=${15} /> Playing now</span><b>${playing}</b>
-        <span class="sub">${names.slice(0, 5).join(', ') || 'Nobody yet'}${names.length > 5 ? ` and ${names.length - 5} more` : ''}</span></div>
-      <${PcMemory} first=${system} />
-    </div>
-    <h2 class="home-title">Your servers</h2>
-    <div class="home-servers">${servers.map(s => html`<${ServerCard} key=${s.id} s=${s} perf=${live[s.id]?.perf} unread=${unread[s.id] || 0} onOpen=${onOpen} onInvite=${onInvite} />`)}
-      <button class="home-add" onClick=${() => onDialog('new')}><${Icon} name="plus" size=${22} /><b>New server</b><small>Minecraft, Valheim, Terraria, Rust and more</small></button></div>
-    <h2 class="home-title">More to do with HostPilot</h2>
+      <${Icon} name=${t.icon} size=${18} /><span class="grow"><b translate="no">${t.s.name}</b>${t.s.twin && html` <span class="sub" translate="no">(${t.s.id})</span>`} ${t.text}</span>
+      <button class="btn" onClick=${() => onOpen(t.s.id, t.tab)}>${t.label}</button></li>`)}</ul>`}
+    ${view === 'list' ? html`<div class="title"><h2>Your servers</h2><small>${servers.length}</small><span class="spacer"></span>${toggle}</div>
+      <table class="list"><thead><tr><th colspan="2">Server</th><th>State</th><th class="list-more">Playing</th><th class="list-more">Memory</th><th></th></tr></thead>
+        <tbody>${[...up, ...off].map(s => html`<${Row} key=${s.id} s=${s} unread=${unread[s.id] || 0} onOpen=${onOpen} onInvite=${onInvite} />`)}</tbody></table>`
+    : html`${up.length > 0 && html`<div class="title"><h2>Running</h2><small>${up.length} of ${servers.length}</small><span class="spacer"></span>${toggle}</div>
+      <div class="live">${up.map(s => html`<${UpCard} key=${s.id} s=${s} perf=${live[s.id]?.perf} unread=${unread[s.id] || 0} onOpen=${onOpen} onInvite=${onInvite} />`)}</div>`}
+      ${off.length > 0 && html`<div class="title"><h2>${up.length ? 'Not running' : 'Your servers'}</h2>${!up.length && html`<small>${servers.length}</small><span class="spacer"></span>${toggle}`}</div>
+      <div class="offs">${off.map(s => html`<${DownCard} key=${s.id} s=${s} onOpen=${onOpen} onInvite=${onInvite} />`)}</div>`}`}
+    <${PcMemory} first=${system} />
+    <div class="title"><h2>More to do with HostPilot</h2></div>
     <div class="home-more">
       <${More} icon="phone" title="Use it from your phone" text="Start servers and chat from the sofa. Friends can help too." onGo=${() => onPage('people')} />
       <${More} icon="community" title="Get a friend's world" text="Host the world you share when they're not around." onGo=${() => onDialog('shared')} />
@@ -96,7 +149,7 @@ const More = ({ icon, title, text, onGo }) => html`<button class="more-card" onC
 
 function Welcome({ onDialog, onPage }) {
   return html`<div class="welcome">
-    <img src="icon.png" alt="" width="84" height="84" />
+    <${Island} look="meadow" />
     <h1>Host your first server</h1>
     <p>It runs on this computer, it's free, and friends can be playing on it in a few minutes.</p>
     <div class="welcome-ways">

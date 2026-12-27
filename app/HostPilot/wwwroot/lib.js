@@ -1,5 +1,6 @@
-import { html, Component, dec, locale } from './words.js';
+import { html, Component, useState, dec, locale } from './words.js';
 import { Icon } from './icons.js';
+import { island, lookOf } from './islands.js';
 
 // Small things several screens share: names, sizes, a server's picture, the memory slider.
 
@@ -13,14 +14,35 @@ export const isUp = s => s.state === 'running' || s.state === 'starting';
 /** Opens the assistant, on a subject if there is one. */
 export const askAssistant = about => dispatchEvent(new CustomEvent('hp-ask', { detail: { about } }));
 
-/** A colour of its own for each server without a picture, so a row of letters is still easy to tell apart. */
+/** A colour of its own for each server, so a row of servers of the same game is still easy to tell apart. */
 export const hue = id => [...id].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 360, 7);
 
+/** What an island shows: up, down, or broken. */
+const mood = s => s.state === 'crashed' ? 'crashed' : isUp(s) || s.state === 'stopping' ? 'running' : 'stopped';
+
+/** A server's floating island. The same server always has the same one; only its state changes it. */
+export const Island = ({ server, look, state, size }) => html`<span class=${`isle ${size || 'big'}`}
+  dangerouslySetInnerHTML=${{ __html: island({ id: server?.id || look, look: look || lookOf(server.id, isMc(server) ? '' : server.game), state: state || (server ? mood(server) : 'running'), size }) }} />`;
+
+// Icons that didn't come (no internet, say), and when: they're asked for again after a while.
+const missed = new Map();
+/** A game's own icon, from Mojang or Steam; whatever stands in for it until there is one. */
+export function GameIcon({ src, instead }) {
+  const [, again] = useState(0);
+  if (Date.now() - (missed.get(src) || -1e9) < 600000) return instead;
+  return html`<img key=${src} src=${src} alt="" draggable=${false} onError=${() => { missed.set(src, Date.now()); again(n => n + 1); }} />`;
+}
+export const iconOf = s => s.game === 'custom' ? `/api/servers/${s.id}/game-icon` : `/api/games/${s.game || 'minecraft'}/icon`;
+
+/** The small picture of a server: its own if it has one, otherwise its game's icon on the server's own colour. */
 export const SrvIcon = ({ server, big }) => server.icon
   ? html`<img class=${`srv-icon ${big ? 'big' : ''}`} src=${`/api/servers/${server.id}/icon?v=${server.icon}`} alt="" />`
-  : html`<span class=${`srv-icon letter ${big ? 'big' : ''}`} style=${`--h:${hue(server.id)}`}>${[...server.name][0]?.toUpperCase()}</span>`;
+  : html`<span class=${`srv-icon game ${big ? 'big' : ''}`} style=${`--h:${hue(server.id)}`}><${GameIcon} src=${iconOf(server)} instead=${html`<${Island} server=${server} size="small" state="running" />`} /></span>`;
 
 export const copyText = s => s.copy === 'backup' ? 'Backup copy' : s.copyOf ? `Copy of ${s.copyOf}` : s.copy ? 'Copy' : '';
+
+/** A server's state as a coloured dot and a word. */
+export const StateText = ({ s }) => html`<span class=${`state ${s.state}`}><i class=${`dot ${s.state}`}></i>${STATE_TEXT[s.state] || s.state}</span>`;
 
 /** Under a server's name: that it's a copy, and its folder when another server has the same name. */
 export const SrvMarks = ({ s }) => (s.copy || s.twin) && html`<span class="srv-marks">
@@ -54,10 +76,16 @@ export class PageGuard extends Component {
   }
 }
 
+/** A page with nothing on it yet: an island, what will be here, and how to begin. */
+export const Nothing = ({ server, look, title, text, children }) => html`<div class="empty"><${Island} server=${server} look=${look} state="running" /><h2>${title}</h2><p>${text}</p>${children}</div>`;
+
+/** Stands in for what's still being fetched: grey bars where the rows will be, or what went wrong. They only show when it takes a moment. */
+export const Loading = ({ err, rows = 3 }) => err ? html`<div class="err" role="alert">${err}</div>`
+  : html`<div class="bones" role="status" aria-label="Loading">${Array.from({ length: rows }, () => html`<i></i>`)}</div>`;
+
 /** The top of a page: its name, what it's for in a line, and what you can do there. */
-export function PageHead({ icon, title, text, children }) {
+export function PageHead({ title, text, children }) {
   return html`<header class="page-head">
-    ${icon && html`<span class="page-mark"><${Icon} name=${icon} size=${20} /></span>`}
     <div class="grow"><h1>${title}</h1>${text && html`<p>${text}</p>`}</div>
     ${children && html`<div class="page-actions">${children}</div>`}
   </header>`;
@@ -82,8 +110,8 @@ export function health(perf) {
   return { level: 'bad', label: 'Lagging', note: `Ticks take ${perf.mspt} ms; the budget is ${budget} ms, so the world runs slow.${rate}` };
 }
 
-/** Which section the page opens on: set by the command palette, forgotten once used. */
-export const want = { section: '' };
+/** What the next page opens on, forgotten once used: a section of the settings, or the player who gets items. */
+export const want = { section: '', give: '' };
 export const openSection = id => { want.section = id; dispatchEvent(new CustomEvent('hp-section')); };
 export const SECTIONS = [
   ['play', 'Gameplay', 'players'], ['look', 'Name and look', 'image'], ['speed', 'Performance', 'cpu'], ['rules', 'Game rules', 'book'],

@@ -3,7 +3,7 @@ import { api } from './api.js';
 import { pc } from './pc.js';
 import { Icon } from './icons.js';
 import { Switch, ask, copy } from './ui.js';
-import { PageHead } from './lib.js';
+import { PageHead, Loading, Nothing } from './lib.js';
 import { qrPath } from './qr.js';
 import { every } from './live.js';
 
@@ -40,15 +40,15 @@ export function PeoplePage({ servers }) {
   const people = data?.list.people || [];
   const wifiOnly = data && !data.networks.some(n => n.vpn);
   const list = data && !link && !editing;
-  return html`<${PageHead} icon="phone" title="Phone and helpers" text="Look after your servers from your phone, or let a friend help. Free, and with no account.">
+  return html`<${PageHead} title="Phone and helpers" text="Look after your servers from your phone, or let a friend help. Free, and with no account.">
       ${list && html`<button class="btn" onClick=${() => setEditing({ name: '', role: 'helper', servers: null })}><${Icon} name="user" size=${15} /> Add a helper</button>
         <button class="btn primary" onClick=${() => save({ name: 'My phone', role: 'manager', servers: null })}><${Icon} name="phone" size=${15} /> Connect my phone</button>`}<//>
-    <div class=${list ? 'wide-cards' : ''}><section class="card">${!data ? html`<p class="sub">${err || 'Loading…'}</p>`
+    <div class=${list ? 'wide-cards' : ''}><section class="card">${!data ? html`<${Loading} err=${err} />`
     : link ? html`<${LinkView} link=${link} data=${data} onWifi=${() => go('PUT', '/home-wifi', { on: true })} onDone=${() => setLink(null)} />`
     : editing ? html`<${PersonForm} person=${editing} servers=${servers} onSave=${save} onCancel=${() => { setErr(''); setEditing(null); }} />`
     : html`
       <h3><${Icon} name="players" /> Who can use it</h3><p class="sub">HostPilot has to be running on this PC, and the other device has to be on your Tailscale or ZeroTier network${data.list.homeWifi ? ' or your home network' : ''}. It never opens to the internet.</p>
-      ${people.length === 0 ? html`<div class="empty-note">Nobody but you can use HostPilot, and only on this PC.</div>`
+      ${people.length === 0 ? html`<${Nothing} look="town" title="Only you, on this PC" text="Connect your phone, or add a friend who helps, and they show up here." />`
         : html`<ul class="people">${people.map(p => html`<li key=${p.id}>
           <div class="grow"><b translate="no">${p.name}</b> <span class="tag">${role(p.role).name}</span>
             <div class="sub">${p.servers ? p.servers.map(id => servers.find(s => s.id === id)?.name).filter(Boolean).join(', ') || 'No servers left' : 'All servers'} · ${

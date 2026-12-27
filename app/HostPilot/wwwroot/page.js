@@ -22,6 +22,6 @@ export function page(get, name) {
     if (state === 'failed') return html`<div class="empty-mini tab-error" role="alert"><b>This page couldn't be shown.</b>
       <div class="sub">HostPilot isn't answering. If it's restarting or updating, give it a few seconds and try again.</div>
       <button class="btn small" onClick=${() => location.reload()}><${Icon} name="restart" size=${13} /> Try again</button></div>`;
-    return state === 'slow' && html`<p class="sub" role="status">Loading…</p>`;
+    return state === 'slow' && html`<div class="bones" role="status" aria-label="Loading"><i></i><i></i><i></i></div>`;
   };
 }

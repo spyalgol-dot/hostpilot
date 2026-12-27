@@ -26,7 +26,7 @@ export function SetupPage({ onJob, onAsk, onChanged }) {
     try { await f(); await load(); } catch (e) { setErr(e.message); } finally { setBusy(''); }
   };
 
-  return html`<${PageHead} icon="toolbox" title="Setup & extras" text=${!info ? 'Everything here is free.' : info.missing ? `Everything here is free. ${info.missing} left to set up.` : 'Everything here is free, and all of it is set up.'} />
+  return html`<${PageHead} title="Setup & extras" text=${!info ? 'Everything here is free.' : info.missing ? `Everything here is free. ${info.missing} left to set up.` : 'Everything here is free, and all of it is set up.'} />
     ${err && html`<div class="alert">${err}</div>`}
     <div class="setup">
       ${!info ? html`<p class="sub">Checking this PC…</p>` : html`

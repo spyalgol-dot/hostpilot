@@ -17,10 +17,10 @@ const Preview = ({ sw: [bg, surface, accent], dark }) => {
 
 export function AppearancePage() {
   const [id, setTheme] = useTheme();
-  return html`<${PageHead} icon="palette" title="Appearance" text="Pick a look and a language. Your phone follows its own settings." />
+  return html`<${PageHead} title="Appearance" text="Pick a look and a language. Your phone follows its own settings." />
     <label class="field look-lang"><span>Language</span><select value=${pickedLanguage()} onChange=${e => pickLanguage(e.target.value)}>
       <option value="auto">Same as this computer</option>${LANGUAGES.map(([code, own]) => html`<option key=${code} value=${code} lang=${code} translate="no">${own}</option>`)}</select></label>
-    ${GROUPS.map(([name, is]) => html`<h2 class="home-title">${name}</h2><div class="theme-grid" role="group" aria-label=${name}>${THEMES.filter(is).map(t => html`
+    ${GROUPS.map(([name, is]) => html`<div class="title"><h2>${name}</h2></div><div class="theme-grid" role="group" aria-label=${name}>${THEMES.filter(is).map(t => html`
       <button key=${t.id} class=${`theme-card ${t.id === id ? 'on' : ''}`} aria-pressed=${t.id === id} onClick=${() => setTheme(t.id)}>
         <${Preview} sw=${t.sw} dark=${t.dark} /><span class="theme-name"><b>${t.name}</b><small>${t.note}</small></span>${t.id === id && html`<${Icon} name="check" size=${17} />`}</button>`)}</div>`)}`;
 }
@@ -31,7 +31,7 @@ const Out = ({ href, children }) => html`<a class="btn" href=${href} target="_bl
 /** The version, updates, and where to go with a question. */
 export function AboutPage({ update, onOpen }) {
   const { info, status, busy, err } = update, next = info?.available;
-  return html`<${PageHead} icon="info" title="About & updates" text="HostPilot is free, and your servers stay on your own computer." />
+  return html`<${PageHead} title="About & updates" text="HostPilot is free, and your servers stay on your own computer." />
     <div class="wide-cards"><section class="card"><div class="card-top"><h3><${Icon} name="download" /> ${next ? `Version ${next.version} is ready` : 'Updates'}</h3>
         ${next ? html`<button class="btn primary" disabled=${busy} onClick=${update.install}>${busy ? 'Updating…' : 'Install update'}</button>`
           : html`<button class="btn" disabled=${status === 'checking'} onClick=${() => update.check(true)}>${status === 'checking' ? 'Checking…' : 'Check for updates'}</button>`}</div>

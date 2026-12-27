@@ -207,4 +207,19 @@ public sealed class BackupTests : IDisposable
         Assert.Equal([@"C:\Users\me\Dropbox"], OtherPlaces.DropboxFolders("""{"personal":{"path":"C:\\Users\\me\\Dropbox","host":1},"business":null}"""));
         Assert.Empty(OtherPlaces.DropboxFolders("not json"));
     }
+
+    [Fact]
+    public async Task TheSummarySaysWhenTheLastBackupWasMade()
+    {
+        Assert.Null(Backups.NewestSeen(_s.Id));
+        await Backups.CreateAsync(_s, "manual");
+        var made = Backups.NewestSeen(_s.Id);
+        Assert.True(made != null && Math.Abs((made.Value.ToUniversalTime() - DateTime.UtcNow).TotalMinutes) < 5);
+        var json = System.Text.Json.JsonSerializer.SerializeToElement(_s.Summary());
+        Assert.True(Math.Abs(Field(json, "BackupAt")!.Value - DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()) < 300_000);
+        Assert.Null(Field(json, "OnSince")); // it isn't running
+
+        static long? Field(System.Text.Json.JsonElement e, string name) =>
+            e.EnumerateObject().First(p => p.Name.Equals(name, StringComparison.OrdinalIgnoreCase)).Value is { ValueKind: System.Text.Json.JsonValueKind.Number } v ? v.GetInt64() : null;
+    }
 }
