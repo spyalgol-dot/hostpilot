@@ -241,7 +241,7 @@ public static class BackupTools
             if (c.BackupCopyTo != null && !Directory.Exists(c.BackupCopyTo)) c.BackupCopyTo = null;
             c.BackupLocked = false; // the lock belongs to the old server's backups
             var here = mgr.All.Any(x => string.Equals(x.Id, Path.GetFileName(Path.GetDirectoryName(path)), StringComparison.OrdinalIgnoreCase));
-            ServerCopy.Settle(c, dir, name, mgr.FreePort(c.Game), here ? c.Name : null);
+            ServerCopy.Settle(c, dir, name, mgr.FreePort(c.Game), here ? c.Name : null, fromBackup: true);
         }
         catch
         {

@@ -101,6 +101,9 @@ export const SECTIONS = [
   ['privacy', 'Privacy', 'lock'], ['discord', 'Discord', 'chat'], ['version', 'Version and copies', 'copy'], ['advanced', 'Advanced', 'code'], ['remove', 'Delete', 'trash'],
 ];
 
+/** What Minecraft goes by until its first start writes the whole file: shown as they are, not as empty or off. */
+const UNWRITTEN = { 'max-players': '20', difficulty: 'easy', gamemode: 'survival', pvp: 'true', hardcore: 'false', 'allow-flight': 'false', 'spawn-protection': '16' };
+
 /** Loads and saves the two things a server has: its config here, and (Minecraft) its server.properties. */
 function useEdits(server, minecraft) {
   const [props, setProps] = useState(minecraft ? null : {});
@@ -111,7 +114,7 @@ function useEdits(server, minecraft) {
   const [busy, setBusy] = useState(false);
   const [restart, setRestart] = useState(false);
   const load = () => Promise.all([minecraft ? api('GET', `/servers/${server.id}/properties`) : {}, api('GET', `/servers/${server.id}/config`)])
-    .then(([p, c]) => { setProps(p); setConfig(c); return true; }).catch(e => setErr(e.message));
+    .then(([p, c]) => { setProps(minecraft && !('level-name' in p) ? { ...UNWRITTEN, ...p } : p); setConfig(c); return true; }).catch(e => setErr(e.message));
   useEffect(() => { load(); }, [server.id]);
   useEffect(() => { if (!isUp(server)) setRestart(false); }, [server.state]);
   const dirty = Object.keys(edits).length > 0 || Object.keys(cfgEdits).length > 0;
@@ -168,7 +171,7 @@ function RemoveCard({ server }) {
     <div class="row"><button class="btn danger-solid" disabled=${!stopped} onClick=${() => setOn(true)}>Delete server</button>
       ${!stopped && html`<span class="sub">Stop the server first.</span>`}</div>
     ${on && html`<${DangerConfirm} title="Delete this server" word=${server.name.trim().toLowerCase()} onClose=${() => setOn(false)}
-      body=${`${server.name} disappears from HostPilot and its folder goes to ${where}. Friends can't join it any more. Its backups are kept.`}
+      body=${`${server.name} disappears from HostPilot and its folder goes to ${where}. Friends can't join it any more. Its backups are kept.${server.twin ? ` You have more than one server with this name: this one's folder is ${server.id}.` : ''}`}
       go=${() => api('DELETE', `/servers/${server.id}`).then(() => say(`${server.name} is deleted.`)).catch(e => say(e.message, 'error'))} />`}
   </section>`;
 }

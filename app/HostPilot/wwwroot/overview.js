@@ -177,6 +177,18 @@ export function GameOverview({ server, hist, onJob, goto }) {
   const lobby = server.game === 'lobby';
   const [inside, setInside] = useState(0);
   const run = async f => { setErr(''); try { await f(); } catch (e) { setErr(e.message); } };
+  const quick = html`<section class="card">
+    <h3><${Icon} name="bolt" /> Quick actions</h3>
+    <div class="quick">
+      ${server.canBackup && html`<button class="btn" onClick=${() => run(async () => onJob(await api('POST', `/servers/${server.id}/backups`)))}><${Icon} name="backup" /> Back up now</button>`}
+      <button class="btn" onClick=${() => goto('files')}><${Icon} name="files" /> Browse files</button>
+      <button class="btn" disabled=${up} title=${up ? 'Stop the server first' : ''} onClick=${() => run(async () => onJob(await api('POST', `/servers/${server.id}/game-update`)))}><${Icon} name="download" /> Update ${server.gameName}</button>
+    </div>
+  </section>`;
+  const ports = html`<section class="card">
+    <h3><${Icon} name="world" /> Ports</h3>
+    <ul class="tune-list">${server.ports.map(p => html`<li><code>${p.port} ${p.proto.toUpperCase()}</code> ${p.what}</li>`)}</ul>
+  </section>`;
   return html`
     ${err && html`<div class="err" key="err">${err}</div>`}
     ${!up && html`<${Off} server=${server} goto=${goto} />`}
@@ -190,20 +202,7 @@ export function GameOverview({ server, hist, onJob, goto }) {
     <${Performance} key=${`perf-${server.id}`} server=${server} />
     <div class=${`ov-grid ${lobby ? '' : 'even'}`}>
       ${lobby && html`<div class="ov-col"><${LobbyCard} key=${`lobby-${server.id}`} server=${server} onJob=${onJob} onPlayers=${setInside} /></div>`}
-      <div class="ov-col">
-        <section class="card">
-          <h3><${Icon} name="bolt" /> Quick actions</h3>
-          <div class="quick">
-            ${server.canBackup && html`<button class="btn" onClick=${() => run(async () => onJob(await api('POST', `/servers/${server.id}/backups`)))}><${Icon} name="backup" /> Back up now</button>`}
-            <button class="btn" onClick=${() => goto('files')}><${Icon} name="files" /> Browse files</button>
-            <button class="btn" disabled=${up} title=${up ? 'Stop the server first' : ''} onClick=${() => run(async () => onJob(await api('POST', `/servers/${server.id}/game-update`)))}><${Icon} name="download" /> Update ${server.gameName}</button>
-          </div>
-        </section>
-        <section class="card">
-          <h3><${Icon} name="world" /> Ports</h3>
-          <ul class="tune-list">${server.ports.map(p => html`<li><code>${p.port} ${p.proto.toUpperCase()}</code> ${p.what}</li>`)}</ul>
-        </section>
-      </div>
+      ${lobby ? html`<div class="ov-col">${quick}${ports}</div>` : html`${quick}${ports}`}
     </div>`;
 }
 

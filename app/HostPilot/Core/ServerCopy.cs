@@ -1,3 +1,5 @@
+using System.Text.RegularExpressions;
+
 namespace HostPilot.Core;
 
 /// <summary>
@@ -53,6 +55,17 @@ public static class ServerCopy
         return copy.Id;
     }
 
+    /// <summary>
+    /// "backup" or "copy" for a server that is one, else null. Ones made by hand, or by an older HostPilot, are told by
+    /// their folder ("smp-backup", "smp - Copy"), unless the name itself says so already.
+    /// </summary>
+    public static string? Kind(string folder, ServerConfig c) =>
+        c.FromBackup ? "backup" : c.CopyOf != null ? "copy"
+        : Said(folder, "backups?|bak") && !Said(c.Name, "backups?|bak") ? "backup"
+        : Said(folder, "copy|copie|copia|c\u00f3pia|kopie") && !Said(c.Name, "copy|copie|copia|c\u00f3pia|kopie") ? "copy" : null;
+
+    static bool Said(string text, string words) => Regex.IsMatch(text, $@"(?<!\p{{L}})({words})(?!\p{{L}})", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
     /// <summary>Everything to copy. Links to other places aren't followed: the copy must not write into them.</summary>
     static IEnumerable<FileInfo> Files(string dir) => new DirectoryInfo(dir).EnumerateFileSystemInfos()
         .Where(e => !Leave.Contains(e.Name, StringComparer.OrdinalIgnoreCase) && (e.Attributes & FileAttributes.ReparsePoint) == 0)
@@ -62,10 +75,11 @@ public static class ServerCopy
 
     /// <summary>The copy's own name, port and keys.</summary>
     /// <param name="twin">The name of the server it's a copy of; null when it takes that one's place.</param>
-    internal static void Settle(ServerConfig c, string dir, string name, int port, string? twin)
+    /// <param name="fromBackup">It comes out of a backup, not from the server itself.</param>
+    internal static void Settle(ServerConfig c, string dir, string name, int port, string? twin, bool fromBackup = false)
     {
         var was = twin ?? c.Name;
-        c.Name = name;
+        (c.Name, c.CopyOf, c.FromBackup) = (name, twin, fromBackup);
         c.BackupLocked = false; // its backups start in a folder of their own, with no password on it yet
         (c.PublicAddress, c.RouterPortsOpen, c.InviteKeys, c.ExtraAddresses) = (null, false, [], []);
         // Both can be on at once, so phones, voice and the map get ports of their own.

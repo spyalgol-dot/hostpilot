@@ -2,7 +2,7 @@ import { html, useState, useEffect } from './words.js';
 import { api } from './api.js';
 import { Icon } from './icons.js';
 import { memo } from './ui.js';
-import { SrvIcon, STATE_TEXT, isMc, isUp, kindName, fmtGb } from './lib.js';
+import { SrvIcon, SrvMarks, STATE_TEXT, isMc, isUp, kindName, fmtGb } from './lib.js';
 import { health } from './overview.js';
 import { Power} from './shell.js';
 
@@ -27,7 +27,7 @@ const ServerCard = memo(function ServerCard({ s, perf, unread, onOpen, onInvite 
   return html`<article class=${`home-server ${s.state}`}>
     <button class="home-open" aria-label=${`Open ${s.name}`} onClick=${() => onOpen(s.id)}>
       <${SrvIcon} server=${s} big />
-      <span class="grow"><b translate="no">${s.name}</b><small>${kindName(s)}</small></span>
+      <span class="grow"><b translate="no">${s.name}</b><small>${kindName(s)}</small><${SrvMarks} s=${s} /></span>
       <span class=${`status ${s.state}`}><span class="status-dot"></span>${STATE_TEXT[s.state] || s.state}</span>
     </button>
     <div class="home-facts">
@@ -72,7 +72,7 @@ export function Home({ servers, live, unread, system, missing, onOpen, onInvite,
       <div class="page-actions"><button class="btn" onClick=${() => onDialog('import')}><${Icon} name="download" size=${15} /> Move a server in</button>
         <button class="btn primary" onClick=${() => onDialog('new')}><${Icon} name="plus" size=${15} /> New server</button></div></header>
     ${need.length > 0 && html`<ul class="todo" aria-label="Needs you">${need.map((t, i) => html`<li key=${`${t.s.id}-${i}`} class=${t.bad ? 'bad' : ''}>
-      <${Icon} name=${t.icon} size=${17} /><span class="grow"><b translate="no">${t.s.name}</b> ${t.text}</span>
+      <${Icon} name=${t.icon} size=${17} /><span class="grow"><b translate="no">${t.s.name}</b>${t.s.twin && html` <span class="sub" translate="no">(${t.s.id})</span>`} ${t.text}</span>
       <button class="btn small" onClick=${() => onOpen(t.s.id, t.tab)}>${t.label}</button></li>`)}</ul>`}
     <div class="sums">
       <div class="sum"><span class="sum-label"><${Icon} name="overview" size=${15} /> Servers online</span><b>${on.length}<small> of ${servers.length}</small></b>

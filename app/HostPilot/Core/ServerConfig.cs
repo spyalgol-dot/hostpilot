@@ -60,6 +60,10 @@ public sealed class ServerConfig
     public bool AutoRestart { get; set; } = true;
     public List<string> Owners { get; set; } = [];
     public string? ImportedFrom { get; set; }
+    /// <summary>The name of the server this one was copied from, or null when it isn't a copy.</summary>
+    public string? CopyOf { get; set; }
+    /// <summary>It was made out of a backup, so it holds the world as it was then.</summary>
+    public bool FromBackup { get; set; }
     /// <summary>Shared secret the Link mod presents when it connects back to the app.</summary>
     public string? LinkToken { get; set; }
     /// <summary>With TLauncher players allowed: only Tailscale and this PC may join (when friends connect over Tailscale).</summary>

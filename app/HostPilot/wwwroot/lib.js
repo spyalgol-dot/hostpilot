@@ -20,6 +20,13 @@ export const SrvIcon = ({ server, big }) => server.icon
   ? html`<img class=${`srv-icon ${big ? 'big' : ''}`} src=${`/api/servers/${server.id}/icon?v=${server.icon}`} alt="" />`
   : html`<span class=${`srv-icon letter ${big ? 'big' : ''}`} style=${`--h:${hue(server.id)}`}>${[...server.name][0]?.toUpperCase()}</span>`;
 
+export const copyText = s => s.copy === 'backup' ? 'Backup copy' : s.copyOf ? `Copy of ${s.copyOf}` : s.copy ? 'Copy' : '';
+
+/** Under a server's name: that it's a copy, and its folder when another server has the same name. */
+export const SrvMarks = ({ s }) => (s.copy || s.twin) && html`<span class="srv-marks">
+  ${s.copy && html`<span class="srv-copy"><${Icon} name="copy" size=${11} /> ${copyText(s)}</span>`}
+  ${s.twin && html`<span class="srv-folder" title=${`Its folder is called ${s.id}`} translate="no"><${Icon} name="files" size=${11} /> ${s.id}</span>`}</span>`;
+
 export function RamSlider({ value, onChange, system }) {
   const max = Math.max(4096, Math.min(32768, Math.floor((system?.totalMb || 16384) / 1024) * 1024));
   const tight = system && value > system.freeCommitMb;
