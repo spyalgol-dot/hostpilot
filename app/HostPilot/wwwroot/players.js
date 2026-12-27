@@ -2,99 +2,14 @@ import { html, useState, useEffect, useMemo, say, locale, dec } from './words.js
 import { api } from './api.js';
 import { Backdrop, memo, ask } from './ui.js';
 import { Icon } from './icons.js';
-
-// ---------- item pictures ----------
-// The backend maps each item to a flat texture {f} or a block's top/side {t, s}; blocks are drawn as a little cube.
-
-const iconMaps = {};
-const iconCache = new Map();
-const imgCache = new Map();
-
-function loadIcons(mc) {
-  iconMaps[mc] ??= api('GET', `/icons/${mc}`).catch(() => ({}));
-  return iconMaps[mc];
-}
-
-function img(mc, path) {
-  const key = `${mc}/${path}`;
-  if (!imgCache.has(key)) imgCache.set(key, new Promise(ok => {
-    const i = new Image();
-    i.onload = () => ok(i);
-    i.onerror = () => ok(null);
-    i.src = `/tex/${mc}/${path}`;
-  }));
-  return imgCache.get(key);
-}
-
-// Grass and leaves are stored grey and tinted by the game; give them a plain green.
-const TINTED = /(^|\/)(grass_block_top|short_grass|tall_grass|fern|large_fern|vine|lily_pad|(oak|birch|spruce|jungle|acacia|dark_oak|mangrove)_leaves)$/;
-
-function face(ctx, image, tint) {
-  const w = image.width; // first frame of animated strips
-  ctx.drawImage(image, 0, 0, w, w, 0, 0, 16, 16);
-  if (tint) {
-    ctx.globalCompositeOperation = 'multiply';
-    ctx.fillStyle = '#79c05a';
-    ctx.fillRect(0, 0, 16, 16);
-    ctx.globalCompositeOperation = 'destination-in';
-    ctx.drawImage(image, 0, 0, w, w, 0, 0, 16, 16);
-    ctx.globalCompositeOperation = 'source-over';
-  }
-}
-
-async function render(mc, id) {
-  const map = await loadIcons(mc);
-  const e = map[id.replace('minecraft:', '')];
-  if (!e) return null;
-  const c = document.createElement('canvas');
-  c.width = c.height = 32;
-  const ctx = c.getContext('2d');
-  ctx.imageSmoothingEnabled = false;
-  if (e.f) {
-    const i = await img(mc, e.f);
-    if (!i) return null;
-    ctx.setTransform(2, 0, 0, 2, 0, 0);
-    face(ctx, i, TINTED.test(e.f));
-  } else {
-    const [top, side] = await Promise.all([img(mc, e.t), img(mc, e.s)]);
-    if (!top || !side) return null;
-    // Isometric cube: top rhombus, then the two side faces, darker.
-    const quads = [[top, 14, -7.5, 14, 7.5, 2, 8.5, 0], [side, 14, 7.5, 0, 15, 2, 8.5, 0.18], [side, 14, -7.5, 0, 15, 16, 16, 0.35]];
-    for (const [image, ax, ay, bx, by, ox, oy, dark] of quads) {
-      ctx.setTransform(ax / 16, ay / 16, bx / 16, by / 16, ox, oy);
-      face(ctx, image, image === top && TINTED.test(e.t));
-      if (dark) { ctx.fillStyle = `rgba(0,0,0,${dark})`; ctx.fillRect(0, 0, 16, 16); }
-    }
-  }
-  return c.toDataURL();
-}
-
-function useIcon(mc, id) {
-  const key = `${mc}|${id}`;
-  const [src, setSrc] = useState(iconCache.get(key) ?? null);
-  useEffect(() => {
-    if (!id || !mc) return;
-    if (!iconCache.has(key)) iconCache.set(key, render(mc, id));
-    let alive = true;
-    Promise.resolve(iconCache.get(key)).then(v => alive && setSrc(v));
-    return () => { alive = false; };
-  }, [key]);
-  return typeof src === 'string' ? src : null;
-}
-
-function ItemIcon({ mc, id, size = 32 }) {
-  const src = useIcon(mc, id);
-  return src
-    ? html`<img class="icon" src=${src} width=${size} height=${size} alt="" />`
-    : html`<span class="icon letter" style=${`width:${size}px;height:${size}px`}>${id.replace('minecraft:', '')[0]?.toUpperCase()}</span>`;
-}
+import { ItemIcon, nameOf, useItems } from './items.js';
 
 // ---------- inventory grids ----------
 
 const ARMOR = [[39, 'head'], [38, 'chest'], [37, 'legs'], [36, 'feet']];
 const range = (a, b) => Array.from({ length: b - a }, (_, i) => a + i);
 
-function Slot({ mc, where, slot, item, selected, onSelect, onMove, onHover, readOnly, hint }) {
+function Slot({ items, where, slot, item, selected, onSelect, onMove, onHover, readOnly, hint }) {
   const drag = e => {
     e.dataTransfer.setData('text/plain', JSON.stringify({ where, slot }));
     e.dataTransfer.effectAllowed = 'move';
@@ -108,15 +23,15 @@ function Slot({ mc, where, slot, item, selected, onSelect, onMove, onHover, read
       draggable=${!!item && !readOnly} onDragStart=${drag} onDragOver=${e => !readOnly && e.preventDefault()} onDrop=${drop}
       onClick=${() => onSelect?.({ where, slot, item })}
       onMouseEnter=${e => item && onHover?.({ item, x: e.clientX, y: e.clientY })} onMouseLeave=${() => onHover?.(null)}>
-    ${item && html`<${ItemIcon} mc=${mc} id=${item.id} />`}
+    ${item && html`<${ItemIcon} items=${items} item=${item} />`}
     ${item?.count > 1 && html`<span class="count">${item.count}</span>`}
     ${dmg !== null && dmg < 1 && html`<span class="dur"><i style=${`width:${Math.max(4, dmg * 100)}%;background:hsl(${dmg * 120},80%,45%)`}></i></span>`}
   </div>`;
 }
 
-function Inventory({ mc, inv, ender, sel, setSel, move, readOnly }) {
+function Inventory({ items, inv, ender, sel, setSel, move, readOnly }) {
   const [tip, setTip] = useState(null);
-  const S = (where, slot, hint) => html`<${Slot} mc=${mc} where=${where} slot=${slot} item=${(where === 'ender' ? ender : inv)?.[slot]} hint=${hint}
+  const S = (where, slot, hint) => html`<${Slot} items=${items} where=${where} slot=${slot} item=${(where === 'ender' ? ender : inv)?.[slot]} hint=${hint}
     selected=${sel?.where === where && sel?.slot === slot} onSelect=${setSel} onMove=${move} onHover=${setTip} readOnly=${readOnly} />`;
   return html`<div class="invwrap">
     <div class="inv">
@@ -129,7 +44,7 @@ function Inventory({ mc, inv, ender, sel, setSel, move, readOnly }) {
     <div class="sub" style="margin:14px 0 6px">Ender chest</div>
     <div class="grid9">${range(0, 27).map(i => S('ender', i))}</div>
     ${tip && html`<div class="tip" style=${`left:${tip.x + 14}px;top:${tip.y + 14}px`}>
-      <div class=${tip.item.custom ? 'tip-name custom' : tip.item.enchants ? 'tip-name ench' : 'tip-name'}>${tip.item.name}</div>
+      <div class=${tip.item.custom ? 'tip-name custom' : tip.item.enchants ? 'tip-name ench' : 'tip-name'} translate="no">${nameOf(items, tip.item)}</div>
       ${tip.item.enchants?.map(e => html`<div class="tip-ench">${e}</div>`)}
       ${tip.item.holds && html`<div class="tip-dim">Holds ${tip.item.holds} stacks</div>`}
       ${tip.item.maxDamage && html`<div class="tip-dim">Durability ${tip.item.maxDamage - tip.item.damage} / ${tip.item.maxDamage}</div>`}
@@ -140,13 +55,11 @@ function Inventory({ mc, inv, ender, sel, setSel, move, readOnly }) {
 
 // ---------- give picker ----------
 
-function GivePicker({ server, mc, onGive, onClose }) {
-  const [ids, setIds] = useState(null);
+function GivePicker({ items, err, onGive, onClose }) {
   const [q, setQ] = useState('');
   const [count, setCount] = useState(1);
-  const [err, setErr] = useState('');
-  useEffect(() => { api('GET', `/servers/${server.id}/items`).then(setIds).catch(e => setErr(e.message)); }, []);
-  const shown = (ids || []).filter(id => id.includes(q.trim().toLowerCase().replace(/ /g, '_'))).slice(0, 120);
+  const find = q.trim().toLowerCase();
+  const shown = (items?.list || []).filter(i => i.name.toLowerCase().includes(find) || i.id.includes(find.replace(/ /g, '_'))).slice(0, 120);
   return html`<${Backdrop} onClose=${onClose}>
     <div class="modal wide" role="dialog" aria-label="Give an item"><h2>Give an item</h2>
       <div class="row" style="margin-bottom:10px">
@@ -154,9 +67,10 @@ function GivePicker({ server, mc, onGive, onClose }) {
         <input type="number" min="1" max="99" value=${count} onInput=${e => setCount(Math.max(1, Math.min(99, +e.target.value || 1)))} style="width:80px" aria-label="Count" />
       </div>
       ${err && html`<div class="err" key="err">${err}</div>`}
-      <div class="picker">${shown.map(id => html`<button class="pick" title=${id} onClick=${() => onGive(id, count)}>
-        <${ItemIcon} mc=${mc} id=${id} /><span>${id.replace('minecraft:', '').replace(/_/g, ' ')}</span></button>`)}</div>
-      ${ids && shown.length === 0 && html`<p class="sub">Nothing matches.</p>`}
+      <div class="picker">${shown.map(i => html`<button key=${i.id} class="pick" title=${i.id} onClick=${() => onGive(i, count)}>
+        <${ItemIcon} items=${items} item=${i} /><span translate="no">${i.name}</span></button>`)}</div>
+      ${items?.note && html`<p class="sub">${items.note}</p>`}
+      ${items && shown.length === 0 && html`<p class="sub">Nothing matches.</p>`}
       <div class="foot"><button class="btn ghost" onClick=${onClose}>Close</button></div>
     </div><//>`;
 }
@@ -167,7 +81,7 @@ const DIMS = { 'minecraft:overworld': 'Overworld', 'minecraft:the_nether': 'Neth
 const hours = t => `${Math.floor(t / 72000)}h ${Math.floor(t / 1200) % 60}m`;
 
 function PlayerDetail({ server, player, live, dispatch, refreshList }) {
-  const mc = server.mcVersion;
+  const [items, itemsErr] = useItems(server);
   const [detail, setDetail] = useState(null);
   const [sel, setSel] = useState(null);
   const [msg, setMsg] = useState('');
@@ -204,9 +118,9 @@ function PlayerDetail({ server, player, live, dispatch, refreshList }) {
   };
   const move = (from, to) => run({ op: 'move', fromWhere: from.where, from: from.slot, toWhere: to.where, to: to.slot }, 'Moved.');
   const setSlot = (where, slot, item) => run({ op: 'setSlot', where, slot, item }, item ? 'Updated.' : 'Removed.');
-  const giveItem = async (id, count) => {
+  const giveItem = async ({ id, name }, count) => {
     setGive(false);
-    if (online) return run({ op: 'give', item: { id, count } }, `Gave ${count} ${id.replace('minecraft:', '')}.`);
+    if (online) return run({ op: 'give', item: { id, count } }, `Gave ${count} × ${name}.`);
     const free = range(0, 36).find(i => !inv?.[i]);
     if (free === undefined) return setErr('Their inventory is full.');
     return setSlot('inv', free, { id, count });
@@ -273,10 +187,10 @@ function PlayerDetail({ server, player, live, dispatch, refreshList }) {
       ${detail?.note && !inv && html`<p class="sub">${detail.note}</p>`}
       ${!online && inv && detail?.looking && html`<p class="sub" style="margin-top:-4px">${detail.looking}</p>`}
       ${!detail && !err && html`<p class="sub">Loading…</p>`}
-      ${inv && html`<${Inventory} mc=${mc} inv=${inv} ender=${ender} sel=${sel} setSel=${setSel} move=${move} readOnly=${!canEdit} />`}
+      ${inv && html`<${Inventory} items=${items} inv=${inv} ender=${ender} sel=${sel} setSel=${setSel} move=${move} readOnly=${!canEdit} />`}
       ${inv && canEdit && html`<p class="sub" style="margin:10px 0 0">Drag items between slots (including into the ender chest). Click one to change or remove it.</p>`}
       ${selItem && canEdit && html`<div class="row selbar">
-        <b>${selItem.name}</b>${selItem.count > 1 ? ` ×${selItem.count}` : ''}<span class="spacer"></span>
+        <b translate="no">${nameOf(items, selItem)}</b>${selItem.count > 1 ? ` ×${selItem.count}` : ''}<span class="spacer"></span>
         <button class="btn" onClick=${() => { const n = prompt(say('How many?'), selItem.count); if (n && +n >= 1 && +n <= 99) setSlot(sel.where, sel.slot, { ...selItem.raw, count: Math.floor(+n) }); }}>Change count</button>
         <button class="btn danger" onClick=${() => { setSlot(sel.where, sel.slot, null); setSel(null); }}>Remove</button>
       </div>`}
@@ -303,10 +217,10 @@ function PlayerDetail({ server, player, live, dispatch, refreshList }) {
       </div>`)}
     </div>
 
-    ${give && html`<${GivePicker} server=${server} mc=${mc} onGive=${giveItem} onClose=${() => setGive(false)} />`}
+    ${give && html`<${GivePicker} items=${items} err=${itemsErr} onGive=${giveItem} onClose=${() => setGive(false)} />`}
     ${preview && html`<${Backdrop} onClose=${() => setPreview(null)}>
       <div class="modal wide" role="dialog"><h2>${new Date(preview.s.time).toLocaleString(locale)}</h2>
-        <${Inventory} mc=${mc} inv=${preview.data.inv} ender=${preview.data.ender} readOnly=${true} />
+        <${Inventory} items=${items} inv=${preview.data.inv} ender=${preview.data.ender} readOnly=${true} />
         <div class="foot"><button class="btn ghost" onClick=${() => setPreview(null)}>Close</button>
           ${canEdit && html`<button class="btn primary" onClick=${() => { restore(preview.s); setPreview(null); }}>Restore this</button>`}</div>
       </div><//>`}
@@ -379,7 +293,6 @@ export function Players({ server, live, dispatch }) {
   const refresh = () => api('GET', `/servers/${server.id}/players`).then(setList).catch(e => setErr(e.message));
   const onlineKey = (live.players || []).map(p => p.uuid).join();
   useEffect(() => { refresh(); }, [server.id, onlineKey, server.state, (server.owners || []).join()]);
-  useEffect(() => { loadIcons(server.mcVersion); }, [server.mcVersion]);
   // Looked up by uuid for each row, instead of searching the online list once per row.
   const online = useMemo(() => new Map((live.players || []).map(p => [p.uuid, p])), [live.players]);
 

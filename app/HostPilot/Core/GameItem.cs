@@ -83,6 +83,12 @@ public static partial class GameItem
         var holds = (C("container") ?? C("bundle_contents") ?? tag?["BlockEntityTag"]?["Items"] ?? tag?["Items"])?.Items.Count ?? 0;
         if (holds > 0) o["holds"] = holds;
 
+        // What a resource pack or a dye changes about its picture. Since 1.20.5 the panel finds these among the components.
+        var look = new JsonObject();
+        if (tag?["CustomModelData"]?.AsInt is { } model) look["n"] = model;
+        if (tag?["display"]?["color"]?.AsInt is { } dye) look["dye"] = dye & 0xFFFFFF;
+        if (look.Count > 0) o["look"] = look;
+
         var raw = new JsonObject { ["id"] = id, ["count"] = count };
         if (components?.ToJson() is JsonObject c) raw["components"] = c;
         if (item.IsCut) raw["cut"] = true;

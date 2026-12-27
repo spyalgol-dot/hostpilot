@@ -231,14 +231,14 @@ public static class Http
         _ => HashAlgorithmName.SHA1,
     };
 
-    /// <summary>Download to dest (via a temp file), checking the checksum (md5, sha1, sha256 or sha512) when given.</summary>
+    /// <summary>Download to dest (via a temp file), checking the checksum (md5, sha1, sha256 or sha512) when given and stopping past <paramref name="max"/> bytes.</summary>
     public static async Task DownloadAsync(string url, string dest, string? checksum = null,
-        IProgress<string>? log = null, CancellationToken ct = default, Action<HttpRequestMessage>? configure = null)
+        IProgress<string>? log = null, CancellationToken ct = default, Action<HttpRequestMessage>? configure = null, long max = long.MaxValue)
     {
         // Two jobs can want the same file at once (a shared cache): the second waits, then puts its own copy in place.
         var gate = Downloading.GetOrAdd(Path.GetFullPath(dest).ToLowerInvariant(), _ => new(1, 1));
         await gate.WaitAsync(ct);
-        try { await DownloadOneAsync(url, dest, checksum, log, ct, configure); }
+        try { await DownloadOneAsync(url, dest, checksum, log, ct, configure, max); }
         finally { gate.Release(); }
     }
 
@@ -264,7 +264,7 @@ public static class Http
         }
     }
 
-    static async Task DownloadOneAsync(string url, string dest, string? checksum, IProgress<string>? log, CancellationToken ct, Action<HttpRequestMessage>? configure)
+    static async Task DownloadOneAsync(string url, string dest, string? checksum, IProgress<string>? log, CancellationToken ct, Action<HttpRequestMessage>? configure, long max)
     {
         using var req = new HttpRequestMessage(HttpMethod.Get, url);
         configure?.Invoke(req);
@@ -282,6 +282,7 @@ public static class Http
                 await dst.WriteAsync(got, ct);
                 hash.AppendData(got.Span);
                 done += got.Length;
+                if (done > max) throw new InvalidOperationException($"{Path.GetFileName(dest)} is bigger than expected, so the download was stopped.");
                 if (total > 0 && done - lastReport > total / 10)
                 {
                     lastReport = done;

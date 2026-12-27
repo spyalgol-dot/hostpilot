@@ -1,5 +1,4 @@
 using System.Text.Json.Nodes;
-using System.Text.RegularExpressions;
 using HostPilot.Core;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
@@ -8,7 +7,7 @@ using static HostPilot.WebHost;
 
 namespace HostPilot;
 
-/// <summary>Players: the Link mod's socket, the players panel's routes, and item pictures.</summary>
+/// <summary>Players: the Link mod's socket, the players panel's routes, and item names and pictures.</summary>
 public static class PlayerApi
 {
     /// <summary>Edits the panel may ask the mod for; anything else is refused.</summary>
@@ -161,12 +160,35 @@ public static class PlayerApi
             return Results.Ok();
         }));
 
-        one.MapGet("/items", (string id) => Try(async () =>
+        // What can be given, with real names. A running Fabric server knows its own items; otherwise the game's and the mods' files tell.
+        one.MapGet("/items", (string id, string? lang) => Try(async () =>
         {
             var s = mgr.Get(id);
-            if (s.Link is { } link) return Results.Ok(await link.RequestAsync(new JsonObject { ["op"] = "items" }));
-            return Results.Ok((await Icons.MapAsync(s.Config.McVersion)).Select(i => "minecraft:" + i.Key).Order(StringComparer.Ordinal));
+            var art = await ItemArt.ForAsync(s, Lang(lang));
+            IEnumerable<ItemArt.Item> items = art.Items;
+            if (s.Link is LinkSession and not ConsoleLink && await s.Link.RequestAsync(new JsonObject { ["op"] = "items" }) is JsonArray live)
+            {
+                var known = art.Items.ToDictionary(i => i.Id);
+                items = live.Select(i => (string)i!).Where(i => i != "minecraft:air").Select(i => known.GetValueOrDefault(i) ?? new(i, art.Name(i), false));
+            }
+            return Results.Ok(new
+            {
+                art.Key, art.Note,
+                Mods = art.Mods.ToDictionary(m => m.Key, m => new { m.Value.Name, Icon = m.Value.Icon != null }),
+                Items = items.Select(i => new object[] { i.Id, i.Name, i.Block ? 1 : 0 }),
+            });
         }));
+
+        // One item's picture. v is the items' key: the address changes with the mods, so the browser may keep what it has.
+        one.MapGet("/item-picture", (string id, string item, string? model, float? n, string? t, bool? f, uint? dye, string? lang, HttpContext ctx) => Try(async () =>
+        {
+            if (!GameItem.IsId(item) || model != null && !GameItem.IsId(model)) throw new InvalidOperationException("That isn't an item.");
+            var art = await ItemArt.ForAsync(mgr.Get(id), Lang(lang), ctx.RequestAborted);
+            var look = model == null && n == null && t == null && f != true && dye == null ? null : new ItemLook(model, n, t, f == true, dye);
+            return Picture(ctx, await Task.Run(() => art.Picture(item, look)));
+        }));
+        one.MapGet("/mod-picture", (string id, string mod, string? lang, HttpContext ctx) => Try(async () =>
+            Picture(ctx, (await ItemArt.ForAsync(mgr.Get(id), Lang(lang), ctx.RequestAborted)).Icon(mod))));
 
         one.MapPut("/owners", (string id, List<string> owners) => Try(async () =>
         {
@@ -205,22 +227,15 @@ public static class PlayerApi
         return o;
     }
 
-    static readonly Regex SafePath = new("^[a-z0-9_./-]+$");
+    /// <summary>The panel's language as Minecraft names its files.</summary>
+    static string Lang(string? panel) => panel switch { "de" => "de_de", "es" => "es_es", "fr" => "fr_fr", "pt" => "pt_br", _ => "en_us" };
 
-    public static void MapIcons(WebApplication app)
+    static IResult Picture(HttpContext ctx, byte[]? png)
     {
-        app.MapGet("/api/icons/{mc}", (string mc) => Try(async () =>
-        {
-            if (!SafePath.IsMatch(mc) || mc.Contains("..")) throw new InvalidOperationException("Bad version.");
-            return Results.Text((await Icons.MapAsync(mc)).ToJsonString(), "application/json");
-        }));
-        app.MapGet("/tex/{mc}/{**path}", (string mc, string path) =>
-        {
-            if (!SafePath.IsMatch(mc) || !SafePath.IsMatch(path) || mc.Contains("..") || path.Contains(".."))
-                return Results.NotFound();
-            var file = Path.Combine(Icons.Dir(mc), "assets", "minecraft", "textures", path.Replace('/', Path.DirectorySeparatorChar) + ".png");
-            return File.Exists(file) ? Results.File(file, "image/png") : Results.NotFound();
-        });
+        if (png == null) return Results.NotFound();
+        ctx.Response.Headers.CacheControl = ctx.Request.Query.ContainsKey("v") ? "private, max-age=2592000, immutable" : "no-cache";
+        ctx.Response.Headers.XContentTypeOptions = "nosniff";
+        return Results.File(png, "image/png");
     }
 }
 

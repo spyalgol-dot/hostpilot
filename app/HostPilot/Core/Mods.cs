@@ -62,8 +62,9 @@ public static class Mods
 
     static string? Text(ZipArchive zip, string entry)
     {
-        if (zip.GetEntry(entry) is not { } e) return null;
-        using var r = new StreamReader(e.Open());
+        // No description is anywhere near this big; a jar that says otherwise isn't read.
+        if (zip.GetEntry(entry) is not { } e || ItemPacks.Bytes(e, 4 << 20) is not { } data) return null;
+        using var r = new StreamReader(new MemoryStream(data));
         return r.ReadToEnd();
     }
 
@@ -88,6 +89,27 @@ public static class Mods
         if (version?.Contains("${") == true)
             version = Regex.Match(Text(zip, "META-INF/MANIFEST.MF") ?? "", @"^Implementation-Version:\s*(\S+)", RegexOptions.Multiline) is { Success: true } m ? m.Groups[1].Value : null;
         return new(id, Value("displayName") ?? id, version);
+    }
+
+    /// <summary>A mod jar's id, name and the picture it names for itself (a path inside it), for item pictures.</summary>
+    internal static (string? id, string? name, string? icon) Describe(ZipArchive zip)
+    {
+        try
+        {
+            if (DescribeForge(zip) is { } d)
+            {
+                var toml = Text(zip, "META-INF/neoforge.mods.toml") ?? Text(zip, "META-INF/mods.toml") ?? "";
+                return (d.Id, d.Name, Regex.Match(toml, @"^\s*logoFile\s*=\s*([""'])(.*?)\1", RegexOptions.Multiline) is { Success: true } m ? m.Groups[2].Value : null);
+            }
+            if ((Text(zip, "fabric.mod.json") ?? Text(zip, "quilt.mod.json")) is not { } text) return default;
+            var json = JsonNode.Parse(text, documentOptions: Lenient) as JsonObject;
+            var about = json?["quilt_loader"] is JsonObject q ? q["metadata"] as JsonObject : json;
+            var id = json?["quilt_loader"]?["id"] ?? json?["id"];
+            // One path, or one for each size.
+            var icon = about?["icon"] is JsonObject sizes ? sizes.LastOrDefault().Value : about?["icon"];
+            return ((string?)id, (string?)about?["name"] ?? (string?)id, icon is JsonValue v && v.TryGetValue(out string? path) ? path : null);
+        }
+        catch (Exception e) when (e is InvalidDataException or JsonException or InvalidOperationException or ArgumentException) { return default; }
     }
 
     static string Sha1(string path)

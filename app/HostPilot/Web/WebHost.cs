@@ -78,7 +78,6 @@ public static class WebHost
             catch (Exception e) when (e is HttpRequestException or TaskCanceledException or System.Text.Json.JsonException) { return Results.NotFound(); }
         });
         PlayerApi.MapLink(app, mgr);
-        PlayerApi.MapIcons(app);
 
         var api = app.MapGroup("/api");
         api.MapGet("/state", () => Hello(mgr));
