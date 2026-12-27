@@ -24,13 +24,14 @@ const pack = async (name, loader, wanted, port) => {
 };
 let w;
 // What the files say about an item that couldn't be drawn: its models, as they are in the jars.
+const TAR = 'C:/Windows/System32/tar.exe';
 function why(s, id) {
   const home = HOME, [ns, name] = id.split(':');
   const mods = join(home, 'servers', s.id, 'mods'), jars = [];
   const walk = d => { try { for (const f of readdirSync(d, { withFileTypes: true })) f.isDirectory() ? walk(join(d, f.name)) : /\.(jar|zip)$/.test(f.name) && jars.push(join(d, f.name)); } catch { } };
   walk(mods); walk(home);
-  if (name === 'barrier') for (const j of jars) { try { const t = execFileSync('unzip', ['-p', j, 'assets/minecraft/textures/item/barrier.png'], { stdio: ['ignore', 'pipe', 'ignore'] }); if (t.length) log('    BARRIER', j.slice(-40), t.length, t.subarray(0, 120).toString('hex')); } catch { } }
-  const read = path => { for (const j of jars) { try { const t = execFileSync('unzip', ['-p', j, path], { stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 1 << 26 }); if (t.length) return t; } catch { } } };
+  if (name === 'barrier') for (const j of jars) { try { const t = execFileSync(TAR, ['-xOf', j, 'assets/minecraft/textures/item/barrier.png'], { stdio: ['ignore', 'pipe', 'ignore'] }); if (t.length) log('    BARRIER', j.slice(-40), t.length, t.subarray(0, 120).toString('hex')); } catch { } }
+  const read = path => { for (const j of jars) { try { const t = execFileSync(TAR, ['-xOf', j, path], { stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 1 << 26 }); if (t.length) return t; } catch { } } };
   let next = `assets/${ns}/items/${name}.json`, out = [], first = read(next)?.toString();
   if (first) { out.push(next + ' ' + first.replace(/\s+/g, ' ').slice(0, 500)); next = null; const m = /"(?:base|model)"\s*:\s*"([^"]+)"/.exec(first); if (m) next = m[1]; } else next = `${ns}:item/${name}`;
   for (let i = 0; i < 4 && next; i++) { const [a, b] = next.includes(':') ? next.split(':') : ['minecraft', next], t = read(`assets/${a}/models/${b}.json`)?.toString(); out.push(next + ' ' + (t ?? 'NO FILE').replace(/\s+/g, ' ').slice(0, 600)); next = t && /"parent"\s*:\s*"([^"]+)"/.exec(t)?.[1]; if (/^(minecraft:)?(block\/block|builtin|item\/generated)/.test(next ?? '')) next = null; }
