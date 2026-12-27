@@ -1,0 +1,46 @@
+name: mock
+on:
+  push:
+    branches: [claude/pictures]
+    paths: ["mock/**", "pics/mock.mjs", ".github/workflows/mock.yml"]
+permissions:
+  contents: read
+jobs:
+  mock:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with: { path: tool }
+      - id: ref
+        shell: bash
+        run: echo "ref=$(jq -r .items tool/refs.json)" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v4
+        with: { path: src, ref: "${{ steps.ref.outputs.ref }}" }
+      - uses: actions/setup-dotnet@v4
+        with: { dotnet-version: 8.0.x }
+      - uses: actions/setup-node@v4
+        with: { node-version: 24 }
+      - shell: bash
+        run: sed -i 's/const string LightArgs = "/&--remote-debugging-port=9333 --remote-allow-origins=* /' src/app/HostPilot/MainWindow.xaml.cs
+      - run: dotnet publish src/app/HostPilot -c Release -o app
+      - run: node tool/pics/mock.mjs
+        env: { HOSTPILOT_WEBROOT: "${{ github.workspace }}\\tool\\mock" }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "mock", path: out, if-no-files-found: ignore }
+  keep:
+    needs: mock
+    if: always()
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { path: got, merge-multiple: true }
+      - run: |
+          rm -rf mocks && mkdir mocks && mv got/* mocks/ && rm -rf got
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add mocks && git commit -m "Mock-ups of run ${{ github.run_number }}" && git pull --rebase && git push

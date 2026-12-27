@@ -27,6 +27,12 @@ try {
       if (name === 'on-players') { await w.run(`document.querySelector('.prow')?.click()`); await wait(1200); }
       found[`${name} ${width}`] = await w.run(MEASURE);
       await w.shot(`${name}-${width}`);
+      if (name === 'on-players') {
+        await w.run(`[...document.querySelectorAll('button')].find(b => /Give item/.test(b.textContent))?.click()`); await wait(4500);
+        await w.run(`[...document.querySelectorAll('.give-item')].slice(3, 6).forEach(b => b.click())`); await wait(600);
+        await w.shot(`give-${width}`);
+        await w.run(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); document.querySelector('.give-title button, .modal .foot button')?.click()`); await wait(500);
+      }
     }
   }
   fs.writeFileSync(path.join(OUT, 'measure.json'), JSON.stringify(found, null, 1));
