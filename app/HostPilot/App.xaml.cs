@@ -9,15 +9,10 @@ namespace HostPilot;
 /// <summary>
 /// Starts the backend, then shows the panel in a WebView2 window. Closing the window keeps
 /// HostPilot in the tray; servers are separate processes and keep running even if it quits.
-/// "--headless" runs only the backend (dev and testing).
+/// "--headless" runs only the backend (dev and testing); "--tray" starts without the window (opened by Windows).
 /// </summary>
 public partial class App : Application
 {
-    public sealed class Settings
-    {
-        public int Port { get; set; } = 8765;
-    }
-
     Mutex? _single;
     WebApplication? _web;
     PhonePanel? _phones;
@@ -53,9 +48,7 @@ public partial class App : Application
             return;
         }
 
-        var settingsPath = Path.Combine(Paths.Root, "settings.json");
-        var settings = Json.ReadOrSetAside<Settings>(settingsPath) ?? new Settings(); // a damaged file: defaults, kept as settings.json.broken
-        if (!File.Exists(settingsPath)) Json.Write(settingsPath, settings);
+        var settings = AppSettings.Now;
 
         // An older HostPilot (before the fix above) may still be running: show it instead of failing on its port.
         // (Asked directly: "is the port free" can't see a loopback-only listener. Nothing there = refused at once.)
@@ -81,7 +74,7 @@ public partial class App : Application
         }
         catch (IOException ex)
         {
-            MessageBox.Show($"HostPilot couldn't use port {settings.Port}: {ex.Message}\n\nChange \"port\" in {settingsPath}.",
+            MessageBox.Show($"HostPilot couldn't use port {settings.Port}: {ex.Message}\n\nChange \"port\" in {AppSettings.Where}.",
                 "HostPilot", MessageBoxButton.OK, MessageBoxImage.Error);
             Shutdown();
             return;
@@ -90,10 +83,20 @@ public partial class App : Application
         _url = $"http://127.0.0.1:{settings.Port}/";
         WebHost.Quit = () => Dispatcher.Invoke(Shutdown);
         WebHost.Show = () => Dispatcher.Invoke(ShowWindow);
+        SaveServersBeforeShutdown();
+        var withWindows = e.Args.Contains(ThisPc.TrayArg);
+        if (settings.ComeBack)
+        {
+            // Written again each time: the program may have been installed somewhere else since.
+            try { ThisPc.OpenWithWindows(true); }
+            catch (Exception ex) when (ex is UnauthorizedAccessException or IOException or System.Security.SecurityException) { ServerManager.NoteProblem($"Opening with Windows: {ex.Message}"); }
+            // Right after signing in, Windows is still busy starting everything else.
+            _ = _mgr.StartAgainAsync(TimeSpan.FromSeconds(withWindows ? 15 : 1));
+        }
         if (e.Args.Contains("--headless")) return;
 
         CreateTray();
-        ShowWindow();
+        if (!withWindows) ShowWindow();
         new Thread(() =>
         {
             while (show.WaitOne()) Dispatcher.Invoke(ShowWindow);
@@ -163,6 +166,30 @@ public partial class App : Application
         };
         _tray.DoubleClick += (_, _) => ShowWindow();
     }
+
+    /// <summary>
+    /// Windows closes programs without a window (every server) with no chance to save. HostPilot asks to be closed before
+    /// them, and stops the servers properly first; Windows shows the reason if that takes more than a few seconds.
+    /// </summary>
+    void SaveServersBeforeShutdown()
+    {
+        SetProcessShutdownParameters(0x3FF, 0); // the first to be asked; programs start at 0x280
+        var window = new System.Windows.Interop.HwndSource(new System.Windows.Interop.HwndSourceParameters("HostPilot") { Width = 0, Height = 0, WindowStyle = 0 });
+        SessionEnding += (_, _) =>
+        {
+            ShutdownBlockReasonCreate(window.Handle, "Saving your servers");
+            try { Task.Run(() => _mgr!.PcShutsDownAsync()).Wait(TimeSpan.FromSeconds(60)); }
+            catch (AggregateException ex) { ServerManager.NoteProblem($"Saving before shutdown: {ex.InnerException?.Message}"); }
+            ShutdownBlockReasonDestroy(window.Handle);
+        };
+    }
+
+    [System.Runtime.InteropServices.DllImport("kernel32.dll")]
+    static extern bool SetProcessShutdownParameters(uint level, uint flags);
+    [System.Runtime.InteropServices.DllImport("user32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
+    static extern bool ShutdownBlockReasonCreate(IntPtr window, string reason);
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    static extern bool ShutdownBlockReasonDestroy(IntPtr window);
 
     [System.Runtime.InteropServices.DllImport("psapi.dll")]
     static extern bool EmptyWorkingSet(IntPtr process);

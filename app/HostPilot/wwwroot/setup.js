@@ -1,6 +1,7 @@
 import { html, useState, useEffect } from './vendor/preact-htm.js';
 import { api } from './api.js';
 import { Icon } from './icons.js';
+import { ThisPcCard } from './thispc.js';
 
 /**
  * Setup & extras: everything optional HostPilot can use, whether this PC has it, and one button to get it.
@@ -32,6 +33,7 @@ export function SetupPage({ onJob, onAsk, onChanged }) {
     ${err && html`<div class="alert">${err}</div>`}</header>
     <div class="body setup">
       ${!info ? html`<p class="sub">Checking this PC…</p>` : html`
+        <${ThisPcCard} />
         <${AiCard} ai=${info.ai} busy=${busy} job=${job} act=${act} onAsk=${onAsk} />
         <${BotCard} bot=${info.bot} busy=${busy} act=${act} />
         <${FriendsCard} ts=${info.tailscale} />
