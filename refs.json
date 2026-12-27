@@ -1,7 +1,7 @@
 {
- "before": null,
+ "before": "claude/give-window",
  "after": "claude/islands",
- "what": "shoot",
+ "what": "speed",
  "items": "claude/item-pictures",
- "run": 9
+ "run": 10
 }
