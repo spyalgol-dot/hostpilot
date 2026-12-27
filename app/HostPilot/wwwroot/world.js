@@ -39,6 +39,7 @@ export function WorldTab({ server, lines, onJob }) {
 
   return html`
     ${err && html`<div class="err" key="err">${err}</div>`}
+    <div class="wide-cards">
     <${SharedCard} server=${server} stopped=${stopped} onJob=${onJob} />
     <${SendCard} server=${server} stopped=${stopped} onJob=${onJob} />
     <${ImportWorld} server=${server} stopped=${stopped} onAsk=${setDanger} onJob=${onJob} />
@@ -72,6 +73,7 @@ export function WorldTab({ server, lines, onJob }) {
           go: () => job('POST', `/servers/${server.id}/reset/end`) })}>Reset the End</button>
       </div>
     </section>
+    </div>
     ${danger && html`<${DangerConfirm} ...${danger} onClose=${() => setDanger(null)} />`}`;
 }
 

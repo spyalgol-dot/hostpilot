@@ -32,7 +32,7 @@ const Out = ({ href, children }) => html`<a class="btn" href=${href} target="_bl
 export function AboutPage({ update, onOpen }) {
   const { info, status, busy, err } = update, next = info?.available;
   return html`<${PageHead} icon="info" title="About & updates" text="HostPilot is free, and your servers stay on your own computer." />
-    <section class="card"><div class="card-top"><h3><${Icon} name="download" /> ${next ? `Version ${next.version} is ready` : 'Updates'}</h3>
+    <div class="wide-cards"><section class="card"><div class="card-top"><h3><${Icon} name="download" /> ${next ? `Version ${next.version} is ready` : 'Updates'}</h3>
         ${next ? html`<button class="btn primary" disabled=${busy} onClick=${update.install}>${busy ? 'Updating…' : 'Install update'}</button>`
           : html`<button class="btn" disabled=${status === 'checking'} onClick=${() => update.check(true)}>${status === 'checking' ? 'Checking…' : 'Check for updates'}</button>`}</div>
       <p class="sub" style="margin:0">You have version ${info?.current || '…'}. ${next ? 'Servers keep running while HostPilot updates and restarts.' : status === 'latest' ? "That's the newest one." : status === 'offline' ? "Couldn't look for a newer one. Is this computer online?" : 'HostPilot looks for a newer one every few hours, and never installs it without asking.'}</p>
@@ -42,5 +42,5 @@ export function AboutPage({ update, onOpen }) {
       <p class="sub">The assistant can look at your server with you. A report goes to the people who make HostPilot, and you see everything in it first.</p>
       <div class="row"><button class="btn" onClick=${() => onOpen('assist')}><${Icon} name="sparkle" size=${15} /> Ask the assistant</button><button class="btn" onClick=${() => onOpen('report')}>Report a problem</button></div></section>
     <section class="card"><h3><${Icon} name="link" /> On the web</h3>
-      <div class="row"><${Out} href=${SITE}>HostPilot on GitHub<//><${Out} href=${`${SITE}/releases`}>All versions<//></div></section>`;
+      <div class="row"><${Out} href=${SITE}>HostPilot on GitHub<//><${Out} href=${`${SITE}/releases`}>All versions<//></div></section></div>`;
 }
