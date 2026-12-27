@@ -35,7 +35,7 @@ public static class ModUpdates
         {
             var newer = new List<(Mods.Installed, JsonObject)>();
             foreach (var m in mods)
-                if ((string?)info[m.File]?["updateId"] is { } id) newer.Add((m, await Modrinth.VersionAsync(id, ct)));
+                if ((string?)info[m.File]?["updateId"] is { } id) newer.Add((m, await Mods.VersionAsync(id, ct)));
             if (newer.Count == 0) return "Everything is already the newest version.";
             var swaps = await DownloadAsync(s, newer, have, s.Config.McVersion, log, ct);
             var said = await SafeChange.RunAsync(s, $"updating the {Word(s)}", "before-update", () => Apply(s, swaps), () => File.Delete(NoteFile(s)), log, ct);
@@ -55,7 +55,7 @@ public static class ModUpdates
         var needs = new Queue<string>();
         async Task Get(JsonObject version, Mods.Installed? old)
         {
-            var file = await Modrinth.InstallAsync(version, stage, ct);
+            var file = await Mods.DownloadAsync(version, stage, ct);
             var name = old?.Name ?? (string?)version["name"] ?? file;
             swaps.Add(new(name, old?.File, old is { Enabled: false } ? file + ".disabled" : file, old?.Version, (string?)version["version_number"]));
             if (old is { Enabled: false }) File.Move(Path.Combine(stage, file), Path.Combine(stage, file + ".disabled"), true);
@@ -65,7 +65,11 @@ public static class ModUpdates
         }
         foreach (var (old, version) in newer) await Get(version, old);
         while (needs.TryDequeue(out var project))
-            if (await Modrinth.LatestVersionAsync(project, mc, ServerTypes.Loaders(s.Config), ct) is { } v) await Get(v, null);
+            if (Hangar.Is(project))
+            {
+                if (!Mods.List(s).Any(m => m.Name.Equals(Hangar.Slug(project), StringComparison.OrdinalIgnoreCase))) log.Report($"An update asks for {Hangar.Slug(project)}. Add it from Hangar.");
+            }
+            else if (await Mods.LatestAsync(project, mc, ServerTypes.Loaders(s.Config), ct) is { } v) await Get(v, null);
             else log.Report($"An update asks for {project}, which has no {mc} version.");
         return swaps;
     }

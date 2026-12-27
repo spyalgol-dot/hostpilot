@@ -83,6 +83,37 @@ public static class ModsApi
             Mods.Retire(Stopped(mgr, id), file);
             return Task.FromResult(Results.Ok());
         }));
+        // Settings files of mods and plugins as forms.
+        one.MapGet("/mod-settings", (string id) => Try(() => Task.FromResult(Results.Ok(new { files = ModSettings.List(mgr.Get(id)), mgr.Get(id).IsRunning }))));
+        one.MapGet("/mod-settings/file", (string id, string path) => Try(() => Task.FromResult(Results.Ok(ModSettings.Open(mgr.Get(id), path)))));
+        one.MapPost("/mod-settings/file", (string id, ModSettingsRequest r) => Try(() =>
+        {
+            var s = Stopped(mgr, id);
+            using (s.Exclusive("saving settings")) ModSettings.Save(s, r.Path, r.Stamp, r.Changes);
+            return Task.FromResult(Results.Ok(ModSettings.Open(s, r.Path)));
+        }));
+        one.MapPost("/mod-settings/undo", (string id, RevealRequest r) => Try(() =>
+        {
+            var s = Stopped(mgr, id);
+            using (s.Exclusive("saving settings")) ModSettings.Undo(s, r.Path);
+            return Task.FromResult(Results.Ok(ModSettings.Open(s, r.Path)));
+        }));
+        // Friends' mods that keep themselves current.
+        one.MapGet("/mod-sync", (string id) => Try(async () => Results.Ok(await ModSync.StatusAsync(mgr.Get(id)))));
+        one.MapPost("/mod-sync", (string id) => Try(() =>
+        {
+            var s = Stopped(mgr, id);
+            return Task.FromResult(Results.Ok(mgr.RunJob($"Keep friends' mods current on {s.Config.Name}", async log =>
+            {
+                using (s.Exclusive("adding something")) await ModSync.AddAsync(s, log);
+                return s.Id;
+            })));
+        }));
+        one.MapDelete("/mod-sync", (string id) => Try(() =>
+        {
+            ModSync.Remove(Stopped(mgr, id));
+            return Task.FromResult(Results.Ok());
+        }));
         one.MapPost("/friend-pack", (string id) => Try(() =>
         {
             var s = mgr.Get(id);
@@ -150,6 +181,7 @@ public static class ModsApi
             if (type is not ("mod" or "modpack" or "datapack" or "resourcepack")) throw new InvalidOperationException("Bad type.");
             return Results.Ok(await Mods.SearchAsync(q ?? "", mc ?? "", type, loader ?? "fabric"));
         }));
+        app.MapGet("/api/hangar/search", (string? q, string? mc, CancellationToken ct) => Try(async () => Results.Ok(await Hangar.SearchAsync(q ?? "", mc ?? "", ct))));
         app.MapPost("/api/modpacks/install", (PackRequest req) => Try(() =>
         {
             if (!req.AcceptEula) throw new InvalidOperationException("Tick the box to accept the Minecraft EULA first.");
@@ -217,6 +249,7 @@ public static class ModsApi
 
 public sealed record ProjectRequest(string Project);
 public sealed record ResourcePackRequest(string? Project, string? Url, bool Required, string? Prompt);
+public sealed record ModSettingsRequest(string Path, string Stamp, Dictionary<int, string> Changes);
 public sealed record EnabledRequest(bool Enabled);
 public sealed record CrashFixRequest(string File, string? Install);
 public sealed record VersionRequest(string? Version, List<string>? Off);

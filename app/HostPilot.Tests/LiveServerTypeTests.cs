@@ -18,6 +18,23 @@ public sealed class LiveTheoryAttribute : TheoryAttribute
 /// </summary>
 public class LiveServerTypeTests
 {
+    /// <summary>Hangar's search, versions, download and fingerprint, with a plugin that has been there for years; and the mod that keeps friends' mods current.</summary>
+    [LiveTheory]
+    [InlineData("ViaVersion", "1.21.4")]
+    public async Task HangarFindsAndInstallsAPlugin(string name, string mc)
+    {
+        var hits = (await Hangar.SearchAsync(name, mc))["hits"]!.AsArray();
+        Assert.Contains(hits.Take(5), h => (string?)h!["title"] == name);
+        var id = (string)hits.First(h => (string?)h!["title"] == name)!["project_id"]!;
+        var version = await Hangar.LatestAsync(id, mc) ?? throw new Exception($"No {name} for {mc}");
+        var dir = Directory.CreateTempSubdirectory("hp-live-").FullName;
+        await Hangar.InstallAsync(version, dir);
+        Assert.Single(Directory.GetFiles(dir, "*.jar"));
+        Assert.Equal((string?)version["id"], (string?)(await Hangar.VersionAsync((string)version["id"]!))["id"]);
+        foreach (var loader in new[] { "fabric", "neoforge", "forge" })
+            Assert.NotNull(await Mods.LatestAsync(ModSync.Id, "1.21.1", [loader], default));
+    }
+
     [LiveTheory]
     [InlineData("fabric", null)]
     [InlineData("vanilla", null)]

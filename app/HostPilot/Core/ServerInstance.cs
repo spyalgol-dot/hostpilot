@@ -568,6 +568,12 @@ public sealed partial class ServerInstance
         if (changed) props.Save(PropsPath);
     }
 
+    async Task LearnModSyncAsync()
+    {
+        try { await ModSync.LearnAsync(this); }
+        catch (Exception e) when (e is InvalidOperationException or IOException or UnauthorizedAccessException) { } // asked again when the panel or an invite needs it
+    }
+
     async Task ConnectRconAsync(Process p)
     {
         while (!p.HasExited && _rcon == null)
@@ -588,6 +594,7 @@ public sealed partial class ServerInstance
                     Scripts.Fire("ready", _ => []);
                     // An imported or reset world brings its own game rules; only touch them when the setting is on.
                     if (Config.AllowFastMovement) _ = ApplyMovementRulesAsync();
+                    _ = LearnModSyncAsync();
                 }
                 await RefreshPlayersAsync();
             }
