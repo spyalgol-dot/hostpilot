@@ -1,0 +1,170 @@
+{
+ "home 1000": {
+  "over": 0,
+  "wide": [],
+  "small": {},
+  "nav": "9 of 9",
+  "gap": 34,
+  "elements": 227
+ },
+ "people 1000": {
+  "over": 0,
+  "wide": [],
+  "small": {},
+  "nav": "9 of 9",
+  "gap": 34,
+  "elements": 246
+ },
+ "bot 1000": {
+  "over": 0,
+  "wide": [],
+  "small": {},
+  "nav": "9 of 9",
+  "gap": 24,
+  "elements": 149
+ },
+ "setup 1000": {
+  "over": 0,
+  "wide": [],
+  "small": {},
+  "nav": "9 of 9",
+  "gap": 24,
+  "elements": 149
+ },
+ "look 1000": {
+  "over": 0,
+  "wide": [],
+  "small": {},
+  "nav": "9 of 9",
+  "gap": 34,
+  "elements": 338
+ },
+ "about 1000": {
+  "over": 0,
+  "wide": [],
+  "small": {},
+  "nav": "9 of 9",
+  "gap": 24,
+  "elements": 181
+ },
+ "new 1000": {
+  "over": 0,
+  "wide": [],
+  "small": {},
+  "nav": "9 of 9",
+  "gap": 34,
+  "elements": 227
+ },
+ "home 1200": {
+  "over": 0,
+  "wide": [],
+  "small": {},
+  "nav": "9 of 9",
+  "gap": 32,
+  "elements": 227
+ },
+ "people 1200": {
+  "over": 0,
+  "wide": [],
+  "small": {},
+  "nav": "9 of 9",
+  "gap": 42,
+  "elements": 246
+ },
+ "bot 1200": {
+  "over": 0,
+  "wide": [],
+  "small": {},
+  "nav": "9 of 9",
+  "gap": 32,
+  "elements": 149
+ },
+ "setup 1200": {
+  "over": 0,
+  "wide": [],
+  "small": {},
+  "nav": "9 of 9",
+  "gap": 32,
+  "elements": 149
+ },
+ "look 1200": {
+  "over": 0,
+  "wide": [],
+  "small": {},
+  "nav": "9 of 9",
+  "gap": 42,
+  "elements": 338
+ },
+ "about 1200": {
+  "over": 0,
+  "wide": [],
+  "small": {},
+  "nav": "9 of 9",
+  "gap": 32,
+  "elements": 181
+ },
+ "new 1200": {
+  "over": 0,
+  "wide": [],
+  "small": {},
+  "nav": "9 of 9",
+  "gap": 32,
+  "elements": 227
+ },
+ "home 1920": {
+  "over": 0,
+  "wide": [],
+  "small": {},
+  "nav": "9 of 9",
+  "gap": 355,
+  "elements": 227
+ },
+ "people 1920": {
+  "over": 0,
+  "wide": [],
+  "small": {},
+  "nav": "9 of 9",
+  "gap": 32,
+  "elements": 246
+ },
+ "bot 1920": {
+  "over": 0,
+  "wide": [],
+  "small": {},
+  "nav": "9 of 9",
+  "gap": 32,
+  "elements": 149
+ },
+ "setup 1920": {
+  "over": 0,
+  "wide": [],
+  "small": {},
+  "nav": "9 of 9",
+  "gap": 32,
+  "elements": 149
+ },
+ "look 1920": {
+  "over": 0,
+  "wide": [],
+  "small": {},
+  "nav": "9 of 9",
+  "gap": 32,
+  "elements": 338
+ },
+ "about 1920": {
+  "over": 0,
+  "wide": [],
+  "small": {},
+  "nav": "9 of 9",
+  "gap": 32,
+  "elements": 181
+ },
+ "new 1920": {
+  "over": 0,
+  "wide": [],
+  "small": {},
+  "nav": "9 of 9",
+  "gap": 355,
+  "elements": 227
+ }
+}
