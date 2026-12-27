@@ -56,7 +56,9 @@ public sealed class DiscordBotTests : IAsyncLifetime
 
     static async Task Until(Func<bool> ok, string what = "that didn't happen")
     {
-        for (var i = 0; i < 100; i++) { if (ok()) return; await Task.Delay(50); }
+        // a slow build machine can take a while; it returns as soon as it's true
+        for (var end = Environment.TickCount64 + 20_000; Environment.TickCount64 < end; await Task.Delay(50)) if (ok()) return;
+        if (ok()) return;
         Assert.Fail(what);
     }
 

@@ -140,8 +140,11 @@ public static partial class LocalAi
             if (step.Status == "success") success = true;
             if (step.Percent is { } pct)
             {
-                if (pct - lastPct >= 5 || step.Status != lastStatus) log.Report($"  {pct}%");
-                lastPct = pct;
+                if (pct - lastPct >= 5 || step.Status != lastStatus)
+                {
+                    log.Report($"  {pct}%");
+                    lastPct = pct;
+                }
             }
             else if (step.Status != null && step.Status != lastStatus && !step.Status.StartsWith("pulling")) log.Report($"  {step.Status}");
             lastStatus = step.Status;

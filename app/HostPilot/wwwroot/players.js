@@ -220,7 +220,7 @@ function Network({ server, player, online, run }) {
   const [net, setNet] = useState(null);
   const check = () => { setNet('…'); api('GET', `/servers/${server.id}/players/${player.uuid}/net`).then(setNet).catch(e => setNet({ error: e.message })); };
   useEffect(() => { setNet(null); if (online) check(); }, [player.uuid, online]);
-  if (!online && !player.lockedTo) return null;
+  if (!online && player.lockedTo == null) return null;
   return html`<div class="card" style="margin-top:16px"><h3>Connection</h3>
     ${online && net === '…' && html`<p class="sub">Pinging over Tailscale…</p>`}
     ${online && net?.error && html`<p class="sub">${net.error}</p>`}
@@ -232,7 +232,8 @@ function Network({ server, player, online, run }) {
           <button class="btn ghost small" onClick=${check}>Ping again</button></p>
         ${!net.direct && html`<p class="sub">Relayed traffic goes through a Tailscale server, which adds ping. It usually turns direct by itself after a minute of playing. If it never does, their router or yours is blocking UDP: allow UDP port 41641, or turn on UPnP on the router.</p>`}`
       : html`<p class="sub">Not connected through Tailscale (LAN or direct internet).</p>`)}
-    ${player.lockedTo && html`<p class="sub" style="margin:${online ? '8px' : '0'} 0 0">Name locked to ${player.lockedTo}'s Tailscale account.
+    ${player.lockedTo != null && html`<p class="sub" style="margin:${online ? '8px' : '0'} 0 0">${player.lockedTo
+        ? html`Name locked to ${player.lockedTo}'s Tailscale account.` : html`Name locked to a Tailscale account.`}
       <button class="btn ghost small" onClick=${() => run({ op: 'unlock' })}>Unlock</button></p>`}
   </div>`;
 }

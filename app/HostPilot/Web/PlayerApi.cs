@@ -56,8 +56,9 @@ public static class PlayerApi
                     Info = info,
                     Tailscale = user,
                     Relayed = peer != null && !peer.Direct ? peer.Relay ?? "relay" : null,
+                    // "" = locked, but nobody here knows that account's name
                     LockedTo = lockedTo == null ? null : Tailscale.Cached?.ByIp.Values.FirstOrDefault(p => p.UserId == lockedTo)?.User
-                                                         ?? (lockedTo == Tailscale.Cached?.SelfUserId ? Tailscale.Cached?.SelfUser : "a Tailscale account"),
+                                                         ?? (lockedTo == Tailscale.Cached?.SelfUserId ? Tailscale.Cached?.SelfUser : null) ?? "",
                 };
             })));
         }));

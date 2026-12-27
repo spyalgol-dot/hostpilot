@@ -1385,6 +1385,32 @@ public class LocalAiTests
         return ($"http://127.0.0.1:{((IPEndPoint)l.LocalEndpoint).Port}", posts, () => { cts.Cancel(); l.Stop(); });
     }
 
+    sealed class Said : List<string>, IProgress<string> { public void Report(string value) => Add(value); }
+
+    [Fact]
+    public async Task ShowsADownloadThatCreepsUpward()
+    {
+        var (url, _, stop) = Fake(new()
+        {
+            ["/api/version"] = """{"version":"0.5.1"}""",
+            ["/api/tags"] = """{"models":[]}""",
+            ["/api/pull"] = string.Join("\n", Enumerable.Range(0, 101).Select(i => $$"""{"status":"pulling abc","total":100,"completed":{{i}}}""")) + "\n" + """{"status":"success"}""",
+        });
+        var old = ScriptAi.BaseUrl;
+        ScriptAi.BaseUrl = url;
+        try
+        {
+            var log = new Said();
+            await LocalAi.PullAsync("qwen2.5:1.5b", log);
+            Assert.Equal(Enumerable.Range(0, 21).Select(i => $"  {i * 5}%"), log.Where(l => l.EndsWith('%')));
+        }
+        finally
+        {
+            ScriptAi.BaseUrl = old;
+            stop();
+        }
+    }
+
     [Fact]
     public async Task AssistantAnswersWithTheFreeAiOnThisPc()
     {
