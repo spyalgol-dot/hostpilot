@@ -1037,5 +1037,9 @@ internal static class SharedKeys
         }
     }
 
-    public static void Forget(string serverId) => File.Delete(At(serverId));
+    /// <summary>Nothing to forget is fine: most PCs never shared a world and don't have the folder.</summary>
+    public static void Forget(string serverId)
+    {
+        if (Has(serverId)) File.Delete(At(serverId));
+    }
 }
