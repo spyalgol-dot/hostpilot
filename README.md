@@ -336,6 +336,18 @@ Each has a port of its own that HostPilot picks and keeps in the add-on's settin
     HostPilot puts both back when a server leaves the lobby, and refuses to change them while it's in. Servers that let
     TLauncher players in can't join a lobby.
 
+## A Discord bot
+
+**Setup & extras** > **Discord bot** walks through making a bot of your own (free), then you pick a channel per server under
+Settings > **Discord**. In that Discord, friends can type `/status`, `/players` and `/start`; `/stop` and `/restart` need Discord's
+Manage Server permission, and ask first while people play. The channel's chat and the game's chat become one (whispers stay
+private), and the bot posts when a server is up, down or crashed, and who joins.
+
+It runs on this PC and only connects outwards, so no port opens, and it answers only while HostPilot is open. The token stays in
+`discord.json` in HostPilot's own folder: the panel never gets it back and problem reports leave it out. The bot only does anything in
+a Discord where you linked a server, so somebody adding it elsewhere gets nothing. `/status` leaves the address out unless you
+switch it on. Without a bot, a webhook can still post the news.
+
 ## Reporting a problem
 
 **Report a problem**, at the bottom of the sidebar, writes a report: the version, this PC, and if you like one server's type,

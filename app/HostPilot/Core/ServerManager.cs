@@ -174,6 +174,7 @@ public sealed class ServerManager
             await Task.Delay(2000);
             tick++;
             SystemInfo.SampleCpu();
+            _ = DiscordBot.PresenceAsync();
             if (tick % 15 == 0 && ThisPc.ShouldStayAwake(AppSettings.Now.KeepAwake, _servers.Values)) ThisPc.StayAwake();
             if (tick % 30 == 0) Notices.CheckDisks([Paths.Root, .. _servers.Values.Select(s => s.Dir)]);
             if (tick % 30 == 0)

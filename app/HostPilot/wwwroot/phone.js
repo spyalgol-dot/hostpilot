@@ -104,7 +104,7 @@ function Server({ s, role, lost, onSignedOut, onBack, refresh }) {
         ${manager && s.minecraft && html`<button class="btn danger" disabled=${!!busy} onClick=${() => ask(`Ban ${p}?`, 'ban', p, `Banned ${p}.`)}>Ban</button>`}</li>`)}</ul>
       ${helper && s.minecraft && up(s) && html`<${Line} label="Player name to put on the whitelist" hint="Name to whitelist" button="Add" busy=${!!busy} onSend=${t => act('allow', t, `${t} is on the whitelist.`)} />`}</div>
     ${s.minecraft && html`<div class="card"><h3>Chat</h3><ul class="p-list p-chat" ref=${chat}>${(more?.chat || []).map(l => html`<li>${
-        l.kind === 'chat' || l.kind === 'bot' ? html`<b>${l.name}</b> ${l.text}` : l.kind === 'host' ? html`<b>Host</b> ${l.text}`
+        l.kind === 'chat' || l.kind === 'bot' || l.kind === 'discord' ? html`<b>${l.name}</b> ${l.text}` : l.kind === 'host' ? html`<b>Host</b> ${l.text}`
           : html`<span class="sub">${l.kind === 'join' ? `${l.name} joined` : l.kind === 'leave' ? `${l.name} left` : `${l.name || ''} ${l.text}`}</span>`}</li>`)}</ul>
       ${more?.chat.length === 0 && html`<p class="sub" style="margin:0">Nothing said yet.</p>`}
       ${helper && up(s) && html`<${Line} label="Message to everyone" hint="Say something" button="Send" busy=${!!busy} onSend=${t => act('say', t)} />`}</div>`}

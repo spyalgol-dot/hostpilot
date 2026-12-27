@@ -83,6 +83,8 @@ public sealed class ServerConfig
     /// <summary>Discord webhook URL for up/down/crash/join/death messages; empty = off.</summary>
     public string? DiscordWebhook { get; set; }
     public bool DiscordJoins { get; set; } = true;
+    /// <summary>The Discord channel HostPilot's bot links this server to; null = none. While the bot is on, it takes over from the webhook.</summary>
+    public DiscordBot.Link? Discord { get; set; }
     /// <summary>With TLauncher players allowed: give everyone their skin back (SkinRestorer mod, set up by HostPilot).</summary>
     public bool Skins { get; set; } = true;
     /// <summary>"tlauncher" tries TLauncher skins first, "official" tries Minecraft accounts first.</summary>

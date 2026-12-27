@@ -216,26 +216,3 @@ export function CrashBox({ server, onJob }) {
           <button class="btn ghost" onClick=${() => setOpen(false)}>Close</button></div></div><//>`}
   </div>`;
 }
-
-/** Discord channel messages for up/down/crash and player activity. */
-export function DiscordCard({ server }) {
-  const [cfg, setCfg] = useState(null);
-  const [url, setUrl] = useState('');
-  const [msg, setMsg] = useState('');
-  const [err, setErr] = useState('');
-  useEffect(() => { api('GET', `/servers/${server.id}/config`).then(c => { setCfg(c); setUrl(c.discordWebhook || ''); }).catch(() => {}); }, [server.id]);
-  if (!cfg) return null;
-  const save = async patch => {
-    setErr(''); setMsg('');
-    try { await api('PUT', `/servers/${server.id}/config`, patch); setCfg(c => ({ ...c, ...patch })); setMsg('Saved.'); } catch (e) { setErr(e.message); }
-  };
-  return html`<div class="card"><h3>Discord</h3>
-    <label class="field"><span>Webhook URL (Discord channel settings → Integrations → Webhooks → Copy URL)</span>
-      <div class="row"><input type="text" value=${url} onInput=${e => setUrl(e.target.value)} placeholder="https://discord.com/api/webhooks/…" style="flex:1" />
-        <button class="btn" onClick=${() => save({ discordWebhook: url.trim() })}>Save</button>
-        <button class="btn" onClick=${() => api('POST', `/servers/${server.id}/discord-test`).then(() => setMsg('Sent a test message.')).catch(e => setErr(e.message))}>Test</button></div></label>
-    <label class="check"><input type="checkbox" checked=${cfg.discordJoins} onChange=${e => save({ discordJoins: e.target.checked })} />
-      <span>Also post joins, leaves and deaths<small>Server up, down and crashes are always posted.</small></span></label>
-    ${err && html`<div class="err" key="err">${err}</div>`}${msg && html`<div class="ok" key="ok">${msg}</div>`}
-  </div>`;
-}

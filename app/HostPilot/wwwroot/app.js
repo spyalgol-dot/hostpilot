@@ -2,7 +2,8 @@ import { html, render, useState, useEffect, useRef, useReducer, useMemo, useCall
 import { api, parse } from './api.js';
 import { Players } from './players.js';
 import { ModsTab, ModrinthSearch } from './mods.js';
-import { WorldTab, CrashBox, DiscordCard } from './world.js';
+import { WorldTab, CrashBox } from './world.js';
+import { DiscordCard } from './discord.js';
 import { SharedAlert, GetSharedWorld } from './shared.js';
 import { PeopleDialog } from './people.js';
 import { MoveIn } from './movein.js';
@@ -1145,6 +1146,10 @@ function App() {
   // These keep one identity for the life of the window (they only call state setters), so the sidebar can skip draws.
   const pick = useCallback(id => { setPage(null); dispatch({ t: 'select', id }); }, []);
   const openSetup = useCallback(() => { setAssist(null); setDialog(null); setPage('setup'); }, []);
+  useEffect(() => {
+    addEventListener('hp-setup', openSetup);
+    return () => removeEventListener('hp-setup', openSetup);
+  }, []);
   const openSide = useCallback(what => what === 'assist' ? setAssist({ about: null }) : setDialog(what), []);
   const openPalette = useCallback(() => setPalette(true), []);
   useEffect(() => { if (!state.selected && servers.length) dispatch({ t: 'select', id: servers[0].id }); }, [servers.length]);

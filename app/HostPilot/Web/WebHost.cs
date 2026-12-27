@@ -588,6 +588,7 @@ public static class WebHost
         InviteApi.Map(one, mgr);
         FriendsApi.Map(one, mgr);
         CommunityApi.Map(one, mgr);
+        DiscordApi.Map(api, one, mgr);
         FilesApi.Map(one, mgr);
         SetupApi.Map(api, one, mgr);
         ScriptsApi.Map(api, one, mgr);

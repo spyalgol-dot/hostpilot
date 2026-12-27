@@ -73,7 +73,7 @@ public static class ServerCopy
         c.ExtraPorts = c.ExtraPorts.Where(e => Extras.All.Any(x => x.Id == e.Key)).ToDictionary(e => e.Key, e => Extras.FreePort(Extras.Get(e.Key), used));
         (c.LinkToken, c.ImportedFrom, c.Asleep, c.Bot) = (null, null, false, false);
         // Two servers telling one channel the same things, or both running the same timetable, is never what a copy is for.
-        if (twin != null) (c.DiscordWebhook, c.Schedule) = (null, []);
+        if (twin != null) (c.DiscordWebhook, c.Discord, c.Schedule) = (null, null, []);
         c.LobbyServers = [];
         if (c.Game == Games.Minecraft)
         {
