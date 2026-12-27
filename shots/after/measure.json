@@ -2,9 +2,7 @@
  "home 1000": {
   "over": 0,
   "wide": [],
-  "small": {
-   "BUTTON.linkish": 1
-  },
+  "small": {},
   "nav": "9 of 9",
   "gap": 32,
   "elements": 458
@@ -12,19 +10,15 @@
  "people 1000": {
   "over": 0,
   "wide": [],
-  "small": {
-   "BUTTON.linkish": 1
-  },
+  "small": {},
   "nav": "9 of 9",
   "gap": 32,
-  "elements": 233
+  "elements": 234
  },
  "bot 1000": {
   "over": 0,
   "wide": [],
-  "small": {
-   "BUTTON.linkish": 1
-  },
+  "small": {},
   "nav": "9 of 9",
   "gap": 22,
   "elements": 200
@@ -32,9 +26,7 @@
  "setup 1000": {
   "over": 0,
   "wide": [],
-  "small": {
-   "BUTTON.linkish": 1
-  },
+  "small": {},
   "nav": "9 of 9",
   "gap": 22,
   "elements": 197
@@ -42,9 +34,7 @@
  "look 1000": {
   "over": 0,
   "wide": [],
-  "small": {
-   "BUTTON.linkish": 1
-  },
+  "small": {},
   "nav": "9 of 9",
   "gap": 32,
   "elements": 383
@@ -52,12 +42,10 @@
  "about 1000": {
   "over": 0,
   "wide": [],
-  "small": {
-   "BUTTON.linkish": 1
-  },
+  "small": {},
   "nav": "9 of 9",
   "gap": 22,
-  "elements": 227
+  "elements": 228
  },
  "on-overview 1000": {
   "over": 0,
@@ -70,12 +58,10 @@
  "on-console 1000": {
   "over": 0,
   "wide": [],
-  "small": {
-   "BUTTON.repeat": 5
-  },
+  "small": {},
   "nav": "12 of 12",
   "gap": 22,
-  "elements": 375
+  "elements": 373
  },
  "on-chat 1000": {
   "over": 0,
@@ -86,12 +72,12 @@
   "elements": 551
  },
  "on-players 1000": {
-  "over": 42,
+  "over": 21,
   "wide": [
-   "DIV.pmain",
-   "DIV.pdetail",
-   "DIV.head-row",
-   "DIV.chips"
+   "DIV.inv-main",
+   "DIV.grid9",
+   "DIV.slot  ",
+   "DIV.slot  "
   ],
   "small": {},
   "nav": "12 of 12",
@@ -112,7 +98,7 @@
   "small": {},
   "nav": "12 of 12",
   "gap": 32,
-  "elements": 303
+  "elements": 304
  },
  "on-backups 1000": {
   "over": 0,
@@ -200,7 +186,7 @@
   "small": {},
   "nav": "6 of 6",
   "gap": 32,
-  "elements": 243
+  "elements": 242
  },
  "game-settings 1000": {
   "over": 0,
@@ -213,9 +199,7 @@
  "home 1200": {
   "over": 0,
   "wide": [],
-  "small": {
-   "BUTTON.linkish": 1
-  },
+  "small": {},
   "nav": "9 of 9",
   "gap": 40,
   "elements": 456
@@ -223,19 +207,15 @@
  "people 1200": {
   "over": 0,
   "wide": [],
-  "small": {
-   "BUTTON.linkish": 1
-  },
+  "small": {},
   "nav": "9 of 9",
   "gap": 30,
-  "elements": 232
+  "elements": 233
  },
  "bot 1200": {
   "over": 0,
   "wide": [],
-  "small": {
-   "BUTTON.linkish": 1
-  },
+  "small": {},
   "nav": "9 of 9",
   "gap": 30,
   "elements": 199
@@ -243,9 +223,7 @@
  "setup 1200": {
   "over": 0,
   "wide": [],
-  "small": {
-   "BUTTON.linkish": 1
-  },
+  "small": {},
   "nav": "9 of 9",
   "gap": 30,
   "elements": 196
@@ -253,9 +231,7 @@
  "look 1200": {
   "over": 0,
   "wide": [],
-  "small": {
-   "BUTTON.linkish": 1
-  },
+  "small": {},
   "nav": "9 of 9",
   "gap": 40,
   "elements": 382
@@ -263,12 +239,10 @@
  "about 1200": {
   "over": 0,
   "wide": [],
-  "small": {
-   "BUTTON.linkish": 1
-  },
+  "small": {},
   "nav": "9 of 9",
   "gap": 30,
-  "elements": 226
+  "elements": 227
  },
  "on-overview 1200": {
   "over": 0,
@@ -281,12 +255,10 @@
  "on-console 1200": {
   "over": 0,
   "wide": [],
-  "small": {
-   "BUTTON.repeat": 5
-  },
+  "small": {},
   "nav": "12 of 12",
   "gap": 30,
-  "elements": 373
+  "elements": 371
  },
  "on-chat 1200": {
   "over": 0,
@@ -318,7 +290,7 @@
   "small": {},
   "nav": "12 of 12",
   "gap": 40,
-  "elements": 303
+  "elements": 304
  },
  "on-backups 1200": {
   "over": 0,
@@ -406,7 +378,7 @@
   "small": {},
   "nav": "6 of 6",
   "gap": 30,
-  "elements": 243
+  "elements": 242
  },
  "game-settings 1200": {
   "over": 0,
@@ -419,9 +391,7 @@
  "home 1920": {
   "over": 0,
   "wide": [],
-  "small": {
-   "BUTTON.linkish": 1
-  },
+  "small": {},
   "nav": "9 of 9",
   "gap": 30,
   "elements": 456
@@ -429,19 +399,15 @@
  "people 1920": {
   "over": 0,
   "wide": [],
-  "small": {
-   "BUTTON.linkish": 1
-  },
+  "small": {},
   "nav": "9 of 9",
   "gap": 30,
-  "elements": 232
+  "elements": 233
  },
  "bot 1920": {
   "over": 0,
   "wide": [],
-  "small": {
-   "BUTTON.linkish": 1
-  },
+  "small": {},
   "nav": "9 of 9",
   "gap": 30,
   "elements": 199
@@ -449,9 +415,7 @@
  "setup 1920": {
   "over": 0,
   "wide": [],
-  "small": {
-   "BUTTON.linkish": 1
-  },
+  "small": {},
   "nav": "9 of 9",
   "gap": 30,
   "elements": 196
@@ -459,9 +423,7 @@
  "look 1920": {
   "over": 0,
   "wide": [],
-  "small": {
-   "BUTTON.linkish": 1
-  },
+  "small": {},
   "nav": "9 of 9",
   "gap": 30,
   "elements": 382
@@ -469,12 +431,10 @@
  "about 1920": {
   "over": 0,
   "wide": [],
-  "small": {
-   "BUTTON.linkish": 1
-  },
+  "small": {},
   "nav": "9 of 9",
   "gap": 30,
-  "elements": 226
+  "elements": 227
  },
  "on-overview 1920": {
   "over": 0,
@@ -482,17 +442,15 @@
   "small": {},
   "nav": "12 of 12",
   "gap": 40,
-  "elements": 471
+  "elements": 481
  },
  "on-console 1920": {
   "over": 0,
   "wide": [],
-  "small": {
-   "BUTTON.repeat": 5
-  },
+  "small": {},
   "nav": "12 of 12",
   "gap": 30,
-  "elements": 373
+  "elements": 371
  },
  "on-chat 1920": {
   "over": 0,
@@ -523,8 +481,8 @@
   "wide": [],
   "small": {},
   "nav": "12 of 12",
-  "gap": 40,
-  "elements": 303
+  "gap": 30,
+  "elements": 304
  },
  "on-backups 1920": {
   "over": 0,
@@ -612,7 +570,7 @@
   "small": {},
   "nav": "6 of 6",
   "gap": 30,
-  "elements": 243
+  "elements": 242
  },
  "game-settings 1920": {
   "over": 0,
