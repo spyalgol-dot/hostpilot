@@ -28,12 +28,11 @@ for (const [g, [app, server]] of Object.entries(GAMES)) {
   if (c.clienticon) for (const [n, u] of [
     ['ico', `https://shared.fastly.steamstatic.com/community_assets/images/apps/${app}/${c.clienticon}.ico`],
     ['ico2', `https://cdn.cloudflare.steamstatic.com/steamcommunity/public/images/apps/${app}/${c.clienticon}.ico`],
-  ]) { const r = await get(u); const cnt = r.b.length > 6 ? r.b.readUInt16LE(4) : 0;
+  ]) { const r = await get(u); const cnt = r.s === 200 ? r.b.readUInt16LE(4) : 0;
     const f = []; for (let i = 0; i < Math.min(cnt, 20); i++) { const o = 6 + i * 16; f.push(`${r.b[o] || 256}:${r.b.readUInt16LE(o + 6)}bit:${r.b.readUInt32LE(o + 8)}${r.b.readUInt32BE(r.b.readUInt32LE(o + 12)) === 0x89504e47 ? 'png' : 'bmp'}`); }
     say('  ', n, r.s, r.t, r.b.length, r.b.subarray(0, 4).toString('hex'), f.join(' ')); if (r.s === 200) await writeFile(`out/${g}-${n}.ico`, r.b); }
 }
-const s = await get('https://store.steampowered.com/api/storesearch/?term=valheim&l=english&cc=US');
-say('storesearch', s.s, s.b.toString().slice(0, 500));
+for (const q of ['valheim', 'ARK: Survival Evolved', 'Counter-Strike 2', "Garry's Mod", 'V Rising', 'Core Keeper']) { const s = await get('https://store.steampowered.com/api/storesearch/?l=english&cc=US&term=' + encodeURIComponent(q)); let j = {}; try { j = JSON.parse(s.b.toString()); } catch { } say('storesearch', q, s.s, (j.items ?? []).slice(0, 4).map(x => `${x.id}=${x.name}/${x.type}`).join(' | ')); }
 // Minecraft
 const man = JSON.parse((await get('https://piston-meta.mojang.com/mc/game/version_manifest_v2.json')).b.toString());
 for (const v of ['1.12.2', '1.16.5', '1.21.8', man.latest.release]) {
