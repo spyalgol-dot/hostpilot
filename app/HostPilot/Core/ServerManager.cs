@@ -74,11 +74,22 @@ public sealed class ServerManager
         return Task.WhenAll(_servers.Values.Where(s => s.IsRunning).Select(s => s.StopAsync()));
     }
 
-    /// <summary>problems.log in HostPilot's folder: what was skipped so the rest could keep going.</summary>
+    internal static string ProblemLog => Path.Combine(Paths.Root, "problems.log");
+    static readonly object ProblemGate = new();
+
+    /// <summary>problems.log in HostPilot's folder: what went wrong, and what was skipped so the rest could keep going.</summary>
     public static void NoteProblem(string line)
     {
-        try { File.AppendAllText(Path.Combine(Paths.Root, "problems.log"), $"{DateTime.Now:yyyy-MM-dd HH:mm:ss} {line}{Environment.NewLine}"); }
-        catch (IOException) { }
+        try
+        {
+            lock (ProblemGate)
+            {
+                var log = new FileInfo(ProblemLog);
+                if (log.Exists && log.Length > 512 * 1024) File.WriteAllLines(ProblemLog, File.ReadAllLines(ProblemLog)[^500..]);
+                File.AppendAllText(ProblemLog, $"{DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss", System.Globalization.CultureInfo.InvariantCulture)} {line.ReplaceLineEndings(" ")}{Environment.NewLine}");
+            }
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
     }
 
     public IEnumerable<ServerInstance> All => _servers.Values.OrderBy(s => s.Config.Name, StringComparer.OrdinalIgnoreCase);
@@ -140,7 +151,11 @@ public sealed class ServerManager
         _ = Task.Run(async () =>
         {
             try { job.Result = await work(progress); }
-            catch (Exception e) { job.Error = e.Message; }
+            catch (Exception e)
+            {
+                job.Error = e.Message;
+                NoteProblem($"{title}: {e.Message}");
+            }
             job.Done = true;
             Hub.Broadcast(new { t = "job", job });
             await Task.Delay(TimeSpan.FromMinutes(5));

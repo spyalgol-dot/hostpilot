@@ -30,7 +30,7 @@ public partial class App : Application
         // Never vanish silently: say what broke and keep a log to send.
         DispatcherUnhandledException += (_, ev) =>
         {
-            var log = Path.Combine(Path.GetTempPath(), "HostPilot-crash.txt");
+            var log = HostPilot.Core.ProblemReport.CrashFile; // "Report a problem" reads it
             File.WriteAllText(log, ev.Exception.ToString());
             MessageBox.Show($"HostPilot hit an error and has to close:\n\n{ev.Exception.Message}\n\nDetails: {log}",
                 "HostPilot", MessageBoxButton.OK, MessageBoxImage.Error);

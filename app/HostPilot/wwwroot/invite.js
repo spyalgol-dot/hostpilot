@@ -18,11 +18,19 @@ export function InviteDialog({ server, onClose, onJob }) {
   const [key, setKey] = useState('');
   const [err, setErr] = useState('');
   const [note, setNote] = useState('');
-  const load = () => api('GET', `/servers/${server.id}/invite`).then(r => { setInv(r); setKey(r.key || ''); }).catch(e => setErr(e.message));
+  const [link, setLink] = useState(null); // null while the project's website isn't there: then nobody hears about links
+  const load = () => {
+    api('GET', `/servers/${server.id}/invite/link`).then(r => setLink(r.link)).catch(() => setLink(null));
+    return api('GET', `/servers/${server.id}/invite`).then(r => { setInv(r); setKey(r.key || ''); }).catch(e => setErr(e.message));
+  };
   useEffect(() => { load(); }, [server.id, server.connection]);
   const run = async f => { setErr(''); setNote(''); try { await f(); } catch (e) { setErr(e.message); } };
   const saveKey = () => run(async () => { await api('PUT', `/servers/${server.id}/invite`, { key }); await load(); });
   const copy = () => run(async () => { await navigator.clipboard.writeText(inv.message); setNote('Copied. Paste it to your friend in any chat app.'); });
+  const copyLink = () => run(async () => {
+    await navigator.clipboard.writeText(link);
+    setNote(inv.needsMods ? 'Link copied. Friends also need the mod file: Make the page gives you that one.' : 'Link copied. Paste it to your friend in any chat app.');
+  });
   const page = () => run(async () => { onJob(await api('POST', `/servers/${server.id}/invite`), null, dir => api('POST', '/reveal', { path: dir })); onClose(); });
   const ask = inv && KEYS[inv.connection];
   const unsaved = !!ask && key.trim() !== (inv.key || '');
@@ -45,6 +53,7 @@ export function InviteDialog({ server, onClose, onJob }) {
     ${note && html`<div class="ok" role="status">${note}</div>`}
     <div class="foot"><button class="btn ghost" onClick=${onClose}>Close</button>
       <button class="btn" disabled=${!inv || !!inv.missing || unsaved} onClick=${copy}><${Icon} name="copy" size=${14} /> Copy as a message</button>
-      <button class="btn primary" disabled=${!inv || !!inv.missing || unsaved} onClick=${page}>Make the page</button></div>
+      <button class=${`btn ${link ? '' : 'primary'}`} disabled=${!inv || !!inv.missing || unsaved} onClick=${page}>Make the page</button>
+      ${link && html`<button class="btn primary" disabled=${!inv || !!inv.missing || unsaved} onClick=${copyLink}>Copy a link</button>`}</div>
   </div><//>`;
 }

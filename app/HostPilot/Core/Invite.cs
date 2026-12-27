@@ -1,5 +1,6 @@
 using System.Net;
 using System.Text;
+using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 
 namespace HostPilot.Core;
@@ -210,6 +211,44 @@ public static partial class Invite
         }
         return text.Append('\n').ToString();
     }
+
+    /// <summary>Where the project's website is, once it's published. The page there writes the steps from the link alone.</summary>
+    public const string Site = "https://spyalgol-dot.github.io/hostpilot/";
+
+    /// <summary>
+    /// The invite as a link: all of it is after the #, which browsers don't send to the website, so it reaches nobody but the
+    /// friend. The page (site/invite.js) has its own words and only takes names, addresses and keys from here.
+    /// </summary>
+    public static string Link(Facts f)
+    {
+        var flags = string.Concat(new[] { (f.Cracked, "t"), (f.Whitelist, "w"), (f.Sleeps, "s"), (f.NeedsMods, "m"), (f.Voice, "v") }.Where(x => x.Item1).Select(x => x.Item2));
+        var d = new JsonObject { ["v"] = 1, ["n"] = f.Name, ["g"] = f.Game, ["c"] = f.Connection, ["a"] = f.Address };
+        if (f.Game == Games.Minecraft) { d["mc"] = f.Mc; d["l"] = f.Loader; } else d["gn"] = f.GameName;
+        foreach (var (name, value) in new[] { ("f", flags), ("k", f.Key), ("p", f.Password), ("s", f.SyncAddress), ("h", f.HomeAddress), ("m", f.Map) }) if (value is { Length: > 0 }) d[name] = value;
+        if (f.BedrockPort is { } port) d["b"] = port;
+        if (f.Others.Count > 0) d["o"] = new JsonArray(f.Others.Select(o => (JsonNode)new JsonArray(o.name, o.command)).ToArray());
+        return $"{Site}invite.html#{Convert.ToBase64String(Encoding.UTF8.GetBytes(d.ToJsonString(LinkJson))).TrimEnd('=').Replace('+', '-').Replace('/', '_')}";
+    }
+
+    static readonly System.Text.Json.JsonSerializerOptions LinkJson = new() { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
+
+    static (bool up, DateTime at) _site;
+    internal static Func<CancellationToken, Task<string>> SitePage = ct => Http.Client.GetStringAsync(Site + "invite.html", ct);
+
+    /// <summary>True once the invite page is really there: a link to a page that doesn't exist would only confuse a friend.</summary>
+    public static async Task<bool> SiteUpAsync(CancellationToken ct = default)
+    {
+        if (DateTime.UtcNow - _site.at < (_site.up ? TimeSpan.FromHours(6) : TimeSpan.FromMinutes(10))) return _site.up;
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        limit.CancelAfter(TimeSpan.FromSeconds(6));
+        bool up;
+        try { up = (await SitePage(limit.Token)).Contains("hostpilot-invite-1", StringComparison.Ordinal); }
+        catch (Exception e) when (e is HttpRequestException || (e is OperationCanceledException && !ct.IsCancellationRequested)) { up = false; }
+        _site = (up, DateTime.UtcNow);
+        return up;
+    }
+
+    internal static void ForgetSite() => _site = default;
 
     static string What(Facts f) => f.Game != Games.Minecraft ? f.GameName : f.NeedsMods ? $"Minecraft {f.Mc} with {f.Loader} mods" : $"Minecraft {f.Mc}";
 

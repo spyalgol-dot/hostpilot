@@ -15,7 +15,8 @@ public static class Updater
     const string Asset = "HostPilot-Setup.exe";
 
     /// <summary>ApiUrl + NeedsLogin: the account's public pages aren't visible anonymously, so download through the API with the gh login.</summary>
-    public sealed record Release(string Version, string Tag, string Url, string ApiUrl, long Size, string? Notes, bool NeedsLogin);
+    /// <param name="Sha256">The installer's fingerprint, which GitHub works out itself when a release is uploaded.</param>
+    public sealed record Release(string Version, string Tag, string Url, string ApiUrl, long Size, string? Sha256, string? Notes, bool NeedsLogin);
 
     public static Version Current { get; } = Normalize(typeof(Updater).Assembly.GetName().Version ?? new Version(0, 0, 0));
 
@@ -41,13 +42,7 @@ public static class Updater
                 res = await Http.Client.SendAsync(Api(url, token), ct);
             using var _ = res;
             if (!res.IsSuccessStatusCode) return _available = null;
-            var root = JsonNode.Parse(await res.Content.ReadAsStringAsync(ct))!;
-            var tag = (string?)root["tag_name"] ?? "";
-            if (!Version.TryParse(tag.TrimStart('v', 'V'), out var latest) || Normalize(latest) <= Current) return _available = null;
-            var asset = root["assets"]?.AsArray().OfType<JsonObject>().FirstOrDefault(a => (string?)a["name"] == Asset);
-            if (asset == null) return _available = null;
-            return _available = new Release(Normalize(latest).ToString(3), tag, (string)asset["browser_download_url"]!,
-                (string)asset["url"]!, (long?)asset["size"] ?? 0, (string?)root["body"], token != null);
+            return _available = Newer(Json.ParseOrNull(await res.Content.ReadAsStringAsync(ct)), Current, token != null);
         }
         catch (Exception e) when (e is HttpRequestException or TaskCanceledException or System.Text.Json.JsonException)
         {
@@ -55,28 +50,45 @@ public static class Updater
         }
     }
 
+    /// <summary>GitHub's answer as an update, or null when it isn't newer than <paramref name="current"/> or has no installer.</summary>
+    internal static Release? Newer(JsonNode? root, Version current, bool needsLogin)
+    {
+        var tag = (string?)root?["tag_name"] ?? "";
+        if (!Version.TryParse(tag.TrimStart('v', 'V'), out var latest) || Normalize(latest) <= current) return null;
+        var asset = (root!["assets"] as JsonArray)?.OfType<JsonObject>().FirstOrDefault(a => (string?)a["name"] == Asset);
+        if ((string?)asset?["browser_download_url"] is not { } url || (string?)asset["url"] is not { } apiUrl) return null;
+        return new(Normalize(latest).ToString(3), tag, url, apiUrl, (long?)asset["size"] ?? 0, Fingerprint((string?)asset["digest"]), (string?)root["body"], needsLogin);
+    }
+
+    /// <summary>"sha256:…" as its 64 letters and digits; null for anything else.</summary>
+    internal static string? Fingerprint(string? digest) =>
+        digest is { Length: 71 } && digest.StartsWith("sha256:", StringComparison.Ordinal) && digest[7..].All(char.IsAsciiHexDigit) ? digest[7..].ToLowerInvariant() : null;
+
     /// <summary>Downloads the installer and starts it silently; the caller then quits the app.</summary>
     public static async Task InstallAsync(Release r, IProgress<string> log, CancellationToken ct = default)
     {
         if (!r.Url.StartsWith($"https://github.com/{Owner}/{Repo}/releases/download/", StringComparison.Ordinal) ||
             !r.ApiUrl.StartsWith($"https://api.github.com/repos/{Owner}/{Repo}/releases/assets/", StringComparison.Ordinal))
             throw new InvalidOperationException("Unexpected download location.");
+        // Whatever this downloads runs on the PC, so nothing starts without a fingerprint that fits.
+        if (r.Sha256 == null) throw new InvalidOperationException($"GitHub has no fingerprint for this installer, so HostPilot can't check it. Get it yourself from github.com/{Owner}/{Repo}/releases.");
         var file = Path.Combine(Paths.Cache, $"HostPilot-Setup-{r.Version}.exe");
+        foreach (var old in Directory.GetFiles(Paths.Cache, "HostPilot-Setup-*.exe")) try { File.Delete(old); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
         log.Report($"Downloading HostPilot {r.Version}…");
         if (r.NeedsLogin)
         {
             var token = await GhTokenAsync() ?? throw new InvalidOperationException("Log in to GitHub again with: gh auth login");
             // The API answers with a redirect to a signed download link; HttpClient drops the token on that hop.
-            await Http.DownloadAsync(r.ApiUrl, file, null, log, ct, req =>
+            await Http.DownloadAsync(r.ApiUrl, file, r.Sha256, log, ct, req =>
             {
                 req.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", token);
                 req.Headers.Accept.ParseAdd("application/octet-stream");
             });
         }
-        else await Http.DownloadAsync(r.Url, file, null, log, ct);
+        else await Http.DownloadAsync(r.Url, file, r.Sha256, log, ct);
         if (r.Size > 0 && new FileInfo(file).Length != r.Size)
             throw new InvalidOperationException("The download was incomplete; try again.");
-        log.Report("Installing; HostPilot restarts by itself in a few seconds.");
+        log.Report("The download matches its fingerprint. Installing; HostPilot restarts by itself in a few seconds.");
         Process.Start(new ProcessStartInfo(file, "/S") { UseShellExecute = true });
     }
 
