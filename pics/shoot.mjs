@@ -9,7 +9,7 @@ let failed = 0;
 try {
   await start();
   await api('POST', '/servers', { name: 'Survival', mcVersion: V, ramMb: 2048, port: 25565, allowCracked: true, acceptEula: true, optimize: false, loader: 'paper' });
-  const find = async () => (await api('GET', '/servers')).find(s => s.name === 'Survival');
+  const find = async () => (await api('GET', '/state')).servers.find(s => s.name === 'Survival');
   const s = await until('Survival is made', 240, find);
   await until('Survival runs', 300, async () => { const x = await find(); if (x.state === 'running') return x; if (x.state === 'stopped') await api('POST', `/servers/${x.id}/start`).catch(e => log(e.message)); });
   const bots = [];
