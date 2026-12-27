@@ -101,7 +101,7 @@ export function UpdateCard({ update }) {
 const HomeMenu = memo(function HomeMenu({ page, missing, update, onPage, onOpen, onPalette }) {
   return html`
     <div class="side-top"><div class="brand">HostPilot</div>
-      <button class="jump" onClick=${onPalette}><${Icon} name="search" /><span class="grow">Search or jump…</span><kbd>Ctrl K</kbd></button></div>
+      <button class="jump" title="Search or jump…" onClick=${onPalette}><${Icon} name="search" /><span class="grow">Search</span><kbd>Ctrl K</kbd></button></div>
     <nav class="nav" aria-label="HostPilot">
       <div class="nav-group">${PAGES.map(([k, label, icon]) => html`<${NavItem} key=${k} id=${k} label=${label} icon=${icon} on=${page === k} badge=${k === 'setup' ? missing : k === 'about' && update.info?.available ? 1 : 0} onGo=${onPage} />`)}</div>
       <div class="nav-group"><div class="nav-label">Add a server</div>
