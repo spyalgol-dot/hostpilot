@@ -439,7 +439,7 @@ public static class BackupLock
     /// <summary>This PC's key for the server's locked backups, or null.</summary>
     public static byte[]? Key(string id)
     {
-        try { return File.Exists(At(id)) ? ProtectedData.Unprotect(File.ReadAllBytes(At(id)), null, DataProtectionScope.CurrentUser) : null; }
+        try { return File.Exists(At(id)) ? PcSecret.Read(At(id)) : null; }
         catch (Exception e) when (e is IOException or CryptographicException or UnauthorizedAccessException) { return null; }
     }
 
@@ -457,8 +457,7 @@ public static class BackupLock
                 File.Move(System.IO.Path.Combine(dir, FileName), System.IO.Path.Combine(dir, $"lock-{DateTime.Now:yyyyMMdd-HHmmss}.json"));
             }
         key ??= RandomNumberGenerator.GetBytes(32);
-        Directory.CreateDirectory(System.IO.Path.GetDirectoryName(At(id))!);
-        File.WriteAllBytes(At(id), ProtectedData.Protect(key, null, DataProtectionScope.CurrentUser));
+        PcSecret.Write(At(id), key);
         var salt = RandomNumberGenerator.GetBytes(16);
         var all = new byte[12 + 32 + 16];
         RandomNumberGenerator.Fill(all.AsSpan(0, 12));

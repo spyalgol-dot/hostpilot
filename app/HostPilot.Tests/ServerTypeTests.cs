@@ -81,8 +81,8 @@ public class ServerTypeTests
             Assert.Equal(["-jar", "forge-1.12.2-14.23.5.2859.jar", "nogui"], ServerTypes.InstallerLaunchArgs(dir)!);
             var args = Path.Combine(dir, "libraries", "net", "neoforged", "neoforge", "21.1.77");
             Directory.CreateDirectory(args);
-            File.WriteAllText(Path.Combine(args, "win_args.txt"), "");
-            Assert.Equal(["@libraries/net/neoforged/neoforge/21.1.77/win_args.txt", "nogui"], ServerTypes.InstallerLaunchArgs(dir)!);
+            foreach (var file in new[] { "win_args.txt", "unix_args.txt" }) File.WriteAllText(Path.Combine(args, file), "");
+            Assert.Equal([$"@libraries/net/neoforged/neoforge/21.1.77/{(OperatingSystem.IsWindows() ? "win" : "unix")}_args.txt", "nogui"], ServerTypes.InstallerLaunchArgs(dir)!);
         }
         finally { Directory.Delete(dir, true); }
     }

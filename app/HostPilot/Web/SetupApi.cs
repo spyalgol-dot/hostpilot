@@ -11,7 +11,7 @@ public static class SetupApi
 {
     public sealed record ThisPcRequest(bool? ComeBack, string? KeepAwake, bool? Notify);
 
-    static object ThisPcNow() => new { AppSettings.Now.ComeBack, AppSettings.Now.KeepAwake, AppSettings.Now.Notify, blocked = AppSettings.Now.ComeBack && ThisPc.BlockedByWindows() };
+    static object ThisPcNow() => new { AppSettings.Now.ComeBack, AppSettings.Now.KeepAwake, AppSettings.Now.Notify, blocked = AppSettings.Now.ComeBack && ThisPc.BlockedByWindows(), windows = OperatingSystem.IsWindows() };
 
     public static void Map(RouteGroupBuilder api, RouteGroupBuilder one, ServerManager mgr)
     {
@@ -65,11 +65,15 @@ public static class SetupApi
             return Task.FromResult(Results.Ok(new { folder = dir }));
         }));
 
-        api.MapPost("/custom/servers", (CustomCreateRequest req) => Results.Ok(mgr.RunJob($"Create {req.Name}", async log =>
+        api.MapPost("/custom/servers", (CustomCreateRequest req) => Try(() =>
         {
-            var dir = await Creator.CreateCustomAsync(req, log);
-            return mgr.Add(dir).Id;
-        })));
+            Games.CheckHere(Games.Custom);
+            return Task.FromResult(Results.Ok(mgr.RunJob($"Create {req.Name}", async log =>
+            {
+                var dir = await Creator.CreateCustomAsync(req, log);
+                return mgr.Add(dir).Id;
+            })));
+        }));
         one.MapGet("/programs", (string id) => Try(() => Task.FromResult(Results.Ok(CustomServers.Programs(mgr.Get(id).Dir)))));
         one.MapPut("/custom", (string id, CustomServer req) => Try(async () =>
         {

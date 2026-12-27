@@ -1,5 +1,6 @@
 import { html, useState, useEffect } from './vendor/preact-htm.js';
 import { api } from './api.js';
+import { openResult } from './pc.js';
 import { ModSettingsCard, ModSyncCard } from './modsettings.js';
 
 const fmtNum = n => n >= 1e6 ? `${(n / 1e6).toFixed(1)}M` : n >= 1e3 ? `${Math.round(n / 1e3)}k` : `${n}`;
@@ -118,7 +119,7 @@ export function ModsTab({ server, onJob }) {
     try { onJob(await api('POST', `/servers/${server.id}/mods/${undo ? 'undo-update' : 'update-all'}`), load); } catch (e) { setErr(e.message); }
   };
   const friendPack = async () => {
-    try { onJob(await api('POST', `/servers/${server.id}/friend-pack`), null, dir => api('POST', '/reveal', { path: dir })); }
+    try { onJob(await api('POST', `/servers/${server.id}/friend-pack`), null, dir => openResult(dir)); }
     catch (e) { setErr(e.message); }
   };
 

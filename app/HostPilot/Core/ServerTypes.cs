@@ -292,13 +292,13 @@ public static partial class ServerTypes
 
     /// <summary>
     /// How to start what a NeoForge or Forge installer left behind. Since Minecraft 1.17 that's an argument file in
-    /// libraries (the same one its run.bat uses; HostPilot sets the memory itself); before that, a forge jar.
+    /// libraries (the same one its run.bat or run.sh uses; HostPilot sets the memory itself); before that, a forge jar.
     /// </summary>
     internal static List<string>? InstallerLaunchArgs(string dir)
     {
         var libraries = Path.Combine(dir, "libraries");
         if (Directory.Exists(libraries) &&
-            Directory.EnumerateFiles(libraries, "win_args.txt", SearchOption.AllDirectories).Order(StringComparer.Ordinal).LastOrDefault() is { } args)
+            Directory.EnumerateFiles(libraries, OperatingSystem.IsWindows() ? "win_args.txt" : "unix_args.txt", SearchOption.AllDirectories).Order(StringComparer.Ordinal).LastOrDefault() is { } args)
             return ["@" + Path.GetRelativePath(dir, args).Replace('\\', '/'), "nogui"];
         var jar = Directory.GetFiles(dir, "forge-*.jar").Select(f => Path.GetFileName(f))
             .FirstOrDefault(f => !f.Contains("installer", StringComparison.OrdinalIgnoreCase));

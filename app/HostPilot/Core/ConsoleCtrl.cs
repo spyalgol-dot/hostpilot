@@ -14,6 +14,8 @@ public static class ConsoleCtrl
     [DllImport("kernel32.dll", SetLastError = true)] static extern bool SetConsoleCtrlHandler(IntPtr handler, bool add);
     [DllImport("kernel32.dll", SetLastError = true)] static extern bool GenerateConsoleCtrlEvent(uint ctrlEvent, uint group);
 
+    [DllImport("libc", SetLastError = true)] static extern int kill(int pid, int signal);
+
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)] static extern Microsoft.Win32.SafeHandles.SafeFileHandle CreateFileW(string name, uint access, uint share, IntPtr security, uint disposition, uint flags, IntPtr template);
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)] static extern bool WriteConsoleInputW(Microsoft.Win32.SafeHandles.SafeFileHandle console, [In] Key[] keys, uint count, out uint written);
 
@@ -39,7 +41,7 @@ public static class ConsoleCtrl
     /// <summary>True if the key was sent (the server then has its own time to save and exit).</summary>
     public static bool SendCtrlC(int pid)
     {
-        if (!OperatingSystem.IsWindows()) return false;
+        if (!OperatingSystem.IsWindows()) return kill(pid, 15 /* SIGTERM: "please save and stop" */) == 0;
         lock (Gate)
         {
             FreeConsole(); // in case anything left HostPilot attached somewhere

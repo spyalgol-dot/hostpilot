@@ -12,7 +12,9 @@ public static class Updater
 {
     const string Owner = "spyalgol-dot";
     const string Repo = "hostpilot";
-    const string Asset = "HostPilot-Setup.exe";
+    /// <summary>The file on a release that fits this computer.</summary>
+    internal static readonly string Asset = OperatingSystem.IsWindows() ? "HostPilot-Setup.exe"
+        : $"HostPilot-linux-{(System.Runtime.InteropServices.RuntimeInformation.OSArchitecture == System.Runtime.InteropServices.Architecture.Arm64 ? "arm64" : "x64")}.tar.gz";
 
     /// <summary>ApiUrl + NeedsLogin: the account's public pages aren't visible anonymously, so download through the API with the gh login.</summary>
     /// <param name="Sha256">The installer's fingerprint, which GitHub works out itself when a release is uploaded.</param>
@@ -72,8 +74,10 @@ public static class Updater
             throw new InvalidOperationException("Unexpected download location.");
         // Whatever this downloads runs on the PC, so nothing starts without a fingerprint that fits.
         if (r.Sha256 == null) throw new InvalidOperationException($"GitHub has no fingerprint for this installer, so HostPilot can't check it. Get it yourself from github.com/{Owner}/{Repo}/releases.");
-        var file = Path.Combine(Paths.Cache, $"HostPilot-Setup-{r.Version}.exe");
-        foreach (var old in Directory.GetFiles(Paths.Cache, "HostPilot-Setup-*.exe")) try { File.Delete(old); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+        if (!OperatingSystem.IsWindows() && !LinuxInstall.CanReplaceItself(AppContext.BaseDirectory))
+            throw new InvalidOperationException("HostPilot can only update itself when it runs in the background. Run \"hostpilot install\" on that computer once.");
+        var file = Path.Combine(Paths.Cache, $"HostPilot-Setup-{r.Version}{(OperatingSystem.IsWindows() ? ".exe" : ".tar.gz")}");
+        foreach (var old in Directory.GetFiles(Paths.Cache, "HostPilot-Setup-*")) try { File.Delete(old); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
         log.Report($"Downloading HostPilot {r.Version}…");
         if (r.NeedsLogin)
         {
@@ -89,6 +93,12 @@ public static class Updater
         if (r.Size > 0 && new FileInfo(file).Length != r.Size)
             throw new InvalidOperationException("The download was incomplete; try again.");
         log.Report("The download matches its fingerprint. Installing; HostPilot restarts by itself in a few seconds.");
+        if (!OperatingSystem.IsWindows())
+        {
+            await LinuxInstall.ReplaceAsync(file, AppContext.BaseDirectory, ct);
+            File.Delete(file);
+            return;
+        }
         Process.Start(new ProcessStartInfo(file, "/S") { UseShellExecute = true });
     }
 

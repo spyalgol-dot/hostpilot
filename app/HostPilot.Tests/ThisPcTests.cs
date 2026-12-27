@@ -39,10 +39,25 @@ public sealed class ThisPcTests : IDisposable
     }
 
     [Fact]
+    public void AProgramKeepsTheSameMarkForEveryoneWhoLooks()
+    {
+        using var p = Process.Start(OperatingSystem.IsWindows() ? new ProcessStartInfo("ping", "-n 30 127.0.0.1") { CreateNoWindow = true, RedirectStandardOutput = true } : new ProcessStartInfo("sleep", "30"))!;
+        try
+        {
+            using var again = Process.GetProcessById(p.Id);
+            Assert.Equal(ProcessTree.Started(p), ProcessTree.Started(again));
+            // Linux: the kernel's own count, because .NET works the clock time out anew in every program that asks.
+            if (OperatingSystem.IsLinux())
+                Assert.StartsWith(File.ReadAllText($"/proc/{p.Id}/stat").Split(") ")[^1].Split(' ')[19] + "-", ProcessTree.Started(p));
+        }
+        finally { p.Kill(); }
+    }
+
+    [Fact]
     public void ARunningServerIsFoundAgainAndStaysMeantToBeOn()
     {
         using var me = Process.GetCurrentProcess(); // any live process will do
-        File.WriteAllText(Path.Combine(_dir, ".hostpilot.pid"), $"{me.Id} {me.StartTime.ToUniversalTime().Ticks}");
+        File.WriteAllText(Path.Combine(_dir, ".hostpilot.pid"), $"{me.Id} {ProcessTree.Started(me)}");
         new ServerConfig { Name = "Test", Game = Games.Custom, GamePort = 27015, Custom = new CustomServer { Exe = "server.exe" }, Loader = "" }.Save(_dir);
         var s = new ServerInstance(_dir, new Hub());
         s.TryReattach();

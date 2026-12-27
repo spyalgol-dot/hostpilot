@@ -15,7 +15,7 @@ public sealed class TrustTests
         ["tag_name"] = tag, ["body"] = "Notes",
         ["assets"] = new JsonArray(
             new JsonObject { ["name"] = "hostpilot-link-1.jar", ["digest"] = "sha256:" + new string('0', 64), ["browser_download_url"] = "x", ["url"] = "x" },
-            new JsonObject { ["name"] = "HostPilot-Setup.exe", ["digest"] = digest, ["size"] = 5L, ["browser_download_url"] = "https://github.com/spyalgol-dot/hostpilot/releases/download/v9.0.0/HostPilot-Setup.exe",
+            new JsonObject { ["name"] = Updater.Asset, ["digest"] = digest, ["size"] = 5L, ["browser_download_url"] = "https://github.com/spyalgol-dot/hostpilot/releases/download/v9.0.0/HostPilot-Setup.exe",
                 ["url"] = "https://api.github.com/repos/spyalgol-dot/hostpilot/releases/assets/1" }),
     };
 

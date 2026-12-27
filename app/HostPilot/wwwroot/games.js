@@ -1,6 +1,7 @@
 import { html, useState, useEffect } from './vendor/preact-htm.js';
 import { BackupCopy, BackupKind, BackupList } from './backups.js';
 import { api } from './api.js';
+import { copyText, pc } from './pc.js';
 import { Icon } from './icons.js';
 import { DangerConfirm } from './world.js';
 import { PartOfLobby } from './lobby.js';
@@ -11,7 +12,7 @@ const ext = (href, text) => html`<a href=${href} target="_blank" rel="noopener">
 /** The address to give friends, as a button that copies it. */
 export function CopyAddress({ address, title }) {
   const [copied, setCopied] = useState(false);
-  const copy = () => { navigator.clipboard.writeText(address); setCopied(true); setTimeout(() => setCopied(false), 1500); };
+  const copy = () => { copyText(address); setCopied(true); setTimeout(() => setCopied(false), 1500); };
   return html`<button class="address" onClick=${copy} title=${title || 'Copy the address friends join with'}>
     <${Icon} name="link" size=${14} /><code>${address}</code><span class="address-copy">${copied ? html`<${Icon} name="check" size=${14} /> Copied` : html`<${Icon} name="copy" size=${14} /> Copy`}</span></button>`;
 }
@@ -45,7 +46,7 @@ function Steps({ c, server, opt, address, setAddress, save, busy, open, close })
           ${server.routerPortsOpen
             ? html`<button class="btn" disabled=${busy} onClick=${close}>Close the ports</button>`
             : html`<button class="btn primary" disabled=${busy} onClick=${open}>${busy ? 'Asking the router…' : 'Open the ports'}</button>`}</div></li>
-      <li>If Windows asks whether the server may use the network, allow it.</li>
+      ${pc.windows && html`<li>If Windows asks whether the server may use the network, allow it.</li>`}
       <li>Friends join your internet address below. It can change when the router restarts, so open the ports again then.</li></ol>`;
     default: return html`<ol class="conn-steps">
       <li>Install ${ext('https://tailscale.com/download', 'Tailscale')} on this PC and sign in.${opt.running ? html` <span class="badge">connected</span>` : ''}</li>

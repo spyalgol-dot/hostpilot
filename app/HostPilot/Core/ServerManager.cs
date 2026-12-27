@@ -121,18 +121,47 @@ public sealed class ServerManager
         return g.DefaultPort + g.Ports.Max(p => p.Offset) + 1;
     }
 
-    /// <summary>Moves the server folder to the Recycle Bin, so a mistake can be undone.</summary>
+    /// <summary>Moves the server folder to the Recycle Bin (on Linux to HostPilot's own "removed" folder, for 30 days), so a mistake can be undone.</summary>
     public void Delete(string id)
     {
         var s = Get(id);
         if (s.IsRunning) throw new InvalidOperationException("Stop the server before deleting it.");
         Lobby.Forget(s);
+#if LINUX
+        PutAside(s.Dir);
+#else
         Microsoft.VisualBasic.FileIO.FileSystem.DeleteDirectory(s.Dir,
             Microsoft.VisualBasic.FileIO.UIOption.OnlyErrorDialogs,
             Microsoft.VisualBasic.FileIO.RecycleOption.SendToRecycleBin);
+#endif
         SharedKeys.Forget(id);
         _servers.TryRemove(id, out _);
         Hub.Broadcast(new { t = "deleted", id });
+    }
+
+    static string Removed => Path.Combine(Paths.Root, "removed");
+    const string RemovedAt = "yyyyMMdd-HHmmss";
+
+    internal static void PutAside(string dir)
+    {
+        Directory.CreateDirectory(Removed);
+        var at = DateTime.UtcNow.ToString(RemovedAt, System.Globalization.CultureInfo.InvariantCulture);
+        Directory.Move(dir, Path.Combine(Removed, $"{at}-{Path.GetFileName(Path.TrimEndingDirectorySeparator(dir))}"));
+        ClearRemoved(DateTime.UtcNow);
+    }
+
+    /// <summary>Deletes servers that were removed more than 30 days ago. A folder without HostPilot's date in its name isn't touched.</summary>
+    internal static void ClearRemoved(DateTime now)
+    {
+        if (!Directory.Exists(Removed)) return;
+        foreach (var dir in Directory.GetDirectories(Removed))
+        {
+            var name = Path.GetFileName(dir);
+            if (name.Length <= RemovedAt.Length || !DateTime.TryParseExact(name[..RemovedAt.Length], RemovedAt, System.Globalization.CultureInfo.InvariantCulture,
+                    System.Globalization.DateTimeStyles.AssumeUniversal | System.Globalization.DateTimeStyles.AdjustToUniversal, out var at) || now - at < TimeSpan.FromDays(30)) continue;
+            try { Directory.Delete(dir, true); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { NoteProblem($"Clearing {name}: {e.Message}"); }
+        }
     }
 
     public IEnumerable<Job> Jobs => _jobs.Values;

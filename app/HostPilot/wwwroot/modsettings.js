@@ -1,5 +1,6 @@
 import { html, useState, useEffect } from './vendor/preact-htm.js';
 import { api } from './api.js';
+import { copyText } from './pc.js';
 
 /** "max-players" and "maxPlayers" read as "Max players"; the file's own spelling stays in the tooltip. */
 export const nice = key => {
@@ -97,7 +98,7 @@ export function ModSyncCard({ server, onJob }) {
     <p class="sub">Friends add one mod, AutoModpack, and join. Their game then gets the server's mods, and gets every later change by itself when they join again. It uses the server's own port, so there's nothing else to open.</p>
     ${err && html`<div class="err" key="err">${err}</div>`}
     ${d.on && (d.address ? html`<div class="field"><span>The address for friends</span><div class="row"><input class="grow" type="text" readonly value=${d.address} onFocus=${e => e.target.select()} />
-        <button class="btn" onClick=${async () => { try { await navigator.clipboard.writeText(d.address); setCopied(true); setTimeout(() => setCopied(false), 1500); } catch { setErr("Couldn't copy it. Select it and press Ctrl+C."); } }}>${copied ? 'Copied' : 'Copy'}</button></div>
+        <button class="btn" onClick=${async () => { try { await copyText(d.address); setCopied(true); setTimeout(() => setCopied(false), 1500); } catch { setErr("Couldn't copy it. Select it and press Ctrl+C."); } }}>${copied ? 'Copied' : 'Copy'}</button></div>
         <small class="sub">The end of it proves to their game that it's really your server. The invite has every step in it.</small></div>` : html`<p class="warn-note sub">${d.waiting}</p>`)}
   </div>`;
 }

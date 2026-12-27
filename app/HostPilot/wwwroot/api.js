@@ -6,6 +6,8 @@ export async function api(method, path, body) {
     headers: { 'X-HostPilot': '1', ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}) },
     body: body !== undefined ? JSON.stringify(body) : undefined,
   });
+  // Signed out on the PC that runs HostPilot, or the way in ran out: this page has nothing left to show.
+  if (r.status === 401 && r.headers.get('X-HostPilot-Door')) location.replace('/owner.html');
   const text = await r.text();
   const data = parse(text);
   if (!r.ok) throw new Error(data?.error || data?.title || errorText(text) || `${r.status} ${r.statusText}`);

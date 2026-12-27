@@ -1,4 +1,6 @@
+using System.Formats.Tar;
 using System.IO.Compression;
+using System.Runtime.InteropServices;
 using System.Text.RegularExpressions;
 
 namespace HostPilot.Core;
@@ -21,13 +23,15 @@ public static class Java
     }
 
     static string? Find(int major) => Candidates().Where(home => MajorOf(home) == major)
-        .Select(home => Path.Combine(home, "bin", "java.exe")).FirstOrDefault(File.Exists);
+        .Select(Program).FirstOrDefault(File.Exists);
+
+    static string Program(string home) => Path.Combine(home, "bin", OperatingSystem.IsWindows() ? "java.exe" : "java");
 
     static IEnumerable<string> Candidates()
     {
         var pf = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
         var appData = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
-        string[] roots =
+        string[] roots = !OperatingSystem.IsWindows() ? [Paths.Java, "/usr/lib/jvm"] :
         [
             Paths.Java,
             Path.Combine(pf, "Eclipse Adoptium"),
@@ -55,21 +59,34 @@ public static class Java
     static async Task<string> DownloadAsync(int major, IProgress<string>? log, CancellationToken ct)
     {
         log?.Report($"Downloading Java {major} (Eclipse Temurin)…");
-        var zip = Path.Combine(Paths.Cache, $"temurin-{major}.zip");
+        var windows = OperatingSystem.IsWindows();
+        var file = Path.Combine(Paths.Cache, $"temurin-{major}{(windows ? ".zip" : ".tar.gz")}");
         await Http.DownloadAsync(
-            $"https://api.adoptium.net/v3/binary/latest/{major}/ga/windows/x64/jre/hotspot/normal/eclipse",
-            zip, null, log, ct);
+            $"https://api.adoptium.net/v3/binary/latest/{major}/ga/{Build}/jre/hotspot/normal/eclipse",
+            file, null, log, ct);
         var tmp = Path.Combine(Paths.Java, $".extract-{major}");
         if (Directory.Exists(tmp)) Directory.Delete(tmp, true);
-        ZipFile.ExtractToDirectory(zip, tmp);
+        if (windows) ZipFile.ExtractToDirectory(file, tmp);
+        else
+        {
+            // A tar keeps what a zip here would lose: which files are programs, and the links between them.
+            Directory.CreateDirectory(tmp);
+            await using var packed = File.OpenRead(file);
+            await using var tar = new GZipStream(packed, CompressionMode.Decompress);
+            await TarFile.ExtractToDirectoryAsync(tar, tmp, overwriteFiles: true, ct);
+        }
         var inner = Directory.GetDirectories(tmp).Single();
         var home = Path.Combine(Paths.Java, $"temurin-{major}");
         if (Directory.Exists(home)) Directory.Delete(home, true);
         Directory.Move(inner, home);
         Directory.Delete(tmp, true);
-        File.Delete(zip);
-        return Path.Combine(home, "bin", "java.exe");
+        File.Delete(file);
+        return Program(home);
     }
+
+    /// <summary>Which of Adoptium's builds fits this PC, as its web address names it.</summary>
+    static string Build => OperatingSystem.IsWindows() ? "windows/x64"
+        : $"linux/{(RuntimeInformation.OSArchitecture == Architecture.Arm64 ? "aarch64" : "x64")}";
 
     /// <summary>
     /// JVM flags: Aikar's G1 set, tuned for a host who plays on the same PC. Xms is a quarter of Xmx

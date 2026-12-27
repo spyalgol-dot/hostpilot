@@ -1,5 +1,6 @@
 import { html, render, useState, useEffect, useRef, useReducer, useMemo, useCallback, Component } from './vendor/preact-htm.js';
 import { api, parse } from './api.js';
+import { loadPc } from './pc.js';
 import { Players } from './players.js';
 import { ModsTab, ModrinthSearch } from './mods.js';
 import { WorldTab, CrashBox } from './world.js';
@@ -178,7 +179,7 @@ function RamSlider({ value, onChange, system }) {
   return html`<label class="field"><span>Memory (RAM): <b>${fmtGb(value)}</b></span>
     <input type="range" min="1024" max=${max} step="512" value=${value} onInput=${e => onChange(+e.target.value)} />
     ${system && html`<small style=${tight ? 'color:var(--warn)' : ''}>
-      ${tight ? 'More than Windows can spare right now; the server may fail to start. ' : ''}
+      ${tight ? 'More than this PC can spare right now; the server may fail to start. ' : ''}
       This PC: ${fmtGb(system.totalMb)} total, ${fmtGb(system.freeCommitMb)} free to use.</small>`}
   </label>`;
 }
@@ -1248,4 +1249,4 @@ function App() {
     <${Jobs} jobs=${state.jobs} dispatch=${dispatch} />`;
 }
 
-render(html`<${App} />`, document.getElementById('app'));
+loadPc().then(() => render(html`<${App} />`, document.getElementById('app')));

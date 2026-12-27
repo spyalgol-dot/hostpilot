@@ -22,6 +22,7 @@ public static class BotPlayer
 
     static string Remembered()
     {
+        if (!OperatingSystem.IsWindows()) return Path.Combine(Paths.Root, "bot"); // the Bot is a game with a window: Windows only
         var note = Path.Combine(Paths.Root, "bot-folder.txt");
         if (File.Exists(note) && File.ReadAllText(note).Trim() is { Length: > 0 } saved && File.Exists(Path.Combine(saved, "launch.args"))) return saved;
         if (FindBotFolder(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments)) is not { } found) return Path.Combine(Paths.Root, "bot");
@@ -40,7 +41,7 @@ public static class BotPlayer
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; }
     }
-    public static bool Installed => File.Exists(Path.Combine(Dir, "launch.args"));
+    public static bool Installed => OperatingSystem.IsWindows() && File.Exists(Path.Combine(Dir, "launch.args"));
     static string PidFile => Path.Combine(Paths.Root, "bot.pid");
     static string SettingsFile => Path.Combine(Dir, "config", "autopilot-bot.json");
 
@@ -172,7 +173,7 @@ public static class BotPlayer
         {
             var parts = File.ReadAllText(PidFile).Split(' ');
             var p = Process.GetProcessById(int.Parse(parts[0]));
-            if (p.StartTime.ToUniversalTime().Ticks.ToString(CultureInfo.InvariantCulture) != parts[1])
+            if (ProcessTree.Started(p) != parts[1])
                 throw new InvalidOperationException("pid reused");
             Watch(p, mgr.Get(parts[2]));
         }
@@ -210,7 +211,7 @@ public static class BotPlayer
             var p = Process.Start(psi) ?? throw new InvalidOperationException("The Bot's game didn't start.");
             // Below the server and the host's own game: it's the one that can wait.
             try { p.PriorityClass = ProcessPriorityClass.BelowNormal; } catch (Exception e) when (e is InvalidOperationException or System.ComponentModel.Win32Exception) { }
-            File.WriteAllText(PidFile, $"{p.Id} {p.StartTime.ToUniversalTime().Ticks.ToString(CultureInfo.InvariantCulture)} {s.Id}");
+            File.WriteAllText(PidFile, $"{p.Id} {ProcessTree.Started(p)} {s.Id}");
             Watch(p, s);
             s.AppendLog([$"[HostPilot] The Bot is joining as {Name()}."]);
             _ = MinimizeAsync(p);

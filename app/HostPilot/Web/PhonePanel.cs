@@ -61,7 +61,7 @@ public sealed partial class PhonePanel(ServerManager mgr, People people, string 
         });
     }
 
-    static List<Connections.Network> Networks(bool homeWifi) =>
+    internal static List<Connections.Network> Networks(bool homeWifi) =>
         [.. Connections.FriendNetworks().Where(n => n.Vpn || homeWifi), .. AllowThisPc ? [new Connections.Network("This PC", IPAddress.Loopback, true)] : (Connections.Network[])[]];
 
     public async Task ApplyAsync()
@@ -280,7 +280,7 @@ public sealed partial class PhonePanel(ServerManager mgr, People people, string 
         return text.Length <= 200 ? text : throw new InvalidOperationException("Keep it under 200 characters.");
     }
 
-    static string DeviceName(string agent) =>
+    internal static string DeviceName(string agent) =>
         agent.Contains("iPhone") ? "iPhone" : agent.Contains("iPad") ? "iPad" : agent.Contains("Android") ? "Android" :
         agent.Contains("Windows") ? "Windows PC" : agent.Contains("Mac OS") ? "Mac" : agent.Contains("Linux") ? "Linux PC" : "Device";
 

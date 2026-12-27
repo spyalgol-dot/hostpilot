@@ -54,7 +54,7 @@ public static class Notices
     /// <summary>Checked every minute for each drive that holds servers or backups.</summary>
     public static void CheckDisks(IEnumerable<string> folders)
     {
-        foreach (var drive in folders.Select(f => Path.GetPathRoot(Path.GetFullPath(f))).OfType<string>().Distinct(StringComparer.OrdinalIgnoreCase))
+        foreach (var drive in folders.Select(Files.DriveOf).OfType<string>().Distinct(StringComparer.OrdinalIgnoreCase))
         {
             try { CheckDisk(drive, new DriveInfo(drive).AvailableFreeSpace); }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException) { } // unplugged, or a network folder

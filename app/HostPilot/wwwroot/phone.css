@@ -19,3 +19,10 @@ body { font-size: 16px; }
 .p-log { max-height: 45vh; overflow: auto; margin: 0; padding: 10px; font: 12px/1.5 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; background: var(--console-bg); color: var(--console-text); border-radius: var(--radius); }
 .p-note { padding: 12px 14px; margin-bottom: 12px; border-radius: var(--radius); background: var(--info-soft); border: 1px solid var(--info-line); }
 .p-note.bad { background: var(--danger-soft); border-color: var(--danger-line); }
+
+/* The sign-in page for the owner's other computers (owner.html). */
+.door { max-width: 420px; margin: 0 auto; padding: 14vh 20px 40px; text-align: center; }
+.door h1 { margin: 12px 0 4px; font-size: 24px; }
+.door form { margin-top: 20px; text-align: left; }
+.door form[hidden] { display: none; }
+.door .btn { width: 100%; justify-content: center; }

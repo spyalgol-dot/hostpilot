@@ -324,7 +324,7 @@ public static class Backups
     /// <summary>Free bytes where a path is; unknown (a network share) counts as enough.</summary>
     static long Free(string path)
     {
-        try { return new DriveInfo(Path.GetPathRoot(path)!).AvailableFreeSpace; }
+        try { return new DriveInfo(Core.Files.DriveOf(path)!).AvailableFreeSpace; }
         catch (Exception e) when (e is ArgumentException or IOException or UnauthorizedAccessException) { return long.MaxValue; }
     }
 

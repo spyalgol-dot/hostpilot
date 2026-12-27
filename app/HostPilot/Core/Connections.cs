@@ -137,7 +137,7 @@ public static class Connections
             .OrderByDescending(n => n.Vpn).Take(8).ToList();
 
     static readonly string[] Vpns = ["Tailscale", "ZeroTier", "Radmin VPN", "Hamachi"];
-    static readonly string[] Virtual = ["vEthernet", "Hyper-V", "docker", "VirtualBox", "VMware"];
+    static readonly string[] Virtual = ["vEthernet", "Hyper-V", "docker", "VirtualBox", "VMware", "virbr", "br-", "veth", "podman"];
 
     public static List<IPAddress> FriendAddresses() => FriendNetworks().Select(n => n.Ip).ToList();
 
@@ -146,7 +146,7 @@ public static class Connections
         try
         {
             return NetworkInterface.GetAllNetworkInterfaces()
-                .Select(n => (n.Description + " " + n.Name,
+                .Select(n => (Named(n),
                     n.OperationalStatus == OperationalStatus.Up
                         ? n.GetIPProperties().UnicastAddresses
                             // 169.254.x.x: the adapter is there but hasn't joined a network yet.
@@ -158,6 +158,10 @@ public static class Connections
         }
         catch (NetworkInformationException) { return []; }
     }
+
+    /// <summary>Windows describes an adapter; Linux only has its short name, and ZeroTier's is "zt" and its network's letters.</summary>
+    static string Named(NetworkInterface n) => OperatingSystem.IsWindows() ? $"{n.Description} {n.Name}"
+        : n.Name.StartsWith("zt", StringComparison.Ordinal) ? $"ZeroTier {n.Name}" : n.Name;
 
     static readonly string[] PlayitProcesses = ["playit", "playitd", "playit-cli"];
 

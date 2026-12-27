@@ -28,7 +28,7 @@ public sealed class DiscordBotTests : IAsyncLifetime
         (DiscordBot.Api, DiscordBot.Gateway, DiscordBot.Retry, DiscordBot.Gather) = (_discord.Api, _discord.Socket, TimeSpan.FromMilliseconds(50), TimeSpan.FromMilliseconds(100));
         // Stands in for the server's program. Not the tests' own: one of them stops it.
         _program = Process.Start(OperatingSystem.IsWindows() ? new ProcessStartInfo("ping", "-n 120 127.0.0.1") { CreateNoWindow = true, RedirectStandardOutput = true } : new ProcessStartInfo("sleep", "120"))!;
-        System.IO.File.WriteAllText(Path.Combine(_dir, ".hostpilot.pid"), $"{_program.Id} {_program.StartTime.ToUniversalTime().Ticks}");
+        System.IO.File.WriteAllText(Path.Combine(_dir, ".hostpilot.pid"), $"{_program.Id} {ProcessTree.Started(_program)}");
         System.IO.File.WriteAllText(Path.Combine(_dir, "server.properties"), $"enable-rcon=true\nrcon.port={_game.Port}\nrcon.password=pw\n");
         new ServerConfig { Name = "Island_1", Game = Games.Minecraft, McVersion = "1.8.8", Loader = "paper" }.Save(_dir);
         _s = _mgr.Add(_dir);

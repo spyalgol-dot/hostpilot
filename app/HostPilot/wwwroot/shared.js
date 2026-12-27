@@ -1,5 +1,6 @@
 import { html, useState, useEffect } from './vendor/preact-htm.js';
 import { api } from './api.js';
+import { copyText, pc } from './pc.js';
 import { Backdrop } from './ui.js';
 
 const fmtSize = b => b > 1 << 30 ? `${(b / (1 << 30)).toFixed(1)} GB` : `${Math.max(1, Math.round(b / (1 << 20)))} MB`;
@@ -51,7 +52,7 @@ function Place({ value, onChange }) {
     : html`<p class="sub">Make a private bucket at the storage, and a key that can read and write only that bucket. Then paste what it shows.</p>
       ${[['endpoint', 'Endpoint', 'https://….r2.cloudflarestorage.com'], ['bucket', 'Bucket name', 'our-worlds'], ['keyId', 'Key ID', ''], ['secret', 'Secret key', '']].map(([k, label, hint]) => html`
         <label class="field"><span>${label}</span><input type=${k === 'secret' ? 'password' : 'text'} autocomplete="off" value=${value[k]} placeholder=${hint} onInput=${e => set({ [k]: e.target.value })} /></label>`)}
-      <p class="sub">The secret stays on this PC, locked to your Windows account.</p>`}`;
+      <p class="sub">The secret stays on this PC, ${pc.windows ? 'locked to your Windows account' : 'where only your account can read it'}.</p>`}`;
 }
 
 /** World tab: share this server's world, see who hosts it, go back to an older version. */
@@ -140,8 +141,8 @@ export function SendCard({ server, stopped, onJob }) {
             }[s.state]}</p>`}
         ${s.state === 'sending' && html`<progress max="100" value=${part} style="width:100%" aria-label="Sent"></progress>`}
         ${(s.state === 'waiting' || s.state === 'sent') && html`<textarea readonly rows="3" aria-label="Code for your friend" style="width:100%" onFocus=${e => e.target.select()}>${s.code}</textarea>
-          <p class="sub">If Windows asks whether HostPilot may use the network, press Allow.</p>`}
-        <div class="row">${(s.state === 'waiting' || s.state === 'sent') && html`<button class="btn" onClick=${() => navigator.clipboard.writeText(s.code)}>Copy the code</button>`}
+          ${pc.windows && html`<p class="sub">If Windows asks whether HostPilot may use the network, press Allow.</p>`}`}
+        <div class="row">${(s.state === 'waiting' || s.state === 'sent') && html`<button class="btn" onClick=${() => copyText(s.code)}>Copy the code</button>`}
           <span class="spacer"></span><span class="sub">The server can't start until you stop this.</span>
           <button class="btn ghost" onClick=${() => go('DELETE', '/send')}>${s.state === 'sent' ? 'Done' : 'Stop sending'}</button></div>`}
     ${err && html`<div class="err" key="err">${err}</div>`}</div>`;
@@ -165,7 +166,7 @@ function Invite({ server, world }) {
           : html`<p class="sub">Make a separate key for each friend, and you can take one friend's access away later by deleting their key at the storage.
               <button class="btn ghost small" onClick=${() => setOwn({ keyId: '', secret: '' })}>Use a separate key</button></p>`}
         <div class="row" style="margin-top:8px"><button class="btn" onClick=${make}>Make the code</button>
-          ${code && html`<button class="btn" onClick=${() => navigator.clipboard.writeText(code)}>Copy</button>`}</div>
+          ${code && html`<button class="btn" onClick=${() => copyText(code)}>Copy</button>`}</div>
         ${code && html`<textarea readonly rows="3" aria-label="Invite code" style="width:100%;margin-top:8px" onFocus=${e => e.target.select()}>${code}</textarea>`}`}
     ${err && html`<div class="err" key="err">${err}</div>`}
   </details>`;

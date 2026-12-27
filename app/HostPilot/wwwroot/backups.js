@@ -1,5 +1,6 @@
 import { html, useState, useEffect } from './vendor/preact-htm.js';
 import { api } from './api.js';
+import { openResult } from './pc.js';
 import { Backdrop } from './ui.js';
 
 /** Where a backup is, when second copies are on (or a copy outlived the backup on this PC). */
@@ -122,7 +123,7 @@ export function BackupList({ server, backups, config, stopped, minecraft, job })
         <button class="btn small" onClick=${() => job('POST', `${at(b)}/test`, undefined, 'Testing the backup…')}>Test it</button>
         ${minecraft && html`<button class="btn small" disabled=${!stopped} title=${stopped ? '' : 'Stop the server first'} onClick=${() => setDialog({ kind: 'area', b })}>Bring back one area</button>
           <button class="btn small" onClick=${() => setDialog({ kind: 'server', b })}>Open as a new server</button>`}
-        <button class="btn small" onClick=${() => job('POST', `${at(b)}/zip`, undefined, 'Saving a .zip…', dir => api('POST', '/reveal', { path: dir }))}>Save as .zip</button></div>`}
+        <button class="btn small" onClick=${() => job('POST', `${at(b)}/zip`, undefined, 'Saving a .zip…', dir => openResult(dir))}>Save as .zip</button></div>`}
     </div>`)}
     ${!all && backups.length > 10 && html`<button class="btn ghost" onClick=${() => setAll(true)}>Show all ${backups.length}</button>`}
     ${dialog?.kind === 'area' && html`<${AreaDialog} b=${dialog.b} onClose=${() => setDialog(null)} onGo=${body => { setDialog(null); job('POST', `${at(dialog.b)}/area`, body, 'Bringing the area back…'); }} />`}

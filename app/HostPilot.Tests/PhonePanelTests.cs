@@ -6,6 +6,7 @@ using HostPilot.Core;
 namespace HostPilot.Tests;
 
 /// <summary>The panel for phones and helpers: who gets in, and what each role can't do.</summary>
+[Collection("Panels")]
 public sealed class PhonePanelTests : IDisposable
 {
     readonly string _root = Directory.CreateTempSubdirectory("hp-phone-").FullName;
