@@ -76,7 +76,7 @@ export function ScriptsTab({ server }) {
       <${Simulate} server=${server} />
     </aside>
     <section class="script-main">
-      ${err && html`<div class="err">${err}</div>`}
+      ${err && html`<div class="err" key="err">${err}</div>`}
       ${!open ? html`<${Docs} />` : html`<${Editor} file=${open} status=${status} onChange=${text => setOpen(o => ({ ...o, text }))}
         onSave=${() => save()} onDelete=${() => remove(list.find(x => x.file === open.file) || open)} onClose=${() => setOpen(null)} />`}
     </section>
@@ -166,7 +166,7 @@ function Gallery({ onPick, onClose }) {
   return html`<${Backdrop} onClose=${onClose}>
     <div class="modal wide" role="dialog" aria-label="New script"><h2>New script</h2>
       <p class="sub" style="margin-top:-8px">Start from one of these; you can change everything after.</p>
-      ${err && html`<div class="err">${err}</div>`}
+      ${err && html`<div class="err" key="err">${err}</div>`}
       ${!list && !err && html`<div class="skeleton"></div>`}
       <input type="text" placeholder="Search: games, rewards, homes…" aria-label="Search the scripts" value=${q} onInput=${e => setQ(e.target.value)} />
       ${list && !hits.length && html`<p class="sub">Nothing fits that. Start from the blank script, or ask the Assistant to write it.</p>`}

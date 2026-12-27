@@ -49,6 +49,7 @@ public static class Upkeep
             {
                 await Backups.CreateAsync(s, "auto");
                 Notices.Over($"backup:{s.Id}");
+                await BackupTools.WeeklyAsync(s);
             }
             catch (Exception e) when (e is InvalidOperationException or IOException or UnauthorizedAccessException)
             {

@@ -39,7 +39,7 @@ public static class ServerCopy
                         log.Report($"  {done * 100 / Math.Max(1, size)}% copied…");
                     }
                 }, ct);
-                Settle(s, dir, name, mgr.FreePort(s.Config.Game));
+                Settle(ServerConfig.Load(s.Dir), dir, name, mgr.FreePort(s.Config.Game), s.Config.Name);
             }
             catch
             {
@@ -60,19 +60,21 @@ public static class ServerCopy
             : new[] { (FileInfo)e }.AsEnumerable());
 
     /// <summary>The copy's own name, port and keys.</summary>
-    internal static void Settle(ServerInstance s, string dir, string name, int port)
+    /// <param name="twin">The name of the server it's a copy of; null when it takes that one's place.</param>
+    internal static void Settle(ServerConfig c, string dir, string name, int port, string? twin)
     {
-        var c = ServerConfig.Load(s.Dir);
+        var was = twin ?? c.Name;
         c.Name = name;
+        c.BackupLocked = false; // its backups start in a folder of their own, with no password on it yet
         (c.PublicAddress, c.RouterPortsOpen, c.InviteKeys) = (null, false, []);
         (c.LinkToken, c.ImportedFrom, c.Asleep, c.Bot) = (null, null, false, false);
         // Two servers telling one channel the same things, or both running the same timetable, is never what a copy is for.
-        (c.DiscordWebhook, c.Schedule) = (null, []);
-        if (s.IsMinecraft)
+        if (twin != null) (c.DiscordWebhook, c.Schedule) = (null, []);
+        if (c.Game == Games.Minecraft)
         {
             var file = Path.Combine(dir, "server.properties");
             var props = PropertiesFile.Load(file);
-            if (props.Get("motd") is not { } motd || motd == s.Config.Name) props.Set("motd", name);
+            if (props.Get("motd") is not { } motd || motd == was) props.Set("motd", name);
             props.Set("server-port", port.ToString());
             if (props.Get("query.port") != null) props.Set("query.port", port.ToString());
             props.Set("rcon.password", ""); // a new one is made at the first start

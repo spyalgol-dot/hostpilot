@@ -225,7 +225,7 @@ function NewGameServer({ game, picker, onClose, onCreated }) {
       <input type="text" value=${f.password} maxlength="64" onInput=${e => set('password', e.target.value)} />
       <small>Friends type it when they join.${game.needsPassword ? ` ${game.name} needs one.` : ''}</small></label>
     <p class="sub">HostPilot downloads the dedicated server with Valve's SteamCMD (no Steam account needed). It's a few GB, so the first download takes a while.</p>
-    ${err && html`<div class="err">${err}</div>`}
+    ${err && html`<div class="err" key="err">${err}</div>`}
     <div class="foot">
       <button class="btn ghost" onClick=${onClose}>Cancel</button>
       <button class="btn primary" onClick=${create} disabled=${!ready}>Create server</button>
@@ -304,7 +304,7 @@ function NewCustomServer({ game, picker, onClose, onCreated }) {
       </div>
       <label class="field"><span>Log file (if it doesn't print to its console)</span><input type="text" value=${f.logFile} placeholder="Logs\\server.log" onInput=${e => set('logFile', e.target.value)} /></label>
     </details>
-    ${err && html`<div class="err">${err}</div>`}
+    ${err && html`<div class="err" key="err">${err}</div>`}
     <div class="foot">
       <button class="btn ghost" onClick=${onClose}>Cancel</button>
       <button class="btn primary" onClick=${create} disabled=${!ready}>Create server</button>
@@ -346,7 +346,7 @@ function CustomCard({ server, custom, onSaved }) {
     </div>
     <label class="field"><span>Log file</span><input type="text" value=${c.logFile || ''} onInput=${e => set('logFile', e.target.value)} />
       <small>Leave empty and HostPilot shows what the program prints.</small></label>
-    ${err && html`<div class="err">${err}</div>`}
+    ${err && html`<div class="err" key="err">${err}</div>`}
     <div class="row">
       <button class="btn primary" disabled=${up} title=${up ? 'Stop the server first' : ''} onClick=${save}>Save how it starts</button>
       <button class="btn ghost" onClick=${() => askAssistant('custom')}><${Icon} name="sparkle" size=${14} /> Help me fill this in</button>
@@ -463,7 +463,7 @@ function NewMinecraftServer({ onClose, onCreated, picker }) {
       label="Add performance mods (recommended)" hint=${`${{ fabric: 'Lithium, C2ME, FerriteCore, ScalableLux, Krypton, spark and Chunky', neoforge: 'Lithium, FerriteCore, ScalableLux, spark and Chunky', forge: 'FerriteCore, spark and Chunky' }[f.loader]}, where they exist for this version. Server-side only: players don't need them.`} />`}
     <${Check} checked=${f.acceptEula} onChange=${v => set('acceptEula', v)}
       label=${html`I accept the <a href="https://aka.ms/MinecraftEULA" target="_blank">Minecraft EULA</a>`} />
-    ${err && html`<div class="err">${err}</div>`}
+    ${err && html`<div class="err" key="err">${err}</div>`}
     <div class="foot">
       <button class="btn ghost" onClick=${onClose}>Cancel</button>
       <button class="btn primary" onClick=${create} disabled=${!canCreate}>${busy ? 'Creating…' : 'Create server'}</button>
@@ -643,7 +643,7 @@ function Console({ server, lines, base = 0 }) {
       ${lines?.length === 0 && html`<div class="sub">No output yet. Start the server to see its console here.</div>`}
       ${lines?.length > 0 && shown.length === 0 && html`<div class="sub">Nothing matches.</div>`}
     </div>
-    ${err && html`<div class="err">${err}</div>`}
+    ${err && html`<div class="err" key="err">${err}</div>`}
     ${mc && html`<div class="quick-cmds">${QUICK.map(([label, c]) => html`<button class="btn small" disabled=${!up} title=${c} onClick=${() => send(c)}>${label}</button>`)}</div>`}
     ${!server.takesCommands && html`<p class="sub" style="margin:8px 0 0">${server.gameName} doesn't take commands from HostPilot. Use the game's own admin tools in game.</p>`}
     ${server.takesCommands && html`<div class="cmdline">
@@ -697,7 +697,7 @@ function GameRules({ server }) {
   return html`<div class="card"><h3>Game rules</h3>
     <p class="sub" style="margin-top:-6px">Changes apply right away. Keep inventory, PvP, mob griefing and more.</p>
     <input type="text" placeholder="Filter, e.g. keep" value=${q} onInput=${e => setQ(e.target.value)} style="margin-bottom:10px" />
-    ${err && html`<div class="err">${err}</div>`}
+    ${err && html`<div class="err" key="err">${err}</div>`}
     ${!rules && !err && html`<p class="sub">Loading…</p>`}
     <div class="rules">${shown.map(r => r.value === 'true' || r.value === 'false'
       ? html`<${Check} checked=${r.value === 'true'} onChange=${v => set(r.name, v)} label=${r.name.replace(/_/g, ' ')} />`
@@ -813,7 +813,7 @@ Move everyone's save files to their new IDs now? (A backup is made first. The se
           <input type="text" value=${val(k)} disabled=${k.startsWith('rcon.') || k === 'enable-rcon'} onInput=${e => set(k, e.target.value)} /></td></tr>`)}</table>
       </details>
     </div>
-    ${err && html`<div class="err">${err}</div>`}
+    ${err && html`<div class="err" key="err">${err}</div>`}
     <div class="row">
       <button class="btn primary" onClick=${save} disabled=${!dirty}>Save changes</button>
       ${dirty && html`<button class="btn ghost" onClick=${() => { setEdits({}); setCfgEdits({}); }}>Discard</button>`}
@@ -867,7 +867,7 @@ function GameSettings({ server, onJob }) {
       <p class="sub">When ${server.gameName} gets a patch, friends can't join until the server has it too.</p>
       <button class="btn" disabled=${up} title=${up ? 'Stop the server first' : ''} onClick=${update}><${Icon} name="download" /> Update ${server.gameName}</button>
     </div>`}
-    ${err && html`<div class="err">${err}</div>`}
+    ${err && html`<div class="err" key="err">${err}</div>`}
     <div class="row">
       <button class="btn primary" onClick=${save} disabled=${!dirty}>Save changes</button>
       ${dirty && html`<button class="btn ghost" onClick=${() => setEdits({})}>Discard</button>`}
@@ -1014,7 +1014,7 @@ function UpdateBox() {
       <div class="row tight"><${Icon} name="download" /><b>Update ready: v${u.available.version}</b></div>
       <div class="sub">Servers keep running while HostPilot updates and restarts.</div>
       <button class="btn primary block" disabled=${busy} onClick=${install}>${busy ? 'Updating…' : 'Install update'}</button>
-      ${err && html`<div class="err">${err}</div>`}
+      ${err && html`<div class="err" key="err">${err}</div>`}
     </div>`}
     <div class="update-check">
       <span class="ver">v${u.current}${status === 'latest' ? ' · up to date' : status === 'offline' ? ' · offline' : ''}</span>

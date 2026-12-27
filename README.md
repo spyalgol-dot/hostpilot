@@ -102,6 +102,21 @@ see the selected server's settings, recent console and crash report. Nothing it'
 Each server's **World** tab makes backups by hand, every few hours while it runs, and before anything risky (a restore,
 an import, a reset). They stay in `%LOCALAPPDATA%\HostPilot\backups`.
 
+**Only store what changed** (on for every server) splits files into pieces and keeps each piece once. Every backup is still a
+full one to restore, but the tenth backup of a big world takes a fraction of the room of the first. Untick it for whole .zip
+files, or use **Options → Save as .zip** on any backup.
+
+**Lock backups with a password** encrypts new backups (AES-256), so nobody with access to the cloud folder or USB stick can
+open them. The PC that made them opens them by itself; anywhere else needs the password, and without it they can't be opened.
+
+Under **Options** on a backup:
+
+- **Test it** reads the whole backup and checks the world in it: every file, Minecraft's own world file and every piece of the
+  map. The newest one is also tested by itself once a week, with a Windows notification if something's wrong.
+- **Bring back one area** puts back the land, buildings, chests and animals around a spot (up to 1,024 blocks to each side),
+  and leaves the rest of the world and everyone's items alone.
+- **Open as a new server** makes a separate server from the backup, to look around in or play on.
+
 **Second copy, somewhere else** also puts every backup in a folder you pick: OneDrive, Google Drive, Dropbox or iCloud's
 folder on this PC, a USB stick, another drive or a shared folder. Each copy is read back and compared before it counts,
 old ones are cleaned up like the ones on this PC, and Restore works from either place. HostPilot only writes to the folder;
@@ -109,8 +124,8 @@ the cloud app uploads it, with its own account and its own space limit.
 
 - A drive that's unplugged never fails a backup: the card says so, and the next backup copies over what was missed.
 - A restore is unpacked and checked before anything is replaced, so a damaged backup leaves the server as it was.
-- On a new PC: take the newest .zip from `HostPilot backups\<old PC>\<server>`, create a server of the same type and
-  version, and use **World → Upload a .zip**.
+- On a new PC, or after a broken disk: **Move a server in → A HostPilot backup** finds the copies on your drives and cloud
+  folders and makes the server again, with its world, mods and settings.
 
 ## Shared worlds
 

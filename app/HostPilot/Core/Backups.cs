@@ -3,11 +3,11 @@ using System.IO.Compression;
 namespace HostPilot.Core;
 
 /// <summary>
-/// Zip backups of a server (world, mods, configs; not the re-downloadable libraries), safe to take while it runs:
+/// Backups of a server (world, mods, configs; not the re-downloadable libraries), safe to take while it runs:
 /// saving is paused and flushed first. Restoring always takes a backup of the current state first, and only touches
 /// the server's files once the whole backup has been unpacked and checked.
 /// A second copy can go to another folder (a synced cloud folder, a USB stick, another PC): see <see cref="CopyDir"/>.
-/// ponytail: full copies every time, add de-duplication if backups get big.
+/// A backup is a list in a <see cref="BackupStore"/>, which keeps what didn't change once, or a whole .zip.
 /// </summary>
 public static class Backups
 {
@@ -21,10 +21,18 @@ public static class Backups
             : Path.Combine(s.Config.BackupCopyTo, "HostPilot backups", Environment.MachineName, s.Id);
 
     /// <summary>One backup: on this PC, in the second place, or both.</summary>
-    public sealed record Backup(string File, long Size, DateTime Time, bool Here, bool Copied);
+    /// <param name="Size">What it holds once it's back. A small backup takes far less room than that.</param>
+    /// <param name="Tested">When HostPilot last read all of it and found it whole.</param>
+    public sealed record Backup(string File, long Size, DateTime Time, bool Here, bool Copied, bool Small, bool Locked, DateTime? Tested, string? Problem);
 
     static List<FileInfo> Zips(string? dir) =>
-        dir != null && Directory.Exists(dir) ? new DirectoryInfo(dir).GetFiles("*.zip").ToList() : [];
+        dir != null && Directory.Exists(dir) ? new DirectoryInfo(dir).GetFiles().Where(f => f.Extension is ".zip" or BackupStore.Extension).ToList() : [];
+
+    /// <summary>The name says when, to the second; the file's own time decides between two in one second.</summary>
+    internal static IOrderedEnumerable<FileInfo> NewestFirst(IEnumerable<FileInfo> files) =>
+        files.OrderByDescending(f => f.Name[..Math.Min(15, f.Name.Length)], StringComparer.Ordinal).ThenByDescending(f => f.LastWriteTimeUtc);
+
+    static bool Small(string file) => file.EndsWith(BackupStore.Extension, StringComparison.Ordinal);
 
     /// <summary>Newest first. A second place that's gone or slow (an unplugged drive, a sleeping PC) only leaves its copies out.</summary>
     public static async Task<List<Backup>> ListAsync(ServerInstance s)
@@ -34,19 +42,67 @@ public static class Backups
         if (CopyDir(s) is { } dir)
             try { copies = await Task.Run(() => Zips(dir).ToDictionary(f => f.Name)).WaitAsync(TimeSpan.FromSeconds(4)); }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException or TimeoutException) { }
-        return here.Keys.Union(copies.Keys).OrderDescending()
-            .Select(name =>
+        var facts = Facts(s);
+        return NewestFirst(here.Keys.Union(copies.Keys).Select(name => here.GetValueOrDefault(name) ?? copies[name]))
+            .Select(f =>
             {
-                var f = here.GetValueOrDefault(name) ?? copies[name];
-                return new Backup(name, f.Length, f.LastWriteTime, here.ContainsKey(name), copies.ContainsKey(name));
+                var name = f.Name;
+                var about = facts.GetValueOrDefault(name);
+                return new Backup(name, about?.Size ?? f.Length, f.LastWriteTime, here.ContainsKey(name), copies.ContainsKey(name), Small(name),
+                    about?.Locked ?? false, about?.Tested, about?.Problem);
             }).ToList();
     }
+
+    /// <summary>Room all backups on this PC take together.</summary>
+    public static long Room(ServerInstance s) => !Directory.Exists(Dir(s)) ? 0
+        : Zips(Dir(s)).Sum(f => f.Length) + new DirectoryInfo(Path.Combine(Dir(s), "packs")) switch { { Exists: true } d => d.GetFiles().Sum(f => f.Length), _ => 0 };
+
+    /// <summary>What HostPilot knows about a backup without opening it (backups.json beside them).</summary>
+    internal sealed class Fact
+    {
+        public long? Size { get; set; }
+        public bool Locked { get; set; }
+        public DateTime? Tested { get; set; }
+        public string? Problem { get; set; }
+    }
+
+    static readonly object FactsGate = new();
+    static string FactsFile(ServerInstance s) => Path.Combine(Dir(s), "backups.json");
+
+    internal static Dictionary<string, Fact> Facts(ServerInstance s)
+    {
+        lock (FactsGate) return Json.ReadOrSetAside<Dictionary<string, Fact>>(FactsFile(s)) ?? [];
+    }
+
+    internal static void Note(ServerInstance s, string file, Action<Fact> change)
+    {
+        lock (FactsGate)
+        {
+            var all = Facts(s);
+            if (!all.TryGetValue(file, out var fact)) all[file] = fact = new();
+            change(fact);
+            foreach (var old in all.Keys.Where(k => k != file && !File.Exists(Path.Combine(Dir(s), k))).ToList()) all.Remove(old);
+            Json.Write(FactsFile(s), all);
+        }
+    }
+
+    /// <summary>The key for reading a backup in a folder: only locked ones need one.</summary>
+    internal static byte[]? KeyFor(ServerInstance s, string path) => !Small(path) || !BackupStore.IsLocked(path) ? null
+        : BackupLock.Key(s.Id) ?? throw new InvalidOperationException("This backup is locked, and its key isn't on this PC any more. Type the password under \"Lock backups\" first.");
 
     /// <summary>When the newest backup on this PC was made.</summary>
     public static DateTime? Newest(string id)
     {
         var all = Zips(Path.Combine(Paths.Backups, id));
         return all.Count == 0 ? null : all.Max(f => f.LastWriteTime);
+    }
+
+    /// <summary>Locks new backups with a password, or stops doing that. Backups that are already there stay as they are.</summary>
+    public static void SetLock(ServerInstance s, string? password)
+    {
+        if (string.IsNullOrEmpty(password)) { s.UpdateConfig(c => c.BackupLocked = false); return; }
+        BackupLock.Set(s.Id, Dir(s), password);
+        s.UpdateConfig(c => c.BackupLocked = true);
     }
 
     public static Task<string> CreateAsync(ServerInstance s, string reason, IProgress<string>? log = null, CancellationToken ct = default) =>
@@ -63,21 +119,30 @@ public static class Backups
         try
         {
             Directory.CreateDirectory(Dir(s));
-            file = Path.Combine(Dir(s), $"{DateTime.Now:yyyyMMdd-HHmmss}-{reason}.zip");
-            for (var n = 2; File.Exists(file); n++) file = Path.Combine(Dir(s), $"{DateTime.Now:yyyyMMdd-HHmmss}-{reason}-{n}.zip");
+            var key = s.Config.BackupLocked ? BackupLock.Key(s.Id)
+                ?? throw new InvalidOperationException("Backups are locked, but the key isn't on this PC any more. Type the password again under \"Lock backups\".") : null;
+            var small = s.Config.SmallBackups || key != null;
+            var (name, kind) = ($"{DateTime.Now:yyyyMMdd-HHmmss}-{reason}", small ? BackupStore.Extension : ".zip");
+            file = Path.Combine(Dir(s), name + kind);
+            for (var n = 2; File.Exists(file); n++) file = Path.Combine(Dir(s), $"{name}-{n}{kind}");
             // Minecraft pauses saving for a clean copy. Other games write their saves in one go, so a copy taken while
             // they run is the last save (the game's own save files are what backups keep there, not the multi-GB game).
             var live = s.State == ServerState.Running && s.IsMinecraft;
-            if (live)
-            {
-                await s.SendAsync("save-off");
-                await s.SendAsync("save-all flush");
-            }
             try
             {
-                log?.Report("Zipping…");
-                var missed = await Task.Run(() => Zip(s, file + ".part", ct), ct);
-                File.Move(file + ".part", file);
+                if (live)
+                {
+                    await s.SendAsync("save-off");
+                    await s.SendAsync("save-all flush"); // answers once everything is on the disk
+                }
+                log?.Report("Saving…");
+                List<string> missed;
+                if (small) missed = await Task.Run(() => new BackupStore(Dir(s), key).Create(file, Files(s), ct), ct);
+                else
+                {
+                    missed = await Task.Run(() => Zip(s, file + ".part", ct), ct);
+                    File.Move(file + ".part", file);
+                }
                 if (missed.Count > 0)
                     log?.Report($"Left out {missed.Count} file{(missed.Count == 1 ? "" : "s")} another program was using: {string.Join(", ", missed.Take(5))}{(missed.Count > 5 ? "…" : "")}");
             }
@@ -88,9 +153,16 @@ public static class Backups
             }
             finally
             {
-                if (live) await s.SendAsync("save-on");
+                if (live) await SaveOnAsync(s);
+            }
+            if (small)
+            {
+                var made = BackupStore.Read(file, key);
+                Note(s, Path.GetFileName(file), f => (f.Size, f.Locked) = (made.Files.Sum(x => x.Size), key != null));
+                log?.Report($"{Bytes(made.Files.Sum(x => x.Size))} backed up, and only {Bytes(made.Added)} of it was new.");
             }
             Prune(Dir(s), s.Config.BackupKeep, keep);
+            await CleanAsync(s, ct);
         }
         finally { s.BackupGate.Release(); }
         log?.Report($"Backed up to {Path.GetFileName(file)}.");
@@ -98,20 +170,47 @@ public static class Backups
         return file;
     }
 
+    static string Bytes(long n) => n >= 1L << 30 ? $"{n / (double)(1L << 30):0.0} GB" : $"{Math.Max(1, n >> 20)} MB";
+
+    /// <summary>Pieces no backup needs any more. The backup itself is done, so trouble here waits for the next one.</summary>
+    static async Task CleanAsync(ServerInstance s, CancellationToken ct)
+    {
+        if (!s.CopyGate.Wait(0, CancellationToken.None)) return; // being copied to the second place right now
+        try
+        {
+            await Task.Run(() =>
+            {
+                new BackupStore(Dir(s), null).Clean(true, ct);
+                if (BackupLock.Key(s.Id) is { } key) new BackupStore(Dir(s), key).Clean(true, ct);
+            }, ct);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or OperationCanceledException) { }
+        finally { s.CopyGate.Release(); }
+    }
+
+    /// <summary>Everything a backup holds, with its path from the server's folder.</summary>
+    static IEnumerable<(string path, string rel)> Files(ServerInstance s)
+    {
+        var from = s.IsMinecraft ? s.Dir : s.WorldDir;
+        Directory.CreateDirectory(from);
+        foreach (var f in Directory.EnumerateFiles(from, "*", SearchOption.AllDirectories))
+        {
+            var rel = Path.GetRelativePath(s.Dir, f);
+            var top = rel.Split(Path.DirectorySeparatorChar)[0];
+            if (Skip.Contains(top) || rel.EndsWith("session.lock") || rel.EndsWith(".part") || rel == ".hostpilot.pid") continue;
+            if (top == rel && rel.EndsWith(".jar")) continue; // server/launcher jars: re-downloadable, and restore never removes them
+            yield return (f, rel.Replace('\\', '/'));
+        }
+    }
+
     /// <summary>Zips the server; returns the files that couldn't be read because something holds them.</summary>
     static List<string> Zip(ServerInstance s, string to, CancellationToken ct)
     {
         var missed = new List<string>();
         using var zip = ZipFile.Open(to, ZipArchiveMode.Create);
-        var from = s.IsMinecraft ? s.Dir : s.WorldDir;
-        Directory.CreateDirectory(from);
-        foreach (var f in Directory.EnumerateFiles(from, "*", SearchOption.AllDirectories))
+        foreach (var (f, rel) in Files(s))
         {
             ct.ThrowIfCancellationRequested();
-            var rel = Path.GetRelativePath(s.Dir, f);
-            var top = rel.Split(Path.DirectorySeparatorChar)[0];
-            if (Skip.Contains(top) || rel.EndsWith("session.lock") || rel.EndsWith(".part") || rel == ".hostpilot.pid") continue;
-            if (top == rel && rel.EndsWith(".jar")) continue; // server/launcher jars: re-downloadable, and restore never removes them
             FileStream src;
             // Files the server holds exclusively (rare) or that vanished since the folder was listed.
             try { src = new FileStream(f, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete); }
@@ -122,7 +221,7 @@ public static class Backups
             }
             using (src)
             {
-                using var dst = zip.CreateEntry(rel.Replace('\\', '/'), CompressionLevel.Fastest).Open();
+                using var dst = zip.CreateEntry(rel, CompressionLevel.Fastest).Open();
                 src.CopyTo(dst);
             }
         }
@@ -131,8 +230,7 @@ public static class Backups
 
     static void Prune(string dir, int count, string? keep = null)
     {
-        var all = Zips(dir).Select(f => f.FullName).Order().Where(f => Path.GetFileName(f) != keep).ToList();
-        foreach (var old in all.Take(Math.Max(0, all.Count - Math.Max(1, count)))) File.Delete(old);
+        foreach (var old in NewestFirst(Zips(dir).Where(f => f.Name != keep)).Skip(Math.Max(1, count)).ToList()) old.Delete();
     }
 
     // ---------- the second copy ----------
@@ -153,6 +251,17 @@ public static class Backups
             await Task.Run(() =>
             {
                 Directory.CreateDirectory(dir);
+                BackupLock.Bring(Dir(s), dir);
+                // The pieces first, then the lists that need them: a copy that stops halfway never looks complete.
+                var packs = new DirectoryInfo(Path.Combine(Dir(s), "packs"));
+                foreach (var pack in packs.Exists ? packs.GetFiles("*.pack").OrderBy(f => f.Name).ToArray() : [])
+                {
+                    var to = new FileInfo(Path.Combine(dir, "packs", pack.Name));
+                    if (to.Exists && to.Length == pack.Length) continue;
+                    log?.Report($"Copying {Bytes(pack.Length)} to {s.Config.BackupCopyTo}…");
+                    Directory.CreateDirectory(to.DirectoryName!);
+                    CopyChecked(pack.FullName, to.FullName, ct);
+                }
                 var there = Zips(dir).ToDictionary(f => f.Name, f => f.Length);
                 foreach (var file in Zips(Dir(s)).Where(f => there.GetValueOrDefault(f.Name, -1) != f.Length).OrderBy(f => f.Name))
                 {
@@ -160,6 +269,8 @@ public static class Backups
                     CopyChecked(file.FullName, Path.Combine(dir, file.Name), ct);
                 }
                 Prune(dir, s.Config.BackupKeep);
+                new BackupStore(dir, null).Clean(false, ct);
+                if (BackupLock.Key(s.Id) is { } key) new BackupStore(dir, key).Clean(false, ct);
             }, ct);
             s.BackupCopyProblem = null;
             Notices.Over($"copy:{s.Id}");
@@ -260,10 +371,7 @@ public static class Backups
     public static async Task RestoreAsync(ServerInstance s, string file, IProgress<string> log, CancellationToken ct = default)
     {
         using var _ = s.Exclusive("restoring a backup");
-        if (Path.GetFileName(file) != file || !file.EndsWith(".zip")) throw new InvalidOperationException("That backup doesn't exist.");
-        var path = Path.Combine(Dir(s), file);
-        if (!File.Exists(path) && CopyDir(s) is { } copies) path = Path.Combine(copies, file);
-        if (!File.Exists(path)) throw new InvalidOperationException("That backup doesn't exist.");
+        var path = Find(s, file);
 
         // Unpacked beside the server first: a damaged backup is found out while the current world is still in place.
         var work = Path.Combine(s.Dir, ".hostpilot", "restore");
@@ -272,7 +380,7 @@ public static class Backups
         try
         {
             log.Report("Unpacking and checking the backup…");
-            await Task.Run(() => Unpack(path, fresh, ct), ct);
+            await ReadAsync(s, () => Unpack(path, KeyFor(s, path), fresh, null, ct), ct);
             log.Report("Backing up the current state first…");
             await CreateAsync(s, "before-restore", null, file, ct);
             log.Report("Restoring…");
@@ -286,14 +394,47 @@ public static class Backups
         log.Report("Restored.");
     }
 
-    static void Unpack(string zipFile, string to, CancellationToken ct)
+    /// <summary>Where a backup is: on this PC, or only in the second place.</summary>
+    internal static string Find(ServerInstance s, string file)
+    {
+        if (Path.GetFileName(file) == file && (file.EndsWith(".zip") || Small(file)))
+            foreach (var dir in new[] { Dir(s), CopyDir(s) })
+                if (dir != null && File.Exists(Path.Combine(dir, file))) return Path.Combine(dir, file);
+        throw new InvalidOperationException("That backup doesn't exist.");
+    }
+
+    /// <summary>Reads a backup while no other one is being made or cleaned up.</summary>
+    internal static async Task ReadAsync(ServerInstance s, Action read, CancellationToken ct)
+    {
+        await s.BackupGate.WaitAsync(ct);
+        try { await Task.Run(read, ct); }
+        finally { s.BackupGate.Release(); }
+    }
+
+    /// <summary>Puts a backup's files in a folder, every one checked on the way.</summary>
+    /// <param name="want">Which files, by their path in the backup; null for all.</param>
+    internal static void Unpack(string backup, byte[]? key, string to, Func<string, bool>? want, CancellationToken ct)
     {
         var root = Path.GetFullPath(to) + Path.DirectorySeparatorChar;
         try
         {
-            using var zip = ZipFile.OpenRead(zipFile);
+            if (Small(backup))
+            {
+                var list = BackupStore.Read(backup, key);
+                if (list.Files.Count == 0) throw new InvalidDataException();
+                string? At(BackupStore.Entry e) => Path.GetFullPath(Path.Combine(to, e.Path)) is var p && p.StartsWith(root) ? p : null;
+                var files = list.Files.Where(e => At(e) != null && want?.Invoke(e.Path) != false).ToList();
+                new BackupStore(Path.GetDirectoryName(backup)!, key).Extract(files, e =>
+                {
+                    Directory.CreateDirectory(Path.GetDirectoryName(At(e)!)!);
+                    return File.Create(At(e)!);
+                }, ct);
+                foreach (var e in files) File.SetLastWriteTimeUtc(At(e)!, e.Time);
+                return;
+            }
+            using var zip = ZipFile.OpenRead(backup);
             if (zip.Entries.Count == 0) throw new InvalidDataException();
-            foreach (var e in zip.Entries.Where(e => !e.FullName.EndsWith('/')))
+            foreach (var e in zip.Entries.Where(e => !e.FullName.EndsWith('/') && want?.Invoke(e.FullName) != false))
             {
                 ct.ThrowIfCancellationRequested();
                 var dest = Path.GetFullPath(Path.Combine(to, e.FullName));
@@ -371,6 +512,23 @@ public static class Backups
         log.Report($"The {dim} will regenerate the next time someone goes there.");
     }
 
+    /// <summary>Lets Minecraft save again. If the connection just broke it's tried until it works: nothing is worse than a world that quietly stopped saving.</summary>
+    internal static async Task SaveOnAsync(ServerInstance s)
+    {
+        try { await s.SendAsync("save-on"); }
+        catch (InvalidOperationException)
+        {
+            _ = Task.Run(async () =>
+            {
+                for (var i = 0; i < 60 && s.State == ServerState.Running; i++)
+                {
+                    await Task.Delay(TimeSpan.FromSeconds(5));
+                    try { await s.SendAsync("save-on"); return; } catch (Exception e) when (e is InvalidOperationException or IOException) { }
+                }
+            });
+        }
+    }
+
     /// <summary>Zips just the world folder for sharing; returns the folder it's in.</summary>
     public static async Task<string> ExportWorldAsync(ServerInstance s, IProgress<string> log)
     {
@@ -378,9 +536,9 @@ public static class Backups
         Directory.CreateDirectory(dir);
         var file = Path.Combine(dir, $"{s.Id}-world-{DateTime.Now:yyyyMMdd-HHmmss}.zip");
         var live = s.State == ServerState.Running;
-        if (live) { await s.SendAsync("save-off"); await s.SendAsync("save-all flush"); }
         try
         {
+            if (live) { await s.SendAsync("save-off"); await s.SendAsync("save-all flush"); }
             await Task.Run(() =>
             {
                 using var zip = ZipFile.Open(file, ZipArchiveMode.Create);
@@ -398,7 +556,7 @@ public static class Backups
         }
         finally
         {
-            if (live) await s.SendAsync("save-on");
+            if (live) await SaveOnAsync(s);
         }
         log.Report($"Saved {Path.GetFileName(file)}.");
         return dir;

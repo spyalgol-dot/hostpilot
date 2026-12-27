@@ -1,10 +1,9 @@
 import { html, useState, useEffect } from './vendor/preact-htm.js';
-import { BackupCopy, whereIs } from './backups.js';
+import { BackupCopy, BackupKind, BackupList } from './backups.js';
 import { api } from './api.js';
 import { Icon } from './icons.js';
 import { DangerConfirm } from './world.js';
 
-const fmtSize = b => b > 1 << 30 ? `${(b / (1 << 30)).toFixed(1)} GB` : `${Math.max(1, Math.round(b / (1 << 20)))} MB`;
 const portList = ports => ports.map(p => `${p.port} ${p.proto.toUpperCase()}`).join(', ');
 const ext = (href, text) => html`<a href=${href} target="_blank" rel="noopener">${text}</a>`;
 
@@ -96,7 +95,7 @@ export function GameWorldTab({ server, onJob }) {
   const load = () => Promise.all([server.canBackup ? api('GET', `/servers/${server.id}/backups`) : [], api('GET', `/servers/${server.id}/config`)])
     .then(([b, c]) => { setBackups(b); setConfig(c); }).catch(e => setErr(e.message));
   useEffect(() => { load(); }, [server.id]);
-  const job = async (path, title) => { setErr(''); setMsg(''); try { onJob(await api('POST', path), load); setMsg(title); } catch (e) { setErr(e.message); } };
+  const job = async (path, title, body, done) => { setErr(''); setMsg(''); try { onJob(await api('POST', path, body), load, done); setMsg(title); } catch (e) { setErr(e.message); } };
   const saveCfg = async patch => {
     setErr('');
     try { await api('PUT', `/servers/${server.id}/config`, patch); setConfig(x => ({ ...x, ...patch })); setMsg('Saved.'); } catch (e) { setErr(e.message); }
@@ -106,8 +105,8 @@ export function GameWorldTab({ server, onJob }) {
   const setSchedule = s => saveCfg({ schedule: s });
 
   return html`
-    ${err && html`<div class="err">${err}</div>`}
-    ${msg && html`<div class="ok" style="margin-bottom:10px">${msg}</div>`}
+    ${err && html`<div class="err" key="err">${err}</div>`}
+    ${msg && html`<div class="ok" key="ok" style="margin-bottom:10px">${msg}</div>`}
     <div class="card"><div class="row" style="margin-bottom:10px"><h3 style="margin:0">Backups</h3><span class="spacer"></span>
       ${server.canBackup && html`<button class="btn primary" onClick=${() => job(`/servers/${server.id}/backups`, 'Backing up…')}>Back up now</button>`}</div>
       ${!server.canBackup ? html`<p class="sub" style="margin:0">${server.gameName} keeps its saves outside the server folder and makes its own autosaves, so HostPilot doesn't back it up.</p>` : html`
@@ -121,13 +120,8 @@ export function GameWorldTab({ server, onJob }) {
         </div>
         <p class="sub" style="margin:0 0 10px">The save folder only. Taken while the server runs, so a backup can miss the last few minutes before the game's own save.</p>
         <${BackupCopy} server=${server} backups=${backups} onJob=${onJob} onChanged=${load} />
-        ${backups?.length === 0 && html`<p class="sub">No backups yet.</p>`}
-        ${backups?.slice(0, 20).map(b => html`<div class="list-item">
-          <div class="grow"><b>${new Date(b.time).toLocaleString()}</b><div class="sub">${fmtSize(b.size)}${whereIs(b, config.backupCopyTo)}</div></div>
-          <button class="btn" disabled=${!stopped} title=${stopped ? '' : 'Stop the server first'}
-            onClick=${() => confirm(`Restore the backup from ${new Date(b.time).toLocaleString()}? The save goes back to then. The current save is backed up first.`)
-              && job(`/servers/${server.id}/backups/${encodeURIComponent(b.file)}/restore`, 'Restoring…')}>Restore</button>
-        </div>`)}`}
+        <${BackupKind} server=${server} config=${config} backups=${backups} onSave=${saveCfg} onChanged=${load} />
+        <${BackupList} server=${server} backups=${backups} config=${config} stopped=${stopped} job=${(method, path, body, title, done) => job(path, title, body, done)} />`}
     </div>
 
     <div class="card"><h3>Daily schedule</h3>

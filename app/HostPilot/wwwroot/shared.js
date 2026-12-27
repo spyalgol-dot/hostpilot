@@ -28,7 +28,7 @@ export function SharedAlert({ server, goto }) {
       ${w.ask === 'mods' && html`<button class="btn small" onClick=${() => goto('world')}>Get the mods</button>`}
       <button class="btn ghost small" onClick=${anyway}>Start anyway</button></div>`}
     ${!w.busy && w.problem && html`<div class="alert">${w.problem}</div>`}
-    ${err && html`<div class="err">${err}</div>`}`;
+    ${err && html`<div class="err" key="err">${err}</div>`}`;
 }
 
 /** Where a shared world is kept: a folder a sync app keeps the same on everyone's PC, or a storage bucket. */
@@ -80,7 +80,7 @@ export function SharedCard({ server, stopped, onJob }) {
       <div class="row"><button class="btn primary" disabled=${!name.trim() || (f.kind === 'folder' ? !f.folder.trim() : !(f.endpoint && f.bucket && f.keyId && f.secret))}
           onClick=${() => run('', f.kind === 'folder' ? { myName: name, folder: f.folder } : { myName: name, endpoint: f.endpoint, bucket: f.bucket, keyId: f.keyId, secret: f.secret })}>Share it</button>
         <button class="btn ghost" onClick=${() => setOpen(false)}>Cancel</button></div>`}
-    ${err && html`<div class="err">${err}</div>`}</div>`;
+    ${err && html`<div class="err" key="err">${err}</div>`}</div>`;
 
   const older = w?.versions.filter(v => !v.newest) || [];
   const newest = w?.versions.filter(v => v.newest) || [];
@@ -109,7 +109,7 @@ export function SharedCard({ server, stopped, onJob }) {
       <div class="row" style="margin-top:10px"><span class="spacer"></span><button class="btn ghost" disabled=${!stopped}
         onClick=${() => confirm('Stop sharing on this PC? The world stays here and in the group.') && api('DELETE', `/servers/${server.id}/shared`).catch(e => setErr(e.message))}>Leave the shared world</button></div>
       ${w.problem && !s.problem && html`<div class="err">${w.problem}</div>`}
-      ${err && html`<div class="err">${err}</div>`}`}
+      ${err && html`<div class="err" key="err">${err}</div>`}`}
   </div>`;
 }
 
@@ -144,7 +144,7 @@ export function SendCard({ server, stopped, onJob }) {
         <div class="row">${(s.state === 'waiting' || s.state === 'sent') && html`<button class="btn" onClick=${() => navigator.clipboard.writeText(s.code)}>Copy the code</button>`}
           <span class="spacer"></span><span class="sub">The server can't start until you stop this.</span>
           <button class="btn ghost" onClick=${() => go('DELETE', '/send')}>${s.state === 'sent' ? 'Done' : 'Stop sending'}</button></div>`}
-    ${err && html`<div class="err">${err}</div>`}</div>`;
+    ${err && html`<div class="err" key="err">${err}</div>`}</div>`;
 }
 
 /** How a friend gets in, and how to keep someone out again. */
@@ -167,7 +167,7 @@ function Invite({ server, world }) {
         <div class="row" style="margin-top:8px"><button class="btn" onClick=${make}>Make the code</button>
           ${code && html`<button class="btn" onClick=${() => navigator.clipboard.writeText(code)}>Copy</button>`}</div>
         ${code && html`<textarea readonly rows="3" aria-label="Invite code" style="width:100%;margin-top:8px" onFocus=${e => e.target.select()}>${code}</textarea>`}`}
-    ${err && html`<div class="err">${err}</div>`}
+    ${err && html`<div class="err" key="err">${err}</div>`}
   </details>`;
 }
 
@@ -214,7 +214,7 @@ export function GetSharedWorld({ onClose, onStarted, system }) {
         <span>Let TLauncher players in, like the group does<small>Anyone who can reach this server can join under any name.</small></span></label>`}
       <label class="check"><input type="checkbox" checked=${f.acceptEula} onChange=${e => set('acceptEula', e.target.checked)} />
         <span>I accept the <a href="https://aka.ms/MinecraftEULA" target="_blank" rel="noreferrer">Minecraft EULA</a></span></label>
-      ${err && html`<div class="err">${err}</div>`}`}
+      ${err && html`<div class="err" key="err">${err}</div>`}`}
     <div class="foot"><button class="btn ghost" onClick=${onClose}>Cancel</button>
       <button class="btn primary" disabled=${!pick || !f.acceptEula || !f.myName.trim() || (pick.cracked && !f.allowCracked)} onClick=${go}>Get it</button></div>
   </div><//>`;

@@ -153,7 +153,7 @@ function GivePicker({ server, mc, onGive, onClose }) {
         <input type="text" placeholder="Search, e.g. diamond sword" value=${q} onInput=${e => setQ(e.target.value)} autofocus style="flex:1" />
         <input type="number" min="1" max="99" value=${count} onInput=${e => setCount(Math.max(1, Math.min(99, +e.target.value || 1)))} style="width:80px" aria-label="Count" />
       </div>
-      ${err && html`<div class="err">${err}</div>`}
+      ${err && html`<div class="err" key="err">${err}</div>`}
       <div class="picker">${shown.map(id => html`<button class="pick" title=${id} onClick=${() => onGive(id, count)}>
         <${ItemIcon} mc=${mc} id=${id} /><span>${id.replace('minecraft:', '').replace(/_/g, ' ')}</span></button>`)}</div>
       ${ids && shown.length === 0 && html`<p class="sub">Nothing matches.</p>`}
@@ -386,7 +386,7 @@ export function Players({ server, live, dispatch }) {
     <div class="plist">
       ${!server.linkSupported && html`<p class="sub">Live inventories and full player control need a Fabric 26.3 server. You can still op, ban and whitelist here.</p>`}
       ${server.linkSupported && !server.linked && server.state === 'running' && html`<p class="sub">Connecting to the server…</p>`}
-      ${err && html`<div class="err">${err}</div>`}
+      ${err && html`<div class="err" key="err">${err}</div>`}
       ${list?.length === 0 && html`<p class="sub">Nobody has joined yet.</p>`}
       <${PlayerList} list=${list} online=${online} selected=${selected} onPick=${setSelected} />
     </div>

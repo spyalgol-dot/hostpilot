@@ -1,11 +1,9 @@
 import { html, useState, useEffect, useRef } from './vendor/preact-htm.js';
 import { api } from './api.js';
 import { Backdrop } from './ui.js';
-import { BackupCopy, whereIs } from './backups.js';
+import { BackupCopy, BackupKind, BackupList } from './backups.js';
 import { SharedCard, SendCard } from './shared.js';
 
-const fmtSize = b => b > 1 << 30 ? `${(b / (1 << 30)).toFixed(1)} GB` : `${Math.max(1, Math.round(b / (1 << 20)))} MB`;
-const REASONS = { manual: 'Manual', auto: 'Automatic', scheduled: 'Scheduled', 'before-restore': 'Before a restore', 'before-version': 'Before a version change', 'before-reset-nether': 'Before Nether reset', 'before-reset-end': 'Before End reset', 'before-import': 'Before a world import', 'before-update': 'Before a mod update', 'before-fix': 'Before fixing a crash', 'before-shared': 'Before getting the shared world' };
 
 export function WorldTab({ server, lines, onJob }) {
   const [backups, setBackups] = useState(null);
@@ -37,8 +35,8 @@ export function WorldTab({ server, lines, onJob }) {
   const setSchedule = s => saveCfg({ schedule: s });
 
   return html`
-    ${err && html`<div class="err">${err}</div>`}
-    ${msg && html`<div class="ok" style="margin-bottom:10px">${msg}</div>`}
+    ${err && html`<div class="err" key="err">${err}</div>`}
+    ${msg && html`<div class="ok" key="ok" style="margin-bottom:10px">${msg}</div>`}
     <${SharedCard} server=${server} stopped=${stopped} onJob=${onJob} />
     <${SendCard} server=${server} stopped=${stopped} onJob=${onJob} />
     <div class="card"><div class="row" style="margin-bottom:10px"><h3 style="margin:0">Backups</h3><span class="spacer"></span>
@@ -53,15 +51,8 @@ export function WorldTab({ server, lines, onJob }) {
       </div>
       <p class="sub" style="margin:0 0 10px">Taken while the server runs (saving pauses for a moment). The world, mods and configs; not logs or downloadable libraries.</p>
       <${BackupCopy} server=${server} backups=${backups} onJob=${onJob} onChanged=${load} />
-      ${backups?.length === 0 && html`<p class="sub">No backups yet.</p>`}
-      ${backups?.slice(0, 20).map(b => {
-        const reason = b.file.replace(/^\d{8}-\d{6}-/, '').replace(/(-\d+)?\.zip$/, '');
-        return html`<div class="list-item">
-          <div class="grow"><b>${new Date(b.time).toLocaleString()}</b><div class="sub">${REASONS[reason] || reason} · ${fmtSize(b.size)}${whereIs(b, config.backupCopyTo)}</div></div>
-          <button class="btn" disabled=${!stopped} title=${stopped ? '' : 'Stop the server first'}
-            onClick=${() => confirm(`Restore the backup from ${new Date(b.time).toLocaleString()}? The world, mods and configs go back to then. The current state is backed up first.`) && job('POST', `/servers/${server.id}/backups/${encodeURIComponent(b.file)}/restore`, undefined, 'Restoring…')}>Restore</button>
-        </div>`;
-      })}
+      <${BackupKind} server=${server} config=${config} backups=${backups} onSave=${saveCfg} onChanged=${load} />
+      <${BackupList} server=${server} backups=${backups} config=${config} stopped=${stopped} minecraft=${true} job=${job} />
     </div>
 
     <div class="card"><h3>Daily schedule</h3>
@@ -187,7 +178,7 @@ function ImportWorld({ server, stopped, onAsk }) {
       <input ref=${pick} type="file" accept=".zip" hidden onChange=${e => { e.target.files[0] && fromZip(e.target.files[0]); e.target.value = ''; }} /></div>
     <p class="sub" style="margin:-4px 0 10px">Play a singleplayer world with friends: pick one from this PC (Minecraft, TLauncher, CurseForge, Modrinth, Prism) or upload a .zip.
       ${!stopped && html` <b>Stop the server first.</b>`}</p>
-    ${err && html`<div class="err">${err}</div>`}${msg && html`<div class="ok" style="margin-bottom:8px">${msg}</div>`}
+    ${err && html`<div class="err" key="err">${err}</div>`}${msg && html`<div class="ok" key="ok" style="margin-bottom:8px">${msg}</div>`}
     ${saves?.length > 6 && html`<input type="text" placeholder="Search worlds…" value=${q} onInput=${e => setQ(e.target.value)} style="margin-bottom:8px" />`}
     ${saves?.length === 0 && html`<p class="sub">No singleplayer worlds found on this PC.</p>`}
     <div class="saves">${shown.slice(0, 40).map(s => html`<div class="save">
@@ -216,7 +207,7 @@ export function CrashBox({ server, onJob }) {
     ${crash.fixes.slice(0, 3).map((f, i) => html`<div class="row" style="margin:6px 0">
       <span class="grow">${i === 0 ? 'Likely cause: ' : 'Or: '}<b>${f.name}</b> ${f.why}.</span>
       <button class="btn small" onClick=${() => fix(f)}>${f.install ? 'Get it and start' : 'Switch it off and start'}</button></div>`)}
-    ${err && html`<div class="err">${err}</div>`}
+    ${err && html`<div class="err" key="err">${err}</div>`}
     <button class="btn ghost small" onClick=${() => setOpen(true)}>View crash report</button>
     <button class="btn ghost small" onClick=${() => dispatchEvent(new CustomEvent('hp-ask', { detail: { about: 'crash' } }))}>Explain this crash</button>
     ${open && html`<${Backdrop} onClose=${() => setOpen(false)}>
@@ -245,6 +236,6 @@ export function DiscordCard({ server }) {
         <button class="btn" onClick=${() => api('POST', `/servers/${server.id}/discord-test`).then(() => setMsg('Sent a test message.')).catch(e => setErr(e.message))}>Test</button></div></label>
     <label class="check"><input type="checkbox" checked=${cfg.discordJoins} onChange=${e => save({ discordJoins: e.target.checked })} />
       <span>Also post joins, leaves and deaths<small>Server up, down and crashes are always posted.</small></span></label>
-    ${err && html`<div class="err">${err}</div>`}${msg && html`<div class="ok">${msg}</div>`}
+    ${err && html`<div class="err" key="err">${err}</div>`}${msg && html`<div class="ok" key="ok">${msg}</div>`}
   </div>`;
 }

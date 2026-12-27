@@ -83,7 +83,7 @@ export function FilesTab({ server }) {
         <button class="btn primary" disabled=${busy} onClick=${() => pick.current.click()}>${busy ? 'Uploading…' : 'Upload'}</button>
         <input ref=${pick} type="file" multiple hidden onChange=${e => { upload([...e.target.files]); e.target.value = ''; }} />
       </div>
-      ${err && html`<div class="err">${err}</div>`}
+      ${err && html`<div class="err" key="err">${err}</div>`}
       <div class="ftable">
         ${dir && html`<div class="frow" onClick=${() => setDir(crumbs.slice(0, -1).join('/'))}><span class="ficon">↩</span><span class="grow">..</span></div>`}
         ${!entries && !err && html`<p class="sub">Loading…</p>`}
@@ -123,7 +123,7 @@ function Editor({ server, file, onChange, onSave, onClose, err }) {
       ${dirty && html`<span class="badge warn">Unsaved</span>`}
       <button class="btn primary" disabled=${!dirty} onClick=${onSave}>Save</button>
     </div>
-    ${err && html`<div class="err">${err}</div>`}
+    ${err && html`<div class="err" key="err">${err}</div>`}
     ${server.state === 'running' && /server\.properties$/.test(file.path) && html`<div class="sub" style="margin-bottom:8px">The server reads this file on start: restart it after saving.</div>`}
     <textarea class="code" spellcheck="false" value=${file.text} onInput=${e => onChange({ ...file, text: e.target.value })}></textarea>
   </div>`;
