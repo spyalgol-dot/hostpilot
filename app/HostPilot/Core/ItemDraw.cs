@@ -18,7 +18,7 @@ public static class Png
 
     public static bool Is(ReadOnlySpan<byte> file) => file.StartsWith(Signature);
 
-    /// <summary>The picture, or null when the file is damaged, too big or of a kind Minecraft doesn't use (interlaced).</summary>
+    /// <summary>The picture, or null when the file is damaged, too big or of a kind nobody uses.</summary>
     public static Bitmap4? Read(byte[] file)
     {
         try { return ReadOrThrow(file); }
@@ -29,6 +29,7 @@ public static class Png
     {
         if (!Is(file)) return null;
         int w = 0, h = 0, depth = 0, kind = 0;
+        var woven = false;
         byte[] palette = [], clear = [];
         using var packed = new MemoryStream();
         for (var at = 8; at + 12 <= file.Length;)
@@ -41,7 +42,8 @@ public static class Png
                 case "IHDR":
                     (w, h) = (BinaryPrimitives.ReadInt32BigEndian(data), BinaryPrimitives.ReadInt32BigEndian(data[4..]));
                     (depth, kind) = (data[8], data[9]);
-                    if (w is < 1 or > MaxSide || h is < 1 or > MaxSide || (long)w * h > MaxPixels || data[12] != 0) return null;
+                    if (w is < 1 or > MaxSide || h is < 1 or > MaxSide || (long)w * h > MaxPixels || data[12] > 1) return null;
+                    woven = data[12] == 1;
                     if (depth is not (1 or 2 or 4 or 8 or 16)) return null;
                     break;
                 case "PLTE": palette = data.ToArray(); break;
@@ -53,57 +55,64 @@ public static class Png
         }
         var channels = kind switch { 0 or 3 => 1, 2 => 3, 4 => 2, 6 => 4, _ => 0 };
         if (w == 0 || channels == 0) return null;
-        int bits = channels * depth, stride = (w * bits + 7) / 8, back = Math.Max(1, bits / 8);
-        // Read exactly what this size needs, however much more the file would unpack to.
-        var rows = new byte[(stride + 1) * h];
-        packed.Position = 0;
-        using (var z = new ZLibStream(packed, CompressionMode.Decompress)) z.ReadExactly(rows);
-
+        int bits = channels * depth, back = Math.Max(1, bits / 8);
+        // An interlaced file is seven smaller pictures, each with every so many pixels of the whole one.
+        (int x, int y, int dx, int dy)[] passes = woven ? [(0, 0, 8, 8), (4, 0, 8, 8), (0, 4, 4, 8), (2, 0, 4, 4), (0, 2, 2, 4), (1, 0, 2, 2), (0, 1, 1, 2)] : [(0, 0, 1, 1)];
         var rgba = new byte[w * h * 4];
-        byte[] prev = new byte[stride], row = new byte[stride];
         var max = (1 << Math.Min(depth, 8)) - 1;
-        for (var y = 0; y < h; y++)
+        packed.Position = 0;
+        using var z = new ZLibStream(packed, CompressionMode.Decompress);
+        foreach (var pass in passes)
         {
-            var from = y * (stride + 1);
-            var filter = rows[from];
-            for (var x = 0; x < stride; x++)
+            int wide = (w - pass.x + pass.dx - 1) / pass.dx, high = (h - pass.y + pass.dy - 1) / pass.dy, stride = (wide * bits + 7) / 8;
+            if (wide <= 0 || high <= 0) continue;
+            // Read exactly what this size needs, however much more the file would unpack to.
+            var rows = new byte[(stride + 1) * high];
+            z.ReadExactly(rows);
+            byte[] prev = new byte[stride], row = new byte[stride];
+            for (var y = 0; y < high; y++)
             {
-                int raw = rows[from + 1 + x], a = x >= back ? row[x - back] : 0, b = prev[x], c = x >= back ? prev[x - back] : 0;
-                row[x] = (byte)(raw + filter switch { 1 => a, 2 => b, 3 => (a + b) / 2, 4 => Paeth(a, b, c), _ => 0 });
+                var from = y * (stride + 1);
+                var filter = rows[from];
+                for (var x = 0; x < stride; x++)
+                {
+                    int raw = rows[from + 1 + x], a = x >= back ? row[x - back] : 0, b = prev[x], c = x >= back ? prev[x - back] : 0;
+                    row[x] = (byte)(raw + filter switch { 1 => a, 2 => b, 3 => (a + b) / 2, 4 => Paeth(a, b, c), _ => 0 });
+                }
+                int Sample(int x, int ch) => depth switch
+                {
+                    8 => row[x * channels + ch],
+                    16 => row[(x * channels + ch) * 2],
+                    _ => row[x * depth / 8] >> (8 - depth - x * depth % 8) & max,
+                };
+                for (var x = 0; x < wide; x++)
+                {
+                    var to = ((pass.y + y * pass.dy) * w + pass.x + x * pass.dx) * 4;
+                    int r, g, b, alpha = 255;
+                    if (kind == 3)
+                    {
+                        var i = Sample(x, 0);
+                        if (i * 3 + 2 >= palette.Length) return null;
+                        (r, g, b) = (palette[i * 3], palette[i * 3 + 1], palette[i * 3 + 2]);
+                        if (i < clear.Length) alpha = clear[i];
+                    }
+                    else if (kind is 0 or 4)
+                    {
+                        var v = Sample(x, 0);
+                        if (kind == 4) alpha = Sample(x, 1);
+                        else if (clear.Length >= 2 && depth <= 8 && v == clear[1]) alpha = 0;
+                        r = g = b = v * 255 / max;
+                    }
+                    else
+                    {
+                        (r, g, b) = (Sample(x, 0), Sample(x, 1), Sample(x, 2));
+                        if (kind == 6) alpha = Sample(x, 3);
+                        else if (clear.Length >= 6 && depth == 8 && r == clear[1] && g == clear[3] && b == clear[5]) alpha = 0;
+                    }
+                    (rgba[to], rgba[to + 1], rgba[to + 2], rgba[to + 3]) = ((byte)r, (byte)g, (byte)b, (byte)alpha);
+                }
+                (prev, row) = (row, prev);
             }
-            int Sample(int x, int ch) => depth switch
-            {
-                8 => row[x * channels + ch],
-                16 => row[(x * channels + ch) * 2],
-                _ => row[x * depth / 8] >> (8 - depth - x * depth % 8) & max,
-            };
-            for (var x = 0; x < w; x++)
-            {
-                var to = (y * w + x) * 4;
-                int r, g, b, alpha = 255;
-                if (kind == 3)
-                {
-                    var i = Sample(x, 0);
-                    if (i * 3 + 2 >= palette.Length) return null;
-                    (r, g, b) = (palette[i * 3], palette[i * 3 + 1], palette[i * 3 + 2]);
-                    if (i < clear.Length) alpha = clear[i];
-                }
-                else if (kind is 0 or 4)
-                {
-                    var v = Sample(x, 0);
-                    if (kind == 4) alpha = Sample(x, 1);
-                    else if (clear.Length >= 2 && depth <= 8 && v == clear[1]) alpha = 0;
-                    r = g = b = v * 255 / max;
-                }
-                else
-                {
-                    (r, g, b) = (Sample(x, 0), Sample(x, 1), Sample(x, 2));
-                    if (kind == 6) alpha = Sample(x, 3);
-                    else if (clear.Length >= 6 && depth == 8 && r == clear[1] && g == clear[3] && b == clear[5]) alpha = 0;
-                }
-                (rgba[to], rgba[to + 1], rgba[to + 2], rgba[to + 3]) = ((byte)r, (byte)g, (byte)b, (byte)alpha);
-            }
-            (prev, row) = (row, prev);
         }
         return new(w, h, rgba);
     }
@@ -160,9 +169,10 @@ public static class Png
 
 /// <summary>
 /// One flat side of an item: three of its corners (top left, top right, bottom left) in Minecraft's own units (a block is
-/// 16 wide, its middle at 8), where each lies on the texture (0 to 1), and how it's coloured.
+/// 16 wide, its middle at 8), where each lies on the texture (0 to 1), and how it's coloured. Half is only the triangle
+/// between the three.
 /// </summary>
-public readonly record struct Side(Vector3 A, Vector3 B, Vector3 C, Vector2 Ua, Vector2 Ub, Vector2 Uc, Bitmap4 Texture, uint Tint, float Light, bool BothWays);
+public readonly record struct Side(Vector3 A, Vector3 B, Vector3 C, Vector2 Ua, Vector2 Ub, Vector2 Uc, Bitmap4 Texture, uint Tint, float Light, bool BothWays, bool Half = false);
 
 /// <summary>Draws an item's sides the way the inventory shows them: straight on, no perspective, the nearest pixel wins.</summary>
 public static class ItemDraw
@@ -203,7 +213,7 @@ public static class ItemDraw
             {
                 float x = (px + .5f - mid) / scale - s.A.X, y = (mid - py - .5f) / scale - s.A.Y;
                 float u = (x * e2.Y - y * e2.X) / det, v = (e1.X * y - e1.Y * x) / det;
-                if (u < 0 || u > 1 || v < 0 || v > 1) continue;
+                if (u < 0 || u > 1 || v < 0 || v > 1 || s.Half && u + v > 1.0001f) continue;
                 var z = s.A.Z + u * e1.Z + v * e2.Z;
                 var at = py * Size + px;
                 if (z < near[at] - 1e-3f) continue;

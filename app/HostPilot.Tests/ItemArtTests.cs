@@ -227,6 +227,7 @@ public class ItemArtTests : IDisposable
     [InlineData("banner", """, "color": "red" """, "entity/banner_base", 64, 64)]
     [InlineData("shulker_box", """, "texture": "minecraft:shulker_red" """, "entity/shulker/shulker_red", 64, 64)]
     [InlineData("conduit", "", "entity/conduit/base", 32, 16)]
+    [InlineData("copper_golem_statue", """, "pose": "standing", "texture": "minecraft:textures/entity/copper_golem/oxidized_copper_golem.png" """, "entity/copper_golem/oxidized_copper_golem", 64, 64)]
     [InlineData("decorated_pot", "", "entity/decorated_pot/decorated_pot_base", 32, 32)]
     public void What_the_game_draws_in_code_is_drawn_here_too(string kind, string more, string texture, int w, int h)
     {
@@ -242,10 +243,49 @@ public class ItemArtTests : IDisposable
         Assert.True((Middle(See(Art("1.20.1", game, []), "minecraft:" + id)) & 255) == 255);
     }
 
+    [Fact]
+    public void Spawn_eggs_of_older_versions_get_their_own_two_colours()
+    {
+        const string look = """{ "parent": "item/generated", "textures": { "layer0": "item/spawn_egg", "layer1": "item/spawn_egg_overlay" } }""";
+        var art = Art("1.20.1", Game(("assets/minecraft/models/item/template_spawn_egg.json", look), ("assets/minecraft/models/item/creeper_spawn_egg.json", """{ "parent": "item/template_spawn_egg" }"""),
+            ("assets/minecraft/textures/item/spawn_egg.png", Plain(White)), ("assets/minecraft/textures/item/spawn_egg_overlay.png", Paint(16, 16, (x, _) => x < 8 ? White : 0))), []);
+        var p = See(art, "minecraft:creeper_spawn_egg");
+        Assert.Equal(0x000000FFu, At(p, 10, 32));
+        Assert.Equal(0x0DA70BFFu, At(p, 50, 32));
+    }
+
+    // ---------- what mods do their own way ----------
+
+    [Fact]
+    public void A_shape_of_triangles_is_drawn_with_the_textures_its_colour_file_names()
+    {
+        // A square standing up, blue on the left and green on the right, its picture upside down as Blender writes it.
+        const string obj = "mtllib wheel.mtl\nv 0 0 .5\nv .5 0 .5\nv 1 0 .5\nv 1 1 .5\nv .5 1 .5\nv 0 1 .5\nvt 0 0\nvt 1 0\nvt 1 1\nvt 0 1\nusemtl left\nf 1/1 2/2 5/3 6/4\nusemtl right\nf -5/1 -4/2 -3/3 -2/4\nf 1 2 99\nf x\n";
+        const string mtl = "newmtl left\nmap_Kd #a\nnewmtl right\nKd 0 1 0\nmap_Kd m:block/white\n";
+        var mod = Jar(("assets/m/items/wheel.json", New("m:item/wheel")), ("assets/m/models/item/wheel.json", """{ "loader": "neoforge:obj", "flip_v": true, "model": "m:models/block/wheel.obj", "textures": { "a": "m:block/two" } }"""),
+            ("assets/m/models/block/wheel.obj", obj), ("assets/m/models/block/wheel.mtl", mtl),
+            ("assets/m/textures/block/two.png", Paint(16, 16, (_, y) => y < 8 ? Blue : Red)), ("assets/m/textures/block/white.png", Plain(White)));
+        var p = See(Art("1.21.8", null, [mod]), "m:wheel");
+        Assert.True((At(p, 8, 8) >> 8 & 255) > 60 && At(p, 8, 8) >> 24 == 0, "the top left is blue");
+        Assert.True(At(p, 8, 56) >> 24 > 60, "the bottom left is red");
+        Assert.True((At(p, 50, 30) >> 16 & 255) > 60 && At(p, 50, 30) >> 24 == 0, "the right is green");
+    }
+
+    [Theory]
+    [InlineData("""{ "loader": "neoforge:fluid_container", "fluid": "m:goo" }""")]
+    [InlineData("""{ "loader": "m:pipe", "textures": { "particle": "minecraft:item/bucket" } }""")]
+    [InlineData("""{ "loader": "m:floating", "flower": { "parent": "item/generated", "textures": { "layer0": "minecraft:item/bucket" } } }""")]
+    [InlineData("""{ "parent": "builtin/entity", "textures": { "particle": "minecraft:item/bucket" } }""")]
+    public void What_only_the_mod_can_draw_shows_the_texture_it_goes_by(string model)
+    {
+        var art = Art("1.20.1", Game(("assets/minecraft/textures/item/bucket.png", Plain(Blue))), [Jar(("assets/m/models/item/x.json", model), ("assets/m/lang/en_us.json", """{ "item.m.x": "X" }"""))]);
+        Assert.Equal(Blue, Middle(See(art, "m:x")));
+    }
+
     // ---------- other people's files ----------
 
     [Theory]
-    [InlineData("assets/a/textures/item/b.png", true), InlineData("assets/a/items/b/c.json", true), InlineData("assets/a/lang/de_de.json", true)]
+    [InlineData("assets/a/textures/item/b.png", true), InlineData("assets/a/items/b/c.json", true), InlineData("assets/a/lang/de_de.json", true), InlineData("assets/a/models/b/c.obj", true)]
     [InlineData("assets/a/../../b.png", false), InlineData("assets/../models/b.json", false), InlineData("../assets/a/models/b.json", false), InlineData("/assets/a/models/b.json", false)]
     [InlineData("assets\\a\\models\\b.json", false), InlineData("assets/a/models/b.class", false), InlineData("C:/assets/a/models/b.json", false), InlineData("assets/a/models/b.json\n", false)]
     public void Only_names_that_fit_are_read(string name, bool kept) => Assert.Equal(kept, ItemPacks.Keep(name));
@@ -283,6 +323,25 @@ public class ItemArtTests : IDisposable
         // Says it's 60000 by 60000.
         var big = Plain(Red); big[18] = 0xEA; big[22] = 0xEA;
         Assert.Null(Png.Read(big));
+    }
+
+    [Fact]
+    public void An_interlaced_picture_is_read_too()
+    {
+        // 5 by 3, a grey of its own for every pixel, in the order interlacing keeps them.
+        (int, int, int, int)[] passes = [(0, 0, 8, 8), (4, 0, 8, 8), (0, 4, 4, 8), (2, 0, 4, 4), (0, 2, 2, 4), (1, 0, 2, 2), (0, 1, 1, 2)];
+        using var rows = new MemoryStream();
+        foreach (var (x0, y0, dx, dy) in passes)
+            for (var y = y0; y < 3 && x0 < 5; y += dy)
+            {
+                rows.WriteByte(0);
+                for (var x = x0; x < 5; x += dx) rows.WriteByte((byte)(y * 50 + x * 10));
+            }
+        using var packed = new MemoryStream();
+        using (var z = new ZLibStream(packed, CompressionLevel.Fastest, true)) z.Write(rows.ToArray());
+        byte[] Chunk(string name, byte[] data) => [0, 0, (byte)(data.Length >> 8), (byte)data.Length, .. Encoding.ASCII.GetBytes(name), .. data, 0, 0, 0, 0];
+        var p = Png.Read([.. Plain(Red).AsSpan(0, 8), .. Chunk("IHDR", [0, 0, 0, 5, 0, 0, 0, 3, 8, 0, 0, 0, 1]), .. Chunk("IDAT", packed.ToArray()), .. Chunk("IEND", [])])!;
+        for (var y = 0; y < 3; y++) for (var x = 0; x < 5; x++) Assert.Equal(y * 50 + x * 10, p.Rgba[(y * 5 + x) * 4]);
     }
 
     [Fact]

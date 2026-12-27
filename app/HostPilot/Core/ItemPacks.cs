@@ -15,14 +15,14 @@ namespace HostPilot.Core;
 public static partial class ItemPacks
 {
     /// <summary>Goes up when what's kept changes, so older ones are made again.</summary>
-    const string Edition = "1";
+    const string Edition = "2";
     internal const string AboutFile = "about.json";
     const int MaxFiles = 80_000, MaxEntries = 400_000, MaxNested = 400, MaxDepth = 3;
     const long MaxOne = 4 << 20, MaxLang = 8 << 20, MaxAll = 400L << 20, MaxJar = 256L << 20, MaxOuter = 1L << 30;
 
     static string Folder => Directory.CreateDirectory(Path.Combine(Paths.Cache, "art")).FullName;
 
-    [GeneratedRegex(@"\Aassets/[a-z0-9_.-]+/(?:(?:items|models)/[a-z0-9_./-]+\.json|textures/[a-z0-9_./-]+\.png(?:\.mcmeta)?|lang/(?:en_us|de_de|es_es|fr_fr|pt_br)\.json)\z")]
+    [GeneratedRegex(@"\Aassets/[a-z0-9_.-]+/(?:(?:items|models)/[a-z0-9_./-]+\.json|models/[a-z0-9_./-]+\.(?:obj|mtl)|textures/[a-z0-9_./-]+\.png(?:\.mcmeta)?|lang/(?:en_us|de_de|es_es|fr_fr|pt_br)\.json)\z")]
     private static partial Regex Wanted();
     /// <summary>Folders of textures no item is drawn with.</summary>
     [GeneratedRegex(@"\Aassets/[^/]+/textures/(?:gui|font|environment|map|misc|painting|particle|particles|colormap|mob_effect|effect|trims|skybox|sky)/")]
