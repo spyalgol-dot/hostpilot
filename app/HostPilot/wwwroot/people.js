@@ -1,4 +1,4 @@
-import { html, useState, useEffect } from './vendor/preact-htm.js';
+import { html, useState, useEffect } from './words.js';
 import { api } from './api.js';
 import { copyText, pc } from './pc.js';
 import { Icon } from './icons.js';
@@ -49,7 +49,7 @@ export function PeoplePage({ servers }) {
       <h3><${Icon} name="players" /> Who can use it</h3><p class="sub">HostPilot has to be running on this PC, and the other device has to be on your Tailscale or ZeroTier network${data.list.homeWifi ? ' or your home network' : ''}. It never opens to the internet.</p>
       ${people.length === 0 ? html`<div class="empty-note">Nobody but you can use HostPilot, and only on this PC.</div>`
         : html`<ul class="people">${people.map(p => html`<li key=${p.id}>
-          <div class="grow"><b>${p.name}</b> <span class="tag">${role(p.role).name}</span>
+          <div class="grow"><b translate="no">${p.name}</b> <span class="tag">${role(p.role).name}</span>
             <div class="sub">${p.servers ? p.servers.map(id => servers.find(s => s.id === id)?.name).filter(Boolean).join(', ') || 'No servers left' : 'All servers'} · ${
               p.devices.length ? p.devices.map(d => `${d.name} (${ago(d.lastSeen)})`).join(', ') : p.linkUntil ? 'Link not used yet' : 'Not signed in'}</div></div>
           <button class="btn small" onClick=${async () => { const r = await go('POST', `/${p.id}/link`); if (r) setLink({ name: p.name, code: r.code }); }}>New link</button>
@@ -58,7 +58,7 @@ export function PeoplePage({ servers }) {
           <button class="btn small ghost danger" onClick=${async () => await ask({ title: `Remove ${p.name}?`, body: 'Their devices are signed out at once.', yes: 'Remove', danger: true }) && go('DELETE', `/${p.id}`)}>Remove</button></li>`)}</ul>`}
       ${data.problem && html`<div class="err" role="alert">${data.problem}</div>`}
       <${Switch} checked=${data.list.homeWifi} onChange=${on => go('PUT', '/home-wifi', { on: on })} label="Also allow it on my home network" hint="Handy without Tailscale. Home Wi-Fi traffic isn't encrypted by HostPilot, so only do this on a network where you trust everyone." />
-      ${data.list.acts.length > 0 && html`<details><summary>What they did</summary><ul class="acts">${data.list.acts.map(a => html`<li><b>${a.who}</b> ${a.what} <span class="sub">${a.server}, ${ago(a.at)}</span></li>`)}</ul></details>`}
+      ${data.list.acts.length > 0 && html`<details><summary>What they did</summary><ul class="acts">${data.list.acts.map(a => html`<li><b translate="no">${a.who}</b> ${a.what} <span class="sub" translate="no">${a.server}, ${ago(a.at)}</span></li>`)}</ul></details>`}
       ${err && html`<div class="err" role="alert">${err}</div>`}
     `}
     ${(editing || link) && err && html`<div class="err" role="alert">${err}</div>`}
@@ -76,7 +76,7 @@ function PersonForm({ person, servers, onSave, onCancel }) {
       <span><b>${r.name}</b><span class="sub" style="display:block">${r.can}</span></span></label>`)}</fieldset>
     <fieldset class="roles"><legend>Which servers</legend>
       <label class="check"><input type="checkbox" checked=${!p.servers} onChange=${e => up({ servers: e.target.checked ? null : servers.map(s => s.id) })} /><span>All of them, new ones too</span></label>
-      ${p.servers && servers.map(s => html`<label class="check"><input type="checkbox" checked=${p.servers.includes(s.id)} onChange=${() => toggle(s.id)} /><span>${s.name}</span></label>`)}</fieldset>
+      ${p.servers && servers.map(s => html`<label class="check"><input type="checkbox" checked=${p.servers.includes(s.id)} onChange=${() => toggle(s.id)} /><span translate="no">${s.name}</span></label>`)}</fieldset>
     <div class="foot"><button type="button" class="btn ghost" onClick=${onCancel}>Back</button>
       <button class="btn primary" disabled=${!p.name.trim() || p.servers?.length === 0}>${p.id ? 'Save' : 'Make their link'}</button></div></form>`;
 }
@@ -97,7 +97,7 @@ function OtherPcs({ onLink }) {
   return html`<section class="card"><h3><${Icon} name="overview" /> Your other computers</h3>
     <p class="sub">Open all of HostPilot, everything you see here, on another computer of yours. Only for you: whoever gets in can change and delete every server.</p>
     ${devices.length > 0 && html`<ul class="people">${devices.map(d => html`<li key=${d.id}>
-      <div class="grow"><b>${d.name}</b>${d.this && html` <span class="tag">This one</span>`}<div class="sub">${d.from}, ${ago(d.lastSeen)}</div></div>
+      <div class="grow"><b translate="no">${d.name}</b>${d.this && html` <span class="tag">This one</span>`}<div class="sub" translate="no">${d.from}, ${ago(d.lastSeen)}</div></div>
       <button class="btn small ghost" onClick=${async () => (!d.this || await ask({ title: 'Sign this computer out?', body: 'You need a new link to come back.', yes: 'Sign out' })) && go('DELETE', `/${d.id}`)}>Sign out</button></li>`)}</ul>`}
     ${data.problem && html`<div class="err" role="alert">${data.problem}</div>`}
     <${Switch} checked=${home} onChange=${on => go('PUT', '/home', { on: on })} label="Also over my home network" hint="Without this it needs Tailscale or ZeroTier. Home traffic isn't encrypted by HostPilot, so only where you trust everyone." />

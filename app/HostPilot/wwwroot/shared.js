@@ -1,11 +1,11 @@
-import { html, useState, useEffect } from './vendor/preact-htm.js';
+import { html, useState, useEffect, locale, dec } from './words.js';
 import { api } from './api.js';
 import { copyText, pc } from './pc.js';
 import { Backdrop, ask } from './ui.js';
 
-const fmtSize = b => b > 1 << 30 ? `${(b / (1 << 30)).toFixed(1)} GB` : `${Math.max(1, Math.round(b / (1 << 20)))} MB`;
+const fmtSize = b => b > 1 << 30 ? `${dec(b / (1 << 30), 1)} GB` : `${Math.max(1, Math.round(b / (1 << 20)))} MB`;
 const typeName = t => ({ neoforge: 'NeoForge' })[t] || t[0].toUpperCase() + t.slice(1);
-const when = t => new Date(t).toLocaleString();
+const when = t => new Date(t).toLocaleString(locale);
 
 /**
  * Above the server's page: what a shared world needs from the host right now. "Start anyway" only shows after a start
@@ -14,7 +14,7 @@ const when = t => new Date(t).toLocaleString();
 export function SharedAlert({ server, goto }) {
   const w = server.shared;
   const [err, setErr] = useState('');
-  if (server.sending?.state === 'asking') return html`<div class="alert"><b>${server.sending.who}</b> wants a copy of this world. <button class="btn small" onClick=${() => goto('world')}>Answer</button></div>`;
+  if (server.sending?.state === 'asking') return html`<div class="alert"><b translate="no">${server.sending.who}</b> wants a copy of this world. <button class="btn small" onClick=${() => goto('world')}>Answer</button></div>`;
   if (!w) return null;
   const stopped = server.state === 'stopped' || server.state === 'crashed' || server.state === 'sleeping';
   const anyway = () => { setErr(''); api('POST', `/servers/${server.id}/shared/start`, { allow: w.ask }).catch(e => setErr(e.message)); };
@@ -44,7 +44,7 @@ function Place({ value, onChange }) {
           <small>${id === 'folder' ? 'Google Drive, OneDrive or Dropbox. Easiest.' : 'Cloudflare R2 or Backblaze B2. For big groups.'}</small></span></label>`)}
     </div>
     ${value.kind === 'folder' ? html`
-      ${places?.map(p => html`<div class="list-item"><div class="grow"><b>${p.name}</b><div class="sub" style="overflow-wrap:anywhere">${p.path}</div></div>
+      ${places?.map(p => html`<div class="list-item"><div class="grow"><b translate="no">${p.name}</b><div class="sub" style="overflow-wrap:anywhere">${p.path}</div></div>
         <button class=${`btn ${value.folder === p.path ? 'primary' : ''}`} onClick=${() => set({ folder: p.path })}>${value.folder === p.path ? 'Picked' : 'Use this'}</button></div>`)}
       ${places?.length === 0 && html`<p class="sub">No cloud folder found on this PC. Install Google Drive for desktop (15 GB free) and sign in, then come back here.</p>`}
       <label class="field"><span>Folder</span><input type="text" value=${value.folder} placeholder="G:\\My Drive" onInput=${e => set({ folder: e.target.value })} />
@@ -92,14 +92,14 @@ export function SharedCard({ server, stopped, onJob }) {
       <p class="sub" style="margin:0 0 10px;overflow-wrap:anywhere">Kept in ${w.where}.
         ${s.hosting ? (server.state === 'stopped' || server.state === 'crashed' ? s.busy ? '' : ' This PC still has to send its last play.' : ' This PC is hosting it now.')
           : w.hosts.length ? '' : ' Nobody is hosting it right now.'}</p>
-      ${w.hosts.map(h => html`<div class="list-item"><div class="grow"><b>${h.name} ${h.stale ? 'was hosting' : 'is hosting'}</b>
+      ${w.hosts.map(h => html`<div class="list-item"><div class="grow"><b translate="no">${h.name} ${h.stale ? 'was hosting' : 'is hosting'}</b>
         <div class="sub">${h.stale ? `Last heard from ${h.seen}` : h.address ? `Join at ${h.address}` : `Since ${when(h.since)}`}</div></div></div>`)}
       ${w.missingMods.length > 0 && html`<div class="list-item"><div class="grow"><b>${w.missingMods.length} mod${w.missingMods.length === 1 ? '' : 's'} to get</b><div class="sub">${w.missingMods.join(', ')}</div></div>
         <button class="btn primary" disabled=${!stopped} onClick=${() => run('/mods')}>Get them</button></div>`}
       ${w.conflict || newest.length > 1 ? html`<p><b>Pick the copy everyone goes on with.</b> The others stay in the list below.</p>
           <div class="list-item"><div class="grow"><b>The world on this PC</b><div class="sub">Sent to the group as the newest</div></div>
             <button class="btn" disabled=${!stopped} onClick=${() => use('mine', 'Go on with the world on this PC, for everyone in the group?')}>Use this one</button></div>
-          ${newest.map(v => html`<div class="list-item"><div class="grow"><b>${v.by}'s, from ${when(v.at)}</b><div class="sub">${fmtSize(v.size)}. The world on this PC is backed up first</div></div>
+          ${newest.map(v => html`<div class="list-item"><div class="grow"><b translate="no">${v.by}'s, from ${when(v.at)}</b><div class="sub">${fmtSize(v.size)}. The world on this PC is backed up first</div></div>
             <button class="btn" disabled=${!stopped} onClick=${() => use(v.id, `Go on with ${v.by}'s copy, for everyone in the group?`)}>Use this one</button></div>`)}`
         : newest.map(v => html`<div class="list-item"><div class="grow"><b>Newest: ${when(v.at)}</b><div class="sub">Saved by ${v.by} · ${fmtSize(v.size)}${v.here ? ' · this PC has it' : ' · comes to this PC when you start'}</div></div>
             <button class="btn" disabled=${!stopped} onClick=${() => run('/send')} title="After importing or restoring a world">Send this PC's world</button></div>`)}
@@ -130,7 +130,7 @@ export function SendCard({ server, stopped, onJob }) {
         <div class="row"><input type="text" class="grow" maxlength="30" aria-label="Your name, as your friend will see it" placeholder="Your name" value=${name} onInput=${e => setName(e.target.value)} />
           <button class="btn" disabled=${!stopped || working || !name.trim()} title=${stopped ? '' : 'Stop the server first'} onClick=${start}>${working ? 'Reading the world…' : 'Make a code'}</button></div>`
       : html`
-        ${s.state === 'asking' ? html`<div class="alert" role="alert" style="margin:0 0 12px"><b>${s.who}</b> wants a copy of this world (from ${s.from}). Is that your friend?
+        ${s.state === 'asking' ? html`<div class="alert" role="alert" style="margin:0 0 12px"><b translate="no">${s.who}</b> wants a copy of this world (from ${s.from}). Is that your friend?
             <button class="btn primary small" onClick=${() => go('POST', '/send/answer', { yes: true })}>Yes, send it</button>
             <button class="btn ghost small" onClick=${() => go('POST', '/send/answer', { yes: false })}>No</button></div>`
           : html`<p role="status" style="margin:0 0 10px">${{
@@ -200,7 +200,7 @@ export function GetSharedWorld({ onClose, onStarted, system }) {
   return html`<${Backdrop} onClose=${onClose}><div class="modal" role="dialog" aria-label="Get a friend's world"><h2>Get a friend's world</h2>
     <p class="sub">${pick?.copy ? 'You get your own copy of this world. Your friend has to say yes on their PC, so tell them you\'re there.' : 'Host a world your friend shares, on this PC. You take turns: HostPilot always starts from the newest version.'}</p>
     ${busy ? html`<p class="sub" role="status">Looking for shared worlds…</p>` : html`
-      ${(found || []).map(w => html`<div class="list-item"><div class="grow"><b>${w.name}</b><div class="sub">${w.copy ? `From ${w.by}` : `Saved by ${w.by}, ${when(w.at)}`} · ${typeName(w.type)} ${w.mc} · ${fmtSize(w.size)}${w.mods ? ` · ${w.mods} mods` : ''}</div></div>
+      ${(found || []).map(w => html`<div class="list-item"><div class="grow"><b translate="no">${w.name}</b><div class="sub">${w.copy ? `From ${w.by}` : `Saved by ${w.by}, ${when(w.at)}`} · ${typeName(w.type)} ${w.mc} · ${fmtSize(w.size)}${w.mods ? ` · ${w.mods} mods` : ''}</div></div>
         <button class=${`btn ${pick === w ? 'primary' : ''}`} onClick=${() => setPick(w)}>${pick === w ? 'Picked' : 'Pick'}</button></div>`)}
       ${err && !pick && html`<div class="err">${err}</div>`}
       <label class="field"><span>Not there? Paste the code your friend sent, or the shared folder</span><div class="row">

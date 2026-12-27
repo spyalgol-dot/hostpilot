@@ -1,4 +1,4 @@
-import { html, useState, useEffect } from './vendor/preact-htm.js';
+import { html, useState, useEffect, dec } from './words.js';
 import { api } from './api.js';
 import { pc } from './pc.js';
 import { Icon } from './icons.js';
@@ -67,14 +67,14 @@ function AiCard({ ai, busy, job, act, onAsk }) {
     ${ai.installed && html`<details class="setup-more"><summary>Models (${ai.models.length} downloaded)</summary>
       <div class="setup-models">
         ${ai.suggested.map(m => html`<div class="list-item">
-          <div class="grow"><b>${m.name}</b> <span class="sub">${m.size}</span><div class="sub">${m.note}</div></div>
+          <div class="grow"><b translate="no">${m.name}</b> <span class="sub">${m.size}</span><div class="sub">${m.note}</div></div>
           ${m.downloaded
             ? (m.name === ai.assistantModel ? html`<span class="badge">Assistant</span>`
               : html`<button class="btn small" disabled=${!!busy} onClick=${() => pick(m.name)}>Use for the assistant</button>`)
             : html`<button class="btn small" disabled=${!!busy || !ai.running} onClick=${() => pull(m.name)}>${busy === `pull:${m.name}` ? 'Downloading…' : 'Download'}</button>`}
         </div>`)}
         ${ai.models.filter(m => !ai.suggested.some(s => s.name === m.name)).map(m => html`<div class="list-item">
-          <div class="grow"><b>${m.name}</b> <span class="sub">${m.sizeMb >= 1024 ? `${(m.sizeMb / 1024).toFixed(1)} GB` : `${m.sizeMb} MB`}</span></div>
+          <div class="grow"><b translate="no">${m.name}</b> <span class="sub">${m.sizeMb >= 1024 ? `${dec(m.sizeMb / 1024, 1)} GB` : `${m.sizeMb} MB`}</span></div>
           ${m.name === ai.assistantModel ? html`<span class="badge">Assistant</span>`
             : html`<button class="btn small" disabled=${!!busy} onClick=${() => pick(m.name)}>Use for the assistant</button>`}</div>`)}
         <div class="row">

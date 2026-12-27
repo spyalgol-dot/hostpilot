@@ -1,4 +1,4 @@
-import { html, useState, useEffect, useRef } from './vendor/preact-htm.js';
+import { html, useState, useEffect, useRef } from './words.js';
 import { api } from './api.js';
 import { Icon } from './icons.js';
 import { Backdrop } from './ui.js';
@@ -65,13 +65,13 @@ export function Assistant({ server, about, onJob, onClose, onSetup }) {
       <div class="drawer-log" ref=${log}>
         ${!msgs.length && canDo && html`<div class="drawer-intro"><p class="sub">I can do things on ${server.name}. You always confirm first.</p>
           <div class="chips">${ACTIONS.filter(a => server.game === 'minecraft' || !/difficulty/.test(a)).map(s => html`<button class="chip" key=${s} onClick=${() => send(s)}>${s}</button>`)}</div></div>`}
-        ${needsSetup && html`<div class="card setup-nudge"><h3><${Icon} name="sparkle" /> Set up the free AI ${canDo ? 'for questions' : 'first'}</h3>
+        ${needsSetup && html`<div class="card setup-nudge"><h3><${Icon} name="sparkle" /> ${canDo ? 'Set up the free AI for questions' : 'Set up the free AI first'}</h3>
           <p class="sub">${canDo && `Without it I can still do things on ${server.name}: say it plainly, like “make a backup”. `}The assistant runs on your own PC with Ollama, which is free. It takes one click and a couple of downloads.</p>
           <button class="btn primary" onClick=${onSetup}><${Icon} name="toolbox" /> Open Setup</button></div>`}
         ${!msgs.length && !needsSetup && html`<div class="drawer-intro">
           <p class="sub">Ask me anything about hosting: setting up a server for any game, getting friends connected, mods, lag, crashes. I run on this PC, so nothing leaves it.</p>
           <div class="chips">${STARTERS.map(s => html`<button class="chip" onClick=${() => send(s)}>${s}</button>`)}</div></div>`}
-        ${msgs.map((m, i) => html`<div class=${`turn ${m.role}`}><div class="ask-bubble">${m.content}</div></div>
+        ${msgs.map((m, i) => html`<div class=${`turn ${m.role}`}><div class="ask-bubble" translate="no">${m.content}</div></div>
           ${m.offer && html`<${OfferCard} o=${m.offer} onYes=${() => run(i, m.offer)} onNo=${() => answer(i, { state: 'no' })} />`}`)}
         ${busy && html`<div class="turn assistant"><div class="ask-bubble"><span class="spin"></span> Thinking…</div></div>`}
         ${err && !needsSetup && html`<div class="err">${err}</div>`}

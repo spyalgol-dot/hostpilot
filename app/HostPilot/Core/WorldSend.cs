@@ -397,14 +397,14 @@ public sealed class WorldSend : IDisposable
             {
                 if (tries == 0 || DateTime.UtcNow - moved > (retryFor ?? TimeSpan.FromMinutes(10))) // never got through, or not any more
                     throw new InvalidOperationException(tries == 0
-                        ? $"Can't reach {Whose(code)} PC. You both need to be on the same network: Tailscale (with that PC shared to you), ZeroTier, Radmin VPN or the same Wi-Fi. Ask them to keep the World page's sending window open, and to press Allow if Windows asks about HostPilot."
-                        : $"The connection to {Whose(code)} PC dropped and didn't come back. Press Get it with the same code to go on where it stopped.");
+                        ? $"Can't reach {Whose(code)}. You both need to be on the same network: Tailscale (with that PC shared to you), ZeroTier, Radmin VPN or the same Wi-Fi. Ask them to keep the World page's sending window open, and to press Allow if Windows asks about HostPilot."
+                        : $"The connection to {Whose(code)} dropped and didn't come back. Press Get it with the same code to go on where it stopped.");
                 if (tries++ == 1) log.Report("The connection dropped. Trying again…");
                 await Task.Delay(TimeSpan.FromSeconds(Math.Min(10, tries)));
             }
     }
 
-    static string Whose(CodeText c) => SharedWorld.Clean(c.By, 30) is { Length: > 0 } n ? $"{n}'s" : "your friend's";
+    static string Whose(CodeText c) => SharedWorld.Clean(c.By, 30) is { Length: > 0 } n ? $"{n}'s PC" : "your friend's PC";
 
     static async Task<SslStream> ConnectAsync(CodeText code)
     {
@@ -459,9 +459,9 @@ public sealed class WorldSend : IDisposable
             var state = JsonSerializer.Deserialize<Answer>(await ReadBlockAsync(tls, 4096, default))?.State;
             moved();
             if (state == "yes") break;
-            if (state == "busy") throw new InvalidOperationException($"{Whose(code)} PC is busy with someone else. Try again when that's done.");
+            if (state == "busy") throw new InvalidOperationException($"{Whose(code)} is busy with someone else. Try again when that's done.");
             if (state != "asking") throw new InvalidOperationException("Your friend said no, or didn't answer.");
-            if (!told) log.Report($"Connected. Waiting for a yes on {Whose(code)} PC…");
+            if (!told) log.Report($"Connected. Waiting for a yes on {Whose(code)}…");
             told = true;
         }
         SharedWorld.Version world;

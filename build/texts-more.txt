@@ -1,0 +1,92 @@
+{0} animal or mob
+{0} animals and mobs
+{0} block
+{0} blocks
+{0} hour
+{0} hours
+{0} item
+{0} items
+{0} minute
+{0} minutes
+{0} mod
+{0} mods
+{0} plugin
+{0} plugins
+{0} player
+{0} players
+{0} player is
+{0} players are
+{0} power
+{0} powers
+{0} server is
+{0} servers are
+{0} thing needs
+{0} things need
+{0} thing
+{0} things
+{0} file
+{0} files
+mod
+mods
+plugin
+plugins
+folder
+bucket
+online
+offline
+survival
+creative
+adventure
+spectator
+running
+crashed
+Update everything on {0}
+Undo the update of {0}
+Minecraft {0} on {1}
+· only in the second place
+· on this PC and in the second place
+· only on this PC
+· this PC has it
+· comes to this PC when you start
+, with the same mods
+any ore: coal, iron, gold, diamonds…
+a player joins (also leave)
+a /msg between players
+killer is a player or null; mob is a name
+players type !home; hidden from chat
+!help, !tps, !online, owners: !backup, !restart
+seconds, minutes, hours (runs while online)
+any command; returns the reply
+console line · backup
+talk as a named bot (shows on the Chat page)
+ai (a small model on this PC, via Ollama)
+store (kept across restarts)
+Give the whole path, like E:\ or C:\Users\you\OneDrive.
+4 GB is enough for up to 10 friends at this view distance. Java grows to its limit and keeps it, so a lower limit leaves more for your own game.
+playit's free plan has no tunnel type for {0}; its custom TCP/UDP tunnels need playit Premium.
+Friends join with "Join Multiplayer Game" and the address. Other settings are in Pal\Saved\Config\WindowsServer\PalWorldSettings.ini (Files page).
+It needs about 12 GB of free memory and 15 GB of disk. Rust has no join password, so anyone with the address can come in. Friends press F1 in the game and type client.connect and the address. Map size is in server\hostpilot\cfg\server.cfg (Files page).
+enshrouded_server.json in the server folder isn't valid JSON. Fix it, or delete it and HostPilot writes a new one.
+serverconfig.xml is missing. Update the game from its Settings page.
+serverconfig.xml is empty.
+ollama.com sent something that isn't an installer. Try again in a minute.
+general game-logic speedups
+pre-generate the world ahead of players
+fewer far-away mob updates
+network-compression-threshold → 256 (compress bigger packets)
+!sethome and !home
+!restartsoon (owners) counts down in chat, then restarts.
+!tpa: teleport to a friend
+!warp: named places
+!daily gives a reward once a day, bigger the more days in a row.
+!report to the owner
+Use the folder's full path, like C:\Users\you\Documents\Autopilot\run-bot.
+That folder doesn't exist. Paste its full path, like C:\Users\you\OneDrive\Minecraft.
+usercache.json isn't valid JSON, so player IDs can't be matched. Start and stop the server once to rebuild it, then try again.
+{0} GB
+{0} MB
+{0} KB
+Add mods
+Add plugins
++ Add mods
++ Add plugins

@@ -1,4 +1,4 @@
-import { html, useState, useEffect, useRef } from './vendor/preact-htm.js';
+import { html, useState, useEffect, useRef, say } from './words.js';
 import { api } from './api.js';
 import { Icon } from './icons.js';
 import { Backdrop, ask } from './ui.js';
@@ -45,7 +45,7 @@ export function ScriptsTab({ server }) {
     } catch (e) { setErr(e.message); }
   };
   const create = async t => {
-    let name = prompt('Name for the script:', t.title.toLowerCase().replace(/[^a-z0-9 _-]/g, '').trim().replace(/\s+/g, '-'));
+    let name = prompt(say('Name for the script:'), t.title.toLowerCase().replace(/[^a-z0-9 _-]/g, '').trim().replace(/\s+/g, '-'));
     if (!name) return;
     if (!name.endsWith('.js')) name += '.js';
     setGallery(false);
@@ -225,6 +225,6 @@ function Docs() {
     <p class="sub">Scripts are JavaScript. They run safely inside HostPilot (no access to your files or PC), and every call is time-limited.
       Pick a script on the left, or press <b>New</b> for ready-made ones.</p>
     ${API.map(([title, rows]) => html`<div class="docs-group"><div class="side-label" style="padding:10px 0 4px">${title}</div>
-      ${rows.map(([code, what]) => html`<div class="docs-row"><code>${code}</code><span class="sub">${what}</span></div>`)}</div>`)}
+      ${rows.map(([code, what]) => html`<div class="docs-row"><code translate="no">${code}</code><span class="sub">${what}</span></div>`)}</div>`)}
   </div>`;
 }

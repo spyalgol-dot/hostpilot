@@ -1,4 +1,4 @@
-import { html } from './vendor/preact-htm.js';
+import { html } from './words.js';
 
 // HostPilot's icon set: 24×24, 1.8 stroke, round caps, drawn in currentColor so icons follow the text colour.
 const P = {

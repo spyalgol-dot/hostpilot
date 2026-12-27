@@ -1,4 +1,4 @@
-import { html, useState, useEffect, useMemo } from './vendor/preact-htm.js';
+import { html, useState, useEffect, useMemo, say, locale, dec } from './words.js';
 import { api } from './api.js';
 import { Backdrop, memo, ask } from './ui.js';
 import { Icon } from './icons.js';
@@ -221,7 +221,7 @@ function PlayerDetail({ server, player, live, dispatch, refreshList }) {
   };
   const list = async op => { if (await run({ op })) refreshList(); };
   const restore = async s => {
-    if (!await ask({ title: `Give ${player.name} these items back?`, body: `Their inventory and ender chest become the copy from ${new Date(s.time).toLocaleString()}. What they have now is saved first.`, yes: 'Give them back' })) return;
+    if (!await ask({ title: `Give ${player.name} these items back?`, body: `Their inventory and ender chest become the copy from ${new Date(s.time).toLocaleString(locale)}. What they have now is saved first.`, yes: 'Give them back' })) return;
     try { await api('POST', `/servers/${server.id}/players/${uuid}/restore`, { file: s.file }); setMsg('Restored.'); load(); }
     catch (e) { setErr(e.message); }
   };
@@ -233,7 +233,7 @@ function PlayerDetail({ server, player, live, dispatch, refreshList }) {
   return html`<div class="pdetail">
     <div class="head-row">
       <span class="avatar big">${player.name[0]?.toUpperCase()}</span>
-      <div><h2 style="margin:0">${player.name}</h2>
+      <div><h2 style="margin:0" translate="no">${player.name}</h2>
         <div class="sub">${online ? html`<span style="color:var(--accent)">● Online</span> · ${info.gamemode}${info.ping != null ? ` · ${info.ping} ms` : ''}` : 'Offline'}
           ${player.op ? ' · op' : ''}${isOwner ? ' · owner' : ''}${player.banned ? ' · banned' : ''}</div></div>
     </div>
@@ -252,9 +252,9 @@ function PlayerDetail({ server, player, live, dispatch, refreshList }) {
         ${['survival', 'creative', 'adventure', 'spectator'].map(m => html`<option value=${m}>${m}</option>`)}</select>
       <select class="btn" value="" onChange=${e => { const t = e.target.value; e.target.value = ''; if (t) run({ op: 'tpTo', target: t }, 'Teleported.'); }} aria-label="Teleport to player">
         <option value="">Teleport to…</option>
-        ${live.players?.filter(p => p.uuid !== uuid).map(p => html`<option value=${p.uuid}>${p.name}</option>`)}</select>
-      <button class="btn" onClick=${() => { const xp = prompt('Set XP level to:', info.xpLevel); if (xp !== null && !isNaN(+xp)) run({ op: 'xp', level: +xp }, 'XP set.'); }}>Set level</button>
-      <button class="btn danger" onClick=${() => { const r = prompt(`Kick ${player.name}? Reason:`, 'Kicked by the server owner.'); if (r !== null) run({ op: 'kick', reason: r }, 'Kicked.'); }}>Kick</button>
+        ${live.players?.filter(p => p.uuid !== uuid).map(p => html`<option value=${p.uuid} translate="no">${p.name}</option>`)}</select>
+      <button class="btn" onClick=${() => { const xp = prompt(say('Set XP level to:'), info.xpLevel); if (xp !== null && !isNaN(+xp)) run({ op: 'xp', level: +xp }, 'XP set.'); }}>Set level</button>
+      <button class="btn danger" onClick=${() => { const r = prompt(say(`Kick ${player.name}? Reason:`), 'Kicked by the server owner.'); if (r !== null) run({ op: 'kick', reason: r }, 'Kicked.'); }}>Kick</button>
     </div>`}
     <div class="row" style="margin-top:8px">
       ${!server.fromConsole && html`<button class="btn" onClick=${toggleOwner}>${isOwner ? 'Remove owner' : 'Make owner'}</button>`}
@@ -277,7 +277,7 @@ function PlayerDetail({ server, player, live, dispatch, refreshList }) {
       ${inv && canEdit && html`<p class="sub" style="margin:10px 0 0">Drag items between slots (including into the ender chest). Click one to change or remove it.</p>`}
       ${selItem && canEdit && html`<div class="row selbar">
         <b>${selItem.name}</b>${selItem.count > 1 ? ` ×${selItem.count}` : ''}<span class="spacer"></span>
-        <button class="btn" onClick=${() => { const n = prompt('How many?', selItem.count); if (n && +n >= 1 && +n <= 99) setSlot(sel.where, sel.slot, { ...selItem.raw, count: +n }); }}>Change count</button>
+        <button class="btn" onClick=${() => { const n = prompt(say('How many?'), selItem.count); if (n && +n >= 1 && +n <= 99) setSlot(sel.where, sel.slot, { ...selItem.raw, count: +n }); }}>Change count</button>
         <button class="btn danger" onClick=${() => { setSlot(sel.where, sel.slot, null); setSel(null); }}>Remove</button>
       </div>`}
     </div>
@@ -287,7 +287,7 @@ function PlayerDetail({ server, player, live, dispatch, refreshList }) {
       <div class="chip"><span>Deaths</span><b>${stats.deaths}</b></div>
       <div class="chip"><span>Mobs killed</span><b>${stats.mobKills}</b></div>
       <div class="chip"><span>Players killed</span><b>${stats.playerKills}</b></div>
-      <div class="chip"><span>Travelled</span><b>${(stats.distanceCm / 100000).toFixed(1)} km</b></div>
+      <div class="chip"><span>Travelled</span><b>${dec(stats.distanceCm / 100000, 1)} km</b></div>
       <div class="chip"><span>Blocks mined</span><b>${stats.blocksMined}</b></div>
       <div class="chip"><span>Jumps</span><b>${stats.jumps}</b></div>
     </div></div>`}
@@ -297,7 +297,7 @@ function PlayerDetail({ server, player, live, dispatch, refreshList }) {
       ${detail?.snapshots?.length === 0 && html`<p class="sub">None yet.</p>`}
       ${detail?.snapshots?.slice(0, 15).map(s => html`<div class="list-item">
         <div class="grow"><b>${{ death: '💀 Died', leave: 'Left', auto: 'Auto', 'before-restore': 'Before a restore' }[s.reason] || s.reason}</b>
-          <div class="sub">${new Date(s.time).toLocaleString()} · ${s.items} stacks${s.note ? ` · ${s.note}` : ''}</div></div>
+          <div class="sub">${new Date(s.time).toLocaleString(locale)} · ${s.items} stacks${s.note ? ` · ${s.note}` : ''}</div></div>
         <button class="btn" onClick=${() => api('GET', `/servers/${server.id}/players/${uuid}/snapshots/${s.file}`).then(data => setPreview({ s, data })).catch(e => setErr(e.message))}>View</button>
         ${canEdit && html`<button class="btn" onClick=${() => restore(s)}>Restore</button>`}
       </div>`)}
@@ -305,7 +305,7 @@ function PlayerDetail({ server, player, live, dispatch, refreshList }) {
 
     ${give && html`<${GivePicker} server=${server} mc=${mc} onGive=${giveItem} onClose=${() => setGive(false)} />`}
     ${preview && html`<${Backdrop} onClose=${() => setPreview(null)}>
-      <div class="modal wide" role="dialog"><h2>${new Date(preview.s.time).toLocaleString()}</h2>
+      <div class="modal wide" role="dialog"><h2>${new Date(preview.s.time).toLocaleString(locale)}</h2>
         <${Inventory} mc=${mc} inv=${preview.data.inv} ender=${preview.data.ender} readOnly=${true} />
         <div class="foot"><button class="btn ghost" onClick=${() => setPreview(null)}>Close</button>
           ${canEdit && html`<button class="btn primary" onClick=${() => { restore(preview.s); setPreview(null); }}>Restore this</button>`}</div>
@@ -364,7 +364,7 @@ const PlayerList = memo(function PlayerList({ list, online, selected, onPick }) 
       const info = online.get(p.uuid);
       return html`<button key=${p.uuid} class=${`prow ${p.uuid === selected ? 'active' : ''}`} onClick=${() => onPick(p.uuid)}>
         <span class="avatar">${p.name[0]?.toUpperCase()}</span>
-        <span class="grow"><div>${p.name}${p.owner ? ' ★' : ''}</div>
+        <span class="grow"><div translate="no">${p.name}${p.owner ? ' ★' : ''}</div>
           <div class="meta">${info ? html`<span style="color:var(--accent)">online</span>${info.ping != null ? ` · ${info.ping} ms` : ''}${p.relayed ? html` · <span style="color:var(--warn)">relayed</span>` : ''}` : 'offline'}</div></span>
       </button>`;
     })}

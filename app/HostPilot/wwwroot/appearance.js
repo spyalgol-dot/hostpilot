@@ -1,4 +1,4 @@
-import { html } from './vendor/preact-htm.js';
+import { html, LANGUAGES, pickedLanguage, pickLanguage } from './words.js';
 import { Icon } from './icons.js';
 import { THEMES, useTheme } from './ui.js';
 import { PageHead } from './lib.js';
@@ -17,7 +17,9 @@ const Preview = ({ sw: [bg, surface, accent], dark }) => {
 
 export function AppearancePage() {
   const [id, setTheme] = useTheme();
-  return html`<${PageHead} icon="palette" title="Appearance" text="Pick a look. It changes at once, and your phone follows its own dark or light setting." />
+  return html`<${PageHead} icon="palette" title="Appearance" text="Pick a look and a language. Your phone follows its own settings." />
+    <label class="field look-lang"><span>Language</span><select value=${pickedLanguage()} onChange=${e => pickLanguage(e.target.value)}>
+      <option value="auto">Same as this computer</option>${LANGUAGES.map(([code, own]) => html`<option key=${code} value=${code} lang=${code} translate="no">${own}</option>`)}</select></label>
     ${GROUPS.map(([name, is]) => html`<h2 class="home-title">${name}</h2><div class="theme-grid" role="group" aria-label=${name}>${THEMES.filter(is).map(t => html`
       <button key=${t.id} class=${`theme-card ${t.id === id ? 'on' : ''}`} aria-pressed=${t.id === id} onClick=${() => setTheme(t.id)}>
         <${Preview} sw=${t.sw} dark=${t.dark} /><span class="theme-name"><b>${t.name}</b><small>${t.note}</small></span>${t.id === id && html`<${Icon} name="check" size=${17} />`}</button>`)}</div>`)}`;

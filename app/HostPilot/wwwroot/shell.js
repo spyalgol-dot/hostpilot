@@ -1,4 +1,4 @@
-import { html, useState, useEffect, useRef, useCallback } from './vendor/preact-htm.js';
+import { html, useState, useEffect, useRef, useCallback } from './words.js';
 import { api } from './api.js';
 import { copyText } from './pc.js';
 import { Icon } from './icons.js';
@@ -147,7 +147,7 @@ export function Power({ server }) {
 function ServerMenu({ server, tab, unread, update, onTab, onOpen }) {
   return html`
     <div class="side-top">
-      <div class="side-server"><${SrvIcon} server=${server} big /><div class="grow"><b title=${server.name}>${server.name}</b><small>${kindName(server)}</small></div></div>
+      <div class="side-server"><${SrvIcon} server=${server} big /><div class="grow"><b title=${server.name} translate="no">${server.name}</b><small>${kindName(server)}</small></div></div>
       <div class="side-state"><span class=${`status ${server.state}`}><span class="status-dot"></span>${STATE_TEXT[server.state] || server.state}</span>
         ${isMc(server) && server.state === 'running' && html`<span class="sub">${server.players.length} of ${server.maxPlayers} playing</span>`}</div>
       <div class="side-power"><${Power} server=${server} /></div>

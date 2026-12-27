@@ -1,4 +1,4 @@
-import { html, useState, useEffect } from './vendor/preact-htm.js';
+import { html, useState, useEffect } from './words.js';
 import { api } from './api.js';
 import { Backdrop } from './ui.js';
 
@@ -54,7 +54,7 @@ function ChangeDialog({ server, look, to, onJob, onClose }) {
     <div class="modal" role="dialog" aria-label="Change the Minecraft version">
       <h2>${to === look.now ? `Newest ${look.type} build for ${to}` : `Minecraft ${look.now} to ${to}`}</h2>
       ${!addons ? html`<p class="sub">Checking your ${what}s…</p>` : html`
-        ${fine.length > 0 && html`<p>${n(fine.length)} ${fine.length === 1 ? 'is' : 'are'} ready for ${to}.</p>`}
+        ${fine.length > 0 && html`<p>${fine.length === 1 ? `${n(1)} is ready for ${to}.` : `${n(fine.length)} are ready for ${to}.`}</p>`}
         ${doubtful.length > 0 && html`<p>${n(doubtful.length)} ${doubtful.length === 1 ? 'isn\'t' : 'aren\'t'}. ${what === 'mod'
           ? 'A mod for another version usually stops the server, so these are switched off. Things in the world that come from them disappear.'
           : 'Plugins usually keep working on newer versions, so these stay on.'}</p>

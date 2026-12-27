@@ -1,9 +1,9 @@
-import { html, Component } from './vendor/preact-htm.js';
+import { html, Component, dec } from './words.js';
 import { Icon } from './icons.js';
 
 // Small things several screens share: names, sizes, a server's picture, the memory slider.
 
-export const fmtGb = mb => `${(mb / 1024).toFixed(mb % 1024 ? 1 : 0)} GB`;
+export const fmtGb = mb => `${dec(mb / 1024, mb % 1024 ? 1 : 0)} GB`;
 export const isMc = s => !s.game || s.game === 'minecraft';
 export const loaderName = l => ({ fabric: 'Fabric', forge: 'Forge', neoforge: 'NeoForge', quilt: 'Quilt', paper: 'Paper', purpur: 'Purpur', spigot: 'Spigot', craftbukkit: 'CraftBukkit', vanilla: 'Vanilla' }[l] || l);
 export const kindName = s => isMc(s) ? `${loaderName(s.loader)} ${s.mcVersion}` : s.gameName;

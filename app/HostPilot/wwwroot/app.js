@@ -1,4 +1,4 @@
-import { html, render, useState, useEffect, useRef, useReducer, useMemo, useCallback } from './vendor/preact-htm.js';
+import { html, render, useState, useEffect, useRef, useReducer, useMemo, useCallback, locale } from './words.js';
 import { api } from './api.js';
 import { loadPc } from './pc.js';
 import { Icon } from './icons.js';
@@ -229,7 +229,7 @@ function Corner({ jobs, dispatch }) {
 
 // ---------- app ----------
 
-const byName = new Intl.Collator(); // same order as localeCompare, without building a collator per comparison
+const byName = new Intl.Collator(locale); // same order as localeCompare, without building a collator per comparison
 const isPage = k => PAGES.some(([p]) => p === k);
 
 /** Where the window is lives in the address (#home, #setup, #<server>/<page>), so a reload lands on the same page. */

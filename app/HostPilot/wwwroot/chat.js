@@ -1,14 +1,14 @@
-import { html, useState, useEffect, useRef, useMemo } from './vendor/preact-htm.js';
+import { html, useState, useEffect, useRef, useMemo, locale } from './words.js';
 import { api } from './api.js';
 import { Icon } from './icons.js';
 
 const hue = name => [...(name || '?')].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 360, 7);
-const time = t => new Date(t).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+const time = t => new Date(t).toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' });
 const dayKey = t => new Date(t).toDateString();
 const dayLabel = t => {
   const d = new Date(t), today = new Date(), y = new Date(Date.now() - 86400000);
   return d.toDateString() === today.toDateString() ? 'Today' : d.toDateString() === y.toDateString() ? 'Yesterday'
-    : d.toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long' });
+    : d.toLocaleDateString(locale, { weekday: 'long', day: 'numeric', month: 'long' });
 };
 const FILTERS = [['all', 'All'], ['chat', 'Chat'], ['whisper', 'Whispers'], ['commands', 'Commands']];
 const isMessage = l => l.kind === 'chat' || l.kind === 'whisper' || l.kind === 'command' || l.kind === 'host' || l.kind === 'bot' || l.kind === 'discord';
@@ -112,21 +112,21 @@ function Line({ l, follows, onName }) {
       <span>${l.kind === 'death' ? l.text || `${l.name} died` : `${l.name} ${l.kind === 'join' ? 'joined' : 'left'}`}</span><time>${time(l.time)}</time></div>`;
   if (l.kind === 'host')
     return html`<div class=${`msg mine ${follows ? 'follows' : ''}`}><div class="bubble">
-      ${!follows && html`<div class="msg-head"><b>Host${l.to ? ` → ${l.to}` : ''}</b><time>${time(l.time)}</time></div>`}${l.text}</div></div>`;
+      ${!follows && html`<div class="msg-head"><b>Host${l.to ? ` → ${l.to}` : ''}</b><time>${time(l.time)}</time></div>`}<span translate="no">${l.text}</span></div></div>`;
   if (l.kind === 'bot' || l.kind === 'discord') // a script talking (the AI chat bot) or someone in Discord: not a player, so no whisper button
     return html`<div class=${`msg bot ${follows ? 'follows' : ''}`}>
       ${follows ? html`<time class="msg-side-time">${time(l.time)}</time>` : html`<span class="avatar small bot-avatar"><${Icon} name=${l.kind === 'bot' ? 'bolt' : 'chat'} size=${14} /></span>`}
-      <div class="bubble">${!follows && html`<div class="msg-head"><b>${l.name}</b><span class="whisper-tag bot-tag">${l.kind === 'bot' ? 'bot' : 'Discord'}</span><time>${time(l.time)}</time></div>`}${l.text}</div>
+      <div class="bubble">${!follows && html`<div class="msg-head"><b translate="no">${l.name}</b><span class="whisper-tag bot-tag">${l.kind === 'bot' ? 'bot' : 'Discord'}</span><time>${time(l.time)}</time></div>`}<span translate="no">${l.text}</span></div>
     </div>`;
   return html`<div class=${`msg ${l.kind} ${follows ? 'follows' : ''}`}>
     ${follows ? html`<time class="msg-side-time">${time(l.time)}</time>`
       : html`<button class="avatar small" style=${`--h:${hue(l.name)}`} title=${`Whisper ${l.name}`} onClick=${() => onName(l.name)}>${l.name?.[0]?.toUpperCase()}</button>`}
     <div class="bubble">
       ${!follows && html`<div class="msg-head">
-        <button class="name-btn" onClick=${() => onName(l.name)} title=${`Whisper ${l.name}`}>${l.name}</button>
+        <button class="name-btn" onClick=${() => onName(l.name)} title=${`Whisper ${l.name}`} translate="no">${l.name}</button>
         ${l.kind === 'whisper' && html`<span class="whisper-tag"><${Icon} name="lock" size=${11} /> to ${l.to}</span>`}
         ${l.kind === 'command' && html`<span class="whisper-tag">command</span>`}
         <time>${time(l.time)}</time></div>`}
-      ${l.kind === 'command' ? html`<code>/${l.text}</code>` : l.text}</div>
+      ${l.kind === 'command' ? html`<code translate="no">/${l.text}</code>` : html`<span translate="no">${l.text}</span>`}</div>
   </div>`;
 }

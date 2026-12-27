@@ -1,0 +1,357 @@
+# Texts build/texts.mjs finds that nobody has to translate: commands, search words, names and what other programs say.
+{0} · HostPilot
+run launch on
+off shut down
+save copy
+share join address link page
+change option
+switch go server open
+create make modpack custom game
+shared world host join code sync drive
+help ai question how why fix chat
+servers all start
+mobile remote access admin moderator role share qr
+ai player
+install free ai ollama bot tailscale java steamcmd missing
+theme colour color dark light
+version upgrade
+bug error broken feedback github log
+colour color look appearance {0}
+dark light windows system automatic follow
+E:\HostPilot backups
+Discord
+({0}× recently)
+time set day
+time set night
+weather clear
+tick query
+https://discord.com/api/webhooks/…
+name.ply.gg:12345
+Tailscale
+name.joinmc.link or 147.185.221.1:12345
+Radmin VPN
+Fabric
+Forge
+Quilt
+Paper
+Purpur
+Spigot
+Vanilla
+Modrinth
+Hangar
+https://…
+Aternos
+D:\Downloads\my-server
+Minecraft
+UDP
+TCP
+Logs\server.log
+Like 376030
+D:\Servers\MyGame
+Friends SMP
+say {0}
+CPU
+<0></0><1></1><2></2>{0} ms
+Esc
+M9 11.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM2.5 20a6.5 6.5 0 0 1 13 0M16 4.6a3.5 3.5 0 0 1 0 6.8M18 14.2a6.5 6.5 0 0 1 3.5 5.8
+M4 5h16v11H9l-5 4zM8 9.5h8M8 12.5h5
+M4 12L20 4l-5 16-3-6zM12 14l8-10
+HostPilot
+{0} km
+· {0} ms
+name rename
+motd message server list
+icon picture image
+skins first tlauncher official
+skins mineskin key
+memory ram
+restart automatically crash
+sleep nobody online
+hide owners commands
+bot channel messages
+update minecraft
+copy duplicate
+java arguments jvm
+java path
+{0} server.properties
+delete remove server
+restart crash
+program command line ports log save folder
+update patch
+C:\Users\you\Documents\Autopilot\run-bot
+playit.gg
+G:\My Drive
+Endpoint
+Ctrl K
+Ember
+Obsidian
+Midnight
+Moss
+Dusk
+Latte
+Linen
+Sky
+chunky center 0 0
+chunky radius {0}
+chunky start
+chunky pause
+chunky continue
+{0}region
+difficulty {0}
+defaultgamemode {0}
+kick {0}
+whitelist add {0}
+weather {0}
+time set {0}
+help gamerule
+gamerule {0} {1}
+(?: (?:my|the|this|it|our))*(?: minecraft)?(?: server)?
+(?:start|boot|launch|turn on|open)(?: up)?{0}(?: up| on| again)?(?: now)?
+(?:stop|shut down|shutdown|turn off|close)(?: down)?{0}(?: down| off)?(?: now)?
+(?:restart|reboot){0}(?: now)?
+(?:(?:make|create|take|do)(?: me)? a |)back ?up{0}(?: world)?(?: (?:of|for){1}(?: world)?)?(?: now)?
+(?:make|set){0}(?: on| to)? (peaceful|easy|hard)(?: mode)?
+(?:turn|switch) (on|off) (?:the )?(.+)
+(?:turn|switch|set) (?:the )?(.+?)(?: to)? (on|off)
+(enable|allow|disable|disallow) (?:the )?(.+)
+(?:make it|set (?:the )?weather(?: to)?) (sunny|clear|rain|rainy|thunder|storm)
+(?:stop|clear) (?:the )?(?:rain|storm|weather)
+(?:make it|set (?:the )?time(?: to)?) (day|noon|night|midnight)(?:time)?
+(?:say|announce|broadcast|tell (?:everyone|everybody|all players|the players))(?: that)?:? (.+)
+(?:install|add|get|download)(?: me)?(?: the)? (.+?) (?:mod|plugin)
+Offer to do something on the user's server. Only when the user asks for it to be done, never for a question. The user confirms it first.
+What to do
+For setting: one of {0}. For kick and whitelist_add: the player. For add: the mod or plugin.
+For setting: the new value (on or off, a number, or a word). memory: like 6 GB. sleep_after: minutes. backup_every: hours. restart_daily: like 05:00. say: the message. weather: clear, rain or thunder. time: day, noon, night or midnight.
+HostPilot backups
+SELECT b.time, u.user, w.world, b.x, b.y, b.z, CASE WHEN b.action = 3 THEN e.entity ELSE m.material END, b.action, b.rolled_back, 1 FROM co_block b LEFT JOIN co_user u ON u.id = b.user LEFT JOIN co_world w ON w.id = b.wid LEFT JOIN co_material_map m ON m.id = b.type LEFT JOIN co_entity_map e ON e.id = b.type WHERE b.time >= ?1 AND b.action IN (0, 1, 3) ORDER BY b.rowid DESC LIMIT ?2
+SELECT c.time, u.user, w.world, c.x, c.y, c.z, m.material, c.action, c.rolled_back, c.amount FROM co_container c LEFT JOIN co_user u ON u.id = c.user LEFT JOIN co_world w ON w.id = c.wid LEFT JOIN co_material_map m ON m.id = c.type WHERE c.time >= ?1 AND c.action IN (0, 1) ORDER BY c.rowid DESC LIMIT ?2
+SELECT a.time, p.player_name, s.name, w.identifier, a.x, a.y, a.z, i.action_identifier, o.identifier, q.identifier, a.rolled_back FROM actions a JOIN ActionIdentifiers i ON i.id = a.action_id LEFT JOIN players p ON p.id = a.player_id LEFT JOIN sources s ON s.id = a.source LEFT JOIN worlds w ON w.id = a.world_id LEFT JOIN ObjectIdentifiers o ON o.id = a.object_id LEFT JOIN ObjectIdentifiers q ON q.id = a.old_object_id ORDER BY a.id DESC
+{0} set to {1}
+paper purpur
+fabric neoforge forge
+paper purpur fabric
+HostPilot {0}
+Hamachi
+ZeroTier {0}
+Rcon
+list uuids
+Pos
+Dimension
+Speed
+Slowness
+Haste
+Mining Fatigue
+Strength
+Instant Health
+Instant Damage
+Jump Boost
+Nausea
+Regeneration
+Resistance
+Fire Resistance
+Water Breathing
+Invisibility
+Blindness
+Night Vision
+Hunger
+Weakness
+Poison
+Wither
+Health Boost
+Absorption
+Saturation
+Glowing
+Levitation
+Luck
+Unluck
+Slow Falling
+Conduit Power
+Dolphin's Grace
+Bad Omen
+Hero of the Village
+Darkness
+Id
+data get entity {0} {1}
+{0} tps
+forge tps
+is frozen
+is sprinting
+give {0} {1} {2}
+Gave
+execute in {0} run tp {1} {2} {3} {4}
+Teleported
+tp {0} {1}
+Applied
+{0} set {1} {2} levels
+Set
+gamemode {0} {1}
+effect clear {0}
+kick {0} {1}
+Kicked
+item replace entity {0} {1} with {2} {3}
+replaceitem entity {0} {1} {2} {3}
+Replaced
+Modified
+Summoned
+item replace entity {0} {1} from entity {2} {3}
+time set
+Mod ID: '(?<id>[^']+)', Requested by: '(?<by>[^']+)', Expected range: '[^']*', Actual version: '(?<has>[^']*)'
+phones and consoles
+voice chat
+live map
+Identifier
+Slot
+Damage
+Enchantments
+Items
+Curse of
+Sweeping Edge
+Minecraft (Java)
+Minecraft Java
+Valheim
+Dedicated
+Game server connected
+Palworld
+Pal
+Satisfactory
+server API
+reliable messaging
+Enshrouded
+StartGame done
+Terraria
+Project Zomboid
+SERVER STARTED
+Zomboid
+Rust
+server list
+Rust server
+Server startup complete
+Done (
+Release
+No client download for {0}.
+Eclipse Adoptium
+Java
+Microsoft
+Zulu
+Tools
+whitelist reload
+fwhitelist add {0}
+whitelist on
+whitelist off
+{0}kick {1} {2}
+scoreboard objectives remove {0}
+this week
+scoreboard objectives add {0} dummy {1}
+scoreboard objectives setdisplay sidebar {0}
+scoreboard players reset {0} {1}
+scoreboard players set {0} {1} {2}
+The server disconnected.
+The server refused.
+proxy compatible
+Programs
+Ollama
+not exist
+not found
+automodpack config reload
+automodpack invite localhost
+Moved server
+A Minecraft Server
+That file is too big to be a player's.
+Not a Minecraft data file.
+The file ends too early.
+Too deep.
+Unknown kind of value.
+A text is too long.
+A list holds different kinds of values.
+Damaged text.
+OneDrive (work or school)
+Dropbox
+Google Drive
+My Drive
+Drive
+What happened
+(not filled in)
+HostPilot {0} {1}, {2} {3} cores, {4} GB of memory, {5} GB free
+The server
+What HostPilot noted lately
+When HostPilot last closed by itself
+The server's last lines
+Minecraft {0}, {1} {2}
+State: {0}. Memory: {1} MB. Friends join over: {2}
+{0} mods or plugins:
+Something went wrong
+Paste the report here: click in this box and press Ctrl+V.
+set {0} true
+unset {0}
+tellraw {0} {1}
+{0} (line {1})
+title {0} subtitle {1}
+title {0} title {1}
+execute as {0} at {1} run {2}
+tp {0} {1} {2} {3}
+pid reused
+No player was found
+logged in with entity id
+Stopping the server
+joined the game
+left the game
+AWS4-HMAC-SHA256 {0} {1} {2}
+AWS4-HMAC-SHA256 Credential={0}/{1},SignedHeaders={2},Signature={3}
+Authorization
+Unauthorized
+Contents
+Key
+Size
+HostPilot shared worlds
+The server was asleep and is starting now. Join again in about 30 seconds.
+Bad packet length.
+VarInt too long.
+PRAGMA query_only = 1
+unknown error
+Success! App '{0}'
+Update state
+User
+Peer
+Relay
+Self
+no answer
+Nearest DERP
+Windows
+{0} for friends.zip
+Essential Commands
+Universal Graves
+Terralith
+Structory
+Dungeons and Taverns
+Cobblemon
+Microsoft XNA Framework 4.0
+Bearer
+auth token
+Minecraft / TLauncher
+Instances
+Prism
+Server
+ban {0}
+pardon {0}
+Minecraft {0}
+Android
+Windows PC
+Mac OS
+Mac
+Linux
+Linux PC
+op {0}
+deop {0}
+whitelist remove {0}
+Steve
+gamerule {0}
+Update everything on
+Undo the update of
+Minecraft {0} on
+say Scheduled restart in {0} minute{1}.
+mine iron
+guard me
+build a house
+give me bread
+<0>bot {0}</0>: {1}

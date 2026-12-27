@@ -1,4 +1,4 @@
-import { html, useState, useEffect } from './vendor/preact-htm.js';
+import { html, useState, useEffect, locale, dec } from './words.js';
 import { api } from './api.js';
 import { openResult } from './pc.js';
 import { Backdrop, ask } from './ui.js';
@@ -38,7 +38,7 @@ export function BackupCopy({ server, backups, onJob, onChanged }) {
       : !open ? html`<div class="row"><span class="sub grow" style="margin:0">Off. If this PC's disk dies, the world and its backups go with it.</span>
         <button class="btn" onClick=${() => setOpen(true)}>Choose a place</button></div>`
       : html`
-        ${c.places.map(p => html`<div class="list-item"><div class="grow"><b>${p.name}</b><div class="sub" style="overflow-wrap:anywhere">${p.path}</div></div>
+        ${c.places.map(p => html`<div class="list-item"><div class="grow"><b translate="no">${p.name}</b><div class="sub" style="overflow-wrap:anywhere">${p.path}</div></div>
           <button class="btn" disabled=${busy} onClick=${() => save(p.path)}>Use this</button></div>`)}
         ${c.places.length === 0 && html`<small>No cloud folder or other drive found on this PC. Plug in a USB drive, or type a folder.</small>`}
         <div class="row" style="margin-top:8px">
@@ -51,11 +51,11 @@ export function BackupCopy({ server, backups, onJob, onChanged }) {
   </div>`;
 }
 
-const fmtSize = b => b > 1 << 30 ? `${(b / (1 << 30)).toFixed(1)} GB` : b < 1 << 20 ? `${Math.max(1, Math.round(b / 1024))} KB` : `${Math.round(b / (1 << 20))} MB`;
+const fmtSize = b => b > 1 << 30 ? `${dec(b / (1 << 30), 1)} GB` : b < 1 << 20 ? `${Math.max(1, Math.round(b / 1024))} KB` : `${Math.round(b / (1 << 20))} MB`;
 const REASONS = { manual: 'Manual', auto: 'Automatic', scheduled: 'Scheduled', 'before-restore': 'Before a restore', 'before-undo': 'Before an undo', 'before-area': 'Before bringing back an area',
   'before-version': 'Before a version change', 'before-reset-nether': 'Before Nether reset', 'before-reset-end': 'Before End reset', 'before-import': 'Before a world import', 'before-update': 'Before a mod update', 'before-fix': 'Before fixing a crash', 'before-shared': 'Before getting the shared world' };
 const why = b => { const r = b.file.replace(/^\d{8}-\d{6}-/, '').replace(/(-\d+)?\.(zip|hpb)$/, ''); return REASONS[r] || r; };
-const when = b => new Date(b.time).toLocaleString();
+const when = b => new Date(b.time).toLocaleString(locale);
 
 /** How backups are kept: only what changed or whole .zip files, and a password on them. */
 export function BackupKind({ server, config, backups, onSave, onChanged }) {
@@ -127,7 +127,7 @@ export function BackupList({ server, backups, config, stopped, minecraft, job })
     </div>`)}
     ${!all && backups.length > 10 && html`<button class="btn ghost" onClick=${() => setAll(true)}>Show all ${backups.length}</button>`}
     ${dialog?.kind === 'area' && html`<${AreaDialog} b=${dialog.b} onClose=${() => setDialog(null)} onGo=${body => { setDialog(null); job('POST', `${at(dialog.b)}/area`, body, 'Bringing the area back…'); }} />`}
-    ${dialog?.kind === 'server' && html`<${AsServer} name=${`${server.name} ${new Date(dialog.b.time).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}`} onClose=${() => setDialog(null)}
+    ${dialog?.kind === 'server' && html`<${AsServer} name=${`${server.name} ${new Date(dialog.b.time).toLocaleDateString(locale, { day: 'numeric', month: 'short' })}`} onClose=${() => setDialog(null)}
       onGo=${name => { setDialog(null); job('POST', `${at(dialog.b)}/server`, { name }, `Making ${name}…`); }} />`}`;
 }
 
@@ -175,7 +175,7 @@ export function FromBackups({ onStarted, onErr }) {
     setBusy(false);
   };
   if (pick) return html`
-    <p>The newest backup of <b>${pick.server}</b>, from ${when(pick)}.</p>
+    <p>The newest backup of <b translate="no">${pick.server}</b>, from ${when(pick)}.</p>
     <label class="field"><span>Name for the server here</span><input type="text" value=${name} onInput=${e => setName(e.target.value)} /></label>
     ${pick.locked && html`<label class="field"><span>The password these backups are locked with</span><input type="password" autocomplete="off" value=${password} onInput=${e => setPassword(e.target.value)} /></label>`}
     <div class="row"><button class="btn primary" disabled=${busy || !name.trim() || (pick.locked && !password)} onClick=${() => use(false)}>${busy ? 'Opening…' : 'Make the server'}</button>
@@ -183,7 +183,7 @@ export function FromBackups({ onStarted, onErr }) {
       <button class="btn ghost" onClick=${() => setPick(null)}>Back</button></div>`;
   return html`${list === null && html`<p class="sub" role="status">Looking in your cloud folders and other drives…</p>`}
     ${list?.length === 0 && html`<p class="sub">No HostPilot backups found there. Plug in the drive, or type its folder.</p>`}
-    ${list?.slice(0, 40).map(f => html`<div class="list-item"><div class="grow"><b>${f.server}</b> ${f.locked && html`<span class="badge">locked</span>`}
+    ${list?.slice(0, 40).map(f => html`<div class="list-item"><div class="grow"><b translate="no">${f.server}</b> ${f.locked && html`<span class="badge">locked</span>`}
         <div class="sub" style="overflow-wrap:anywhere">${f.count} backup${f.count === 1 ? '' : 's'} from ${f.pc}, newest ${when(f)}</div></div>
       <button class="btn small" onClick=${() => { setPick(f); setName(f.server); setPassword(''); }}>Use this</button></div>`)}
     <label class="field"><span>Another folder</span><div class="row"><input type="text" class="grow" placeholder="E:\\HostPilot backups" value=${folder} onInput=${e => setFolder(e.target.value)} onKeyDown=${e => e.key === 'Enter' && folder.trim() && look(folder)} />

@@ -352,6 +352,24 @@ public class ScriptTests : IDisposable
 public class FilesTests
 {
     [Fact]
+    public async Task SavingTheSameFileFromSeveralPlacesOrWhileAScannerReadsItWorks()
+    {
+        var file = Path.Combine(Path.GetTempPath(), $"hp-{Guid.NewGuid():n}.json");
+        try
+        {
+            var texts = Enumerable.Range(0, 8).Select(n => new string((char)('a' + n), 5000 + n)).ToArray();
+            await Task.WhenAll(texts.Select(t => Task.Run(() => { for (var i = 0; i < 20; i++) Files.WriteAtomic(file, t); })));
+            Assert.Contains(File.ReadAllText(file), texts);
+            var reading = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.Read); // Windows refuses to replace it now
+            _ = Task.Delay(200).ContinueWith(_ => reading.Dispose());
+            Files.WriteAtomic(file, "new");
+            Assert.Equal("new", File.ReadAllText(file));
+            Assert.False(File.Exists(file + ".tmp"));
+        }
+        finally { File.Delete(file); }
+    }
+
+    [Fact]
     public void WriteAtomicCreatesMissingFolder() // first run on a fresh PC crashed here (v0.1.1)
     {
         var dir = Path.Combine(Path.GetTempPath(), "hp-test-" + Guid.NewGuid().ToString("N"), "HostPilot");

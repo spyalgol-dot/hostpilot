@@ -1,4 +1,4 @@
-import { html, useState, useEffect } from './vendor/preact-htm.js';
+import { html, useState, useEffect } from './words.js';
 import { api } from './api.js';
 import { Icon } from './icons.js';
 import { Switch } from './ui.js';
@@ -50,7 +50,7 @@ export function BotPage({ servers, onSetup }) {
         <label class="field"><span>Plays on</span>
           <select value=${current?.id || ''} disabled=${!!busy} onChange=${e => pick(e.target.value)}>
             <option value="">Nobody (Bot off)</option>
-            ${mc.map(s => html`<option value=${s.id} disabled=${!s.cracked}>${s.name}${s.cracked ? '' : ' (needs Minecraft accounts)'}</option>`)}
+            ${mc.map(s => html`<option value=${s.id} disabled=${!s.cracked} translate="no">${s.name}${s.cracked ? '' : ' (needs Minecraft accounts)'}</option>`)}
           </select>
           <small>${busy === 'pick' ? 'Working…' : status}</small></label>
         ${current && current.state === 'running' && !current.botPlaying && html`<button class="btn small" disabled=${!!busy} onClick=${() => pick(current.id)}><${Icon} name="enter" size=${14} /> Bring it back</button>`}
@@ -60,7 +60,7 @@ export function BotPage({ servers, onSetup }) {
       ${info?.installed && html`
         <details class="conn-more"><summary>What to say to it</summary>
           <p class="sub" style="margin:6px 0">Start with "bot" or "@bot", like <code>bot mine iron</code>. Anything else gets an answer from the AI.</p>
-          <ul>${ORDERS.map(([say, does]) => html`<li><code>bot ${say}</code>: ${does}</li>`)}</ul>
+          <ul>${ORDERS.map(([say, does]) => html`<li><code translate="no">bot ${say}</code>: ${does}</li>`)}</ul>
         </details>
         ${form && html`<details class="conn-more"><summary>Bot settings</summary>
           <label class="field" style="margin-top:8px"><span>AI model</span>

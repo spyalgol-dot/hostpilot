@@ -1,4 +1,4 @@
-import { html, useState, useEffect } from './vendor/preact-htm.js';
+import { html, useState, useEffect } from './words.js';
 import { api } from './api.js';
 import { copyText } from './pc.js';
 import { ask } from './ui.js';
@@ -57,7 +57,7 @@ export function ModSettingsCard({ server }) {
     ${msg && html`<div class="ok" key="ok">${msg}</div>`}
     ${files.length > 0 && html`<label class="field"><span>Which settings</span><select value=${form?.path || ''} onChange=${async e => { const v = e.target.value; e.target.value = form?.path || ''; await open(v); }}>
       <option value="">Choose…</option>
-      ${groups.map(([mod, list]) => html`<optgroup label=${mod}>${list.map(f => html`<option value=${f.path}>${f.name}</option>`)}</optgroup>`)}</select></label>`}
+      ${groups.map(([mod, list]) => html`<optgroup label=${mod}>${list.map(f => html`<option value=${f.path} translate="no">${f.name}</option>`)}</optgroup>`)}</select></label>`}
     ${form && html`<div key=${form.path}>
       ${form.settings.length > 8 && html`<input type="search" placeholder="Find a setting…" value=${q} onInput=${e => setQ(e.target.value)} />`}
       ${form.settings.length === 0 && html`<p class="sub">Nothing in this file fits a form: it holds lists or something of its own.</p>`}

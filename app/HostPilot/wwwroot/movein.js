@@ -1,9 +1,9 @@
-import { html, useState, useEffect, useRef } from './vendor/preact-htm.js';
+import { html, useState, useEffect, useRef, locale, dec } from './words.js';
 import { api, parse } from './api.js';
 import { Backdrop } from './ui.js';
 import { FromBackups } from './backups.js';
 
-const fmtSize = b => b > 1 << 30 ? `${(b / (1 << 30)).toFixed(1)} GB` : `${Math.max(1, Math.round(b / (1 << 20)))} MB`;
+const fmtSize = b => b > 1 << 30 ? `${dec(b / (1 << 30), 1)} GB` : `${Math.max(1, Math.round(b / (1 << 20)))} MB`;
 const TYPES = { fabric: 'Fabric', paper: 'Paper', purpur: 'Purpur', neoforge: 'NeoForge', forge: 'Forge', vanilla: 'Vanilla' };
 const many = (n, one, more = one + 's') => `${n} ${n === 1 ? one : more}`;
 const parts = v => v.split('.').map(Number);
@@ -82,7 +82,7 @@ function Saves({ onPick }) {
     ${saves?.length > 6 && html`<input type="text" placeholder="Search worlds…" value=${q} onInput=${e => setQ(e.target.value)} />`}
     <div class="saves">${shown.slice(0, 40).map(s => html`<div class="save">
       ${s.hasIcon ? html`<img src=${`/api/saves/icon?path=${encodeURIComponent(s.path)}`} alt="" width="40" height="40" />` : html`<span class="save-blank"></span>`}
-      <div class="grow"><b>${s.name}</b><div class="sub">${s.launcher} · played ${new Date(s.played).toLocaleDateString()}</div></div>
+      <div class="grow"><b translate="no">${s.name}</b><div class="sub">${s.launcher} · played ${new Date(s.played).toLocaleDateString(locale)}</div></div>
       <button class="btn small" onClick=${() => onPick(s.path)}>Use this world</button></div>`)}</div>`;
 }
 
@@ -94,7 +94,7 @@ function AutoMcs({ onStarted, onErr }) {
     ${found === null && html`<p class="sub" role="status">Looking…</p>`}
     ${found?.length === 0 && html`<p class="sub">No Auto-MCS servers found on this PC.</p>`}
     ${found?.map(s => html`<div class="list-item">
-      <div class="grow"><b>${s.name}</b>
+      <div class="grow"><b translate="no">${s.name}</b>
         <div class="sub">${TYPES[s.type] || s.type} ${s.version}${s.ramGb ? ` · ${s.ramGb} GB` : ''}
           ${s.type !== 'fabric' && html` <span class="badge">no Bot</span>`}
           ${s.running && html` <span class="badge warn">running in Auto-MCS</span>`}</div></div>

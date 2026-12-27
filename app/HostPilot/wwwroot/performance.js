@@ -1,13 +1,13 @@
-import { html, useState, useEffect } from './vendor/preact-htm.js';
+import { html, useState, useEffect, locale, dec } from './words.js';
 import { api } from './api.js';
 import { Icon } from './icons.js';
 
 const RANGES = [[1, 'Hour'], [24, 'Day'], [168, 'Week'], [720, 'Month']];
 const H = 100; // the charts' own height; the page stretches them
 
-const gb = mb => `${(mb / 1024).toFixed(1)} GB`;
-const clock = t => new Date(t).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-const day = t => new Date(t).toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' });
+const gb = mb => `${dec(mb / 1024, 1)} GB`;
+const clock = t => new Date(t).toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' });
+const day = t => new Date(t).toLocaleDateString(locale, { weekday: 'short', day: 'numeric', month: 'short' });
 const when = (t, hours) => hours <= 24 ? clock(t) : `${day(t)}, ${clock(t)}`;
 const span = min => min < 90 ? `${min} minute${min === 1 ? '' : 's'}` : `${Math.round(min / 60)} hours`;
 
@@ -28,7 +28,7 @@ export function ticks(from, to, hours) {
   const d = new Date(from);
   if (hours <= 1) { d.setSeconds(0, 0); d.setMinutes(Math.ceil((d.getMinutes() + 1) / 15) * 15); for (; d < to; d.setMinutes(d.getMinutes() + 15)) out.push([+d, clock(d)]); }
   else if (hours <= 24) { d.setMinutes(0, 0, 0); d.setHours(Math.ceil((d.getHours() + 1) / 4) * 4); for (; d < to; d.setHours(d.getHours() + 4)) out.push([+d, clock(d)]); }
-  else { const step = hours <= 168 ? 1 : 5; d.setHours(24, 0, 0, 0); for (; d < to; d.setDate(d.getDate() + step)) out.push([+d, new Date(d).toLocaleDateString([], step === 1 ? { weekday: 'short' } : { day: 'numeric', month: 'short' })]); }
+  else { const step = hours <= 168 ? 1 : 5; d.setHours(24, 0, 0, 0); for (; d < to; d.setDate(d.getDate() + step)) out.push([+d, new Date(d).toLocaleDateString(locale, step === 1 ? { weekday: 'short' } : { day: 'numeric', month: 'short' })]); }
   return out;
 }
 

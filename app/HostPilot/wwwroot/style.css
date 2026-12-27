@@ -234,6 +234,7 @@ a.btn { text-decoration: none; color: inherit; }
 .field { display: grid; gap: 6px; margin-bottom: 14px; }
 .field > span { color: var(--text-2); font-size: 13px; font-weight: 550; }
 .field small { color: var(--muted); }
+.look-lang { max-width: 320px; }
 input[type=text], input[type=number], input[type=time], select, textarea {
   background: var(--field); border: 1px solid var(--line-2); border-radius: 10px; padding: 7px 11px; width: 100%; transition: border-color .12s, box-shadow .12s; }
 input:hover, select:hover, textarea:hover { border-color: color-mix(in srgb, var(--line-2) 60%, var(--text) 14%); }

@@ -1,10 +1,10 @@
-import { html, useState, useEffect } from './vendor/preact-htm.js';
+import { html, useState, useEffect, locale, dec } from './words.js';
 import { api } from './api.js';
 import { openResult } from './pc.js';
 import { ModSettingsCard, ModSyncCard } from './modsettings.js';
 import { ask } from './ui.js';
 
-const fmtNum = n => n >= 1e6 ? `${(n / 1e6).toFixed(1)}M` : n >= 1e3 ? `${Math.round(n / 1e3)}k` : `${n}`;
+const fmtNum = n => n >= 1e6 ? `${dec(n / 1e6, 1)}M` : n >= 1e3 ? `${Math.round(n / 1e3)}k` : `${n}`;
 
 /** Modrinth search results with an Install button each (mods or modpacks). */
 const NAMES = { mod: 'mods', modpack: 'modpacks', datapack: 'data packs', resourcepack: 'resource packs' };
@@ -73,7 +73,7 @@ export function PacksCard({ server, onJob }) {
       ${adding === 'data' && html`<div class="warn-note sub">New land only shows where nobody has been yet, so add land packs before you explore.</div>
         <${ModrinthSearch} mc=${server.mcVersion} type="datapack" onPick=${h => job('packs/install', { project: h.project_id }, `Adding ${h.title}…${again}`)} />`}
       ${data.packs.map(p => html`<div class=${`list-item ${p.enabled ? '' : 'off'}`}>
-        <div class="grow"><b>${p.name}</b>${p.about && html`<div class="sub">${p.about}</div>`}</div>
+        <div class="grow"><b translate="no">${p.name}</b>${p.about && html`<div class="sub">${p.about}</div>`}</div>
         <button class="btn" disabled=${running} title=${running ? 'Stop the server first' : ''} onClick=${() => act(() => api('POST', `/servers/${server.id}/packs/${encodeURIComponent(p.file)}/enabled`, { enabled: !p.enabled }), p.enabled ? 'Switched off.' : 'Switched on.')}>${p.enabled ? 'Switch off' : 'Switch on'}</button>
         <button class="btn danger" disabled=${running} title=${running ? 'Stop the server first' : ''} onClick=${async () => await ask({ title: `Remove ${p.name}?`, body: "Things it added to the world can disappear. It's kept with the server's backups.", yes: 'Remove', danger: true })
           && act(() => api('DELETE', `/servers/${server.id}/packs/${encodeURIComponent(p.file)}`), 'Removed (kept in backups).')}>Remove</button>
@@ -146,14 +146,14 @@ export function ModsTab({ server, onJob }) {
     <div class="card">
       <div class="row"><h3 class="grow">Installed (${data.mods.length})</h3>
         ${updates > 0 && html`<button class="btn primary" onClick=${() => everything(false)}>Update all (${updates})</button>`}</div>
-      ${data.last && html`<div class="row" style="margin-bottom:8px"><span class="sub grow">${data.last.swaps.filter(x => x.old).length} updated on ${new Date(data.last.time).toLocaleString()}.</span>
+      ${data.last && html`<div class="row" style="margin-bottom:8px"><span class="sub grow">${data.last.swaps.filter(x => x.old).length} updated on ${new Date(data.last.time).toLocaleString(locale)}.</span>
         <button class="btn small" onClick=${() => everything(true)}>Undo that update</button></div>`}
       ${data.mods.length === 0 && html`<p class="sub">No ${what} yet.</p>`}
       ${data.mods.map(m => {
         const info = data.info[m.file];
         return html`<div class=${`list-item ${m.enabled ? '' : 'off'}`}>
           ${info?.icon ? html`<img src=${info.icon} width="32" height="32" alt="" loading="lazy" />` : html`<span class="avatar">${m.name[0]}</span>`}
-          <div class="grow"><b>${m.name}</b> <span class="sub">${m.version || ''}</span>
+          <div class="grow"><b translate="no">${m.name}</b> <span class="sub">${m.version || ''}</span>
             <div class="sub">${m.file}</div>
             ${clientOnly(m) && html`<span class="badge warn" title="It only changes the game screen, so on a server it just uses memory.">client-only: does nothing on a server</span>`}
             ${m.id === 'hostpilot-link' && html`<span class="badge">HostPilot's own: keeps the Players page live</span>`}

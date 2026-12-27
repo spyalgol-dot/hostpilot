@@ -1,4 +1,4 @@
-import { html, useState, useEffect } from './vendor/preact-htm.js';
+import { html, useState, useEffect } from './words.js';
 import { api } from './api.js';
 import { Icon } from './icons.js';
 import { memo } from './ui.js';
@@ -27,7 +27,7 @@ const ServerCard = memo(function ServerCard({ s, perf, unread, onOpen, onInvite 
   return html`<article class=${`home-server ${s.state}`}>
     <button class="home-open" aria-label=${`Open ${s.name}`} onClick=${() => onOpen(s.id)}>
       <${SrvIcon} server=${s} big />
-      <span class="grow"><b>${s.name}</b><small>${kindName(s)}</small></span>
+      <span class="grow"><b translate="no">${s.name}</b><small>${kindName(s)}</small></span>
       <span class=${`status ${s.state}`}><span class="status-dot"></span>${STATE_TEXT[s.state] || s.state}</span>
     </button>
     <div class="home-facts">
@@ -68,11 +68,11 @@ export function Home({ servers, live, unread, system, missing, onOpen, onInvite,
   const need = todo(servers);
   const names = on.flatMap(s => s.players);
   return html`<header class="page-head home-head"><div class="grow"><h1>${hello()}</h1>
-      <p>${need.length ? `${plural(need.length, 'thing needs', 'things need')} you.` : on.length ? `${plural(on.length, 'server is', 'servers are')} online and nothing needs you.` : 'Nothing is running right now.'}</p></div>
+      <p>${need.length ? (need.length === 1 ? 'One thing needs you.' : `${need.length} things need you.`) : on.length ? (on.length === 1 ? 'One server is online and nothing needs you.' : `${on.length} servers are online and nothing needs you.`) : 'Nothing is running right now.'}</p></div>
       <div class="page-actions"><button class="btn" onClick=${() => onDialog('import')}><${Icon} name="download" size=${15} /> Move a server in</button>
         <button class="btn primary" onClick=${() => onDialog('new')}><${Icon} name="plus" size=${15} /> New server</button></div></header>
     ${need.length > 0 && html`<ul class="todo" aria-label="Needs you">${need.map((t, i) => html`<li key=${`${t.s.id}-${i}`} class=${t.bad ? 'bad' : ''}>
-      <${Icon} name=${t.icon} size=${17} /><span class="grow"><b>${t.s.name}</b> ${t.text}</span>
+      <${Icon} name=${t.icon} size=${17} /><span class="grow"><b translate="no">${t.s.name}</b> ${t.text}</span>
       <button class="btn small" onClick=${() => onOpen(t.s.id, t.tab)}>${t.label}</button></li>`)}</ul>`}
     <div class="sums">
       <div class="sum"><span class="sum-label"><${Icon} name="overview" size=${15} /> Servers online</span><b>${on.length}<small> of ${servers.length}</small></b>

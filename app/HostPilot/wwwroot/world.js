@@ -1,4 +1,4 @@
-import { html, useState, useEffect, useRef } from './vendor/preact-htm.js';
+import { html, useState, useEffect, useRef, locale } from './words.js';
 import { api } from './api.js';
 import { copyText, openResult } from './pc.js';
 import { Icon } from './icons.js';
@@ -78,7 +78,7 @@ function MapPresetCard({ server, stopped, config, saveCfg, job }) {
   return html`<section class="card"><h3><${Icon} name="restart" /> Fresh map for every game</h3>
     <p class="sub">For minigame maps: save the world while it's ready to play, then get a fresh copy back after every game.</p>
     <div class="row" style="margin-bottom:10px">
-      <span class="grow sub">${savedAt === undefined ? '' : savedAt ? `Saved ${new Date(savedAt).toLocaleString()}.` : 'Nothing saved yet.'}</span>
+      <span class="grow sub">${savedAt === undefined ? '' : savedAt ? `Saved ${new Date(savedAt).toLocaleString(locale)}.` : 'Nothing saved yet.'}</span>
       <button class="btn" disabled=${!stopped} title=${stopped ? '' : 'Stop the server first'}
         onClick=${() => run('save', savedAt && { title: 'Replace the saved map?', body: 'The map as it is now becomes the one you go back to.', yes: 'Replace it' })}>Save this map</button>
       <button class="btn primary" disabled=${!stopped || !savedAt} title=${stopped ? '' : 'Stop the server first'}
@@ -90,7 +90,7 @@ function MapPresetCard({ server, stopped, config, saveCfg, job }) {
 
 const ago = t => {
   const d = (Date.now() - new Date(t)) / 86400000;
-  return d < 1 ? 'today' : d < 2 ? 'yesterday' : d < 30 ? `${Math.floor(d)} days ago` : new Date(t).toLocaleDateString();
+  return d < 1 ? 'today' : d < 2 ? 'yesterday' : d < 30 ? `${Math.floor(d)} days ago` : new Date(t).toLocaleDateString(locale);
 };
 
 /** Bring in a singleplayer world from this PC's launchers, or a .zip someone sent. */
@@ -122,7 +122,7 @@ function ImportWorld({ server, stopped, onAsk }) {
     ${saves?.length === 0 && html`<p class="sub">No singleplayer worlds found on this PC.</p>`}
     <div class="saves">${shown.slice(0, 40).map(s => html`<div class="save">
       ${s.hasIcon ? html`<img src=${`/api/saves/icon?path=${encodeURIComponent(s.path)}`} alt="" width="40" height="40" />` : html`<span class="save-blank"></span>`}
-      <div class="grow"><b>${s.name}</b><div class="sub">${s.launcher} · played ${ago(s.played)}</div></div>
+      <div class="grow"><b translate="no">${s.name}</b><div class="sub">${s.launcher} · played ${ago(s.played)}</div></div>
       <button class="btn small" disabled=${!stopped} onClick=${() => fromSave(s)}>Use this world</button>
     </div>`)}</div>
   </section>`;
@@ -141,16 +141,16 @@ export function CrashBox({ server, onJob }) {
     try { onJob(await api('POST', `/servers/${server.id}/crash/fix`, { file: f.file, install: f.install })); } catch (e) { setErr(e.message); }
   };
   return html`<div class="alert">
-    ${crash.file === 'latest.log' ? 'The server closed' : 'Crash report from'} ${new Date(crash.time).toLocaleString()}${crash.cause ? `: ${crash.cause}` : ''}.
+    ${crash.file === 'latest.log' ? 'The server closed' : 'Crash report from'} ${new Date(crash.time).toLocaleString(locale)}${crash.cause ? `: ${crash.cause}` : ''}.
     ${crash.hint && html`<div>${crash.hint}</div>`}
     ${crash.fixes.slice(0, 3).map((f, i) => html`<div class="row" style="margin:6px 0">
-      <span class="grow">${i === 0 ? 'Likely cause: ' : 'Or: '}<b>${f.name}</b> ${f.why}.</span>
+      <span class="grow">${i === 0 ? 'Likely cause: ' : 'Or: '}<b translate="no">${f.name}</b> ${f.why}.</span>
       <button class="btn small" onClick=${() => fix(f)}>${f.install ? 'Get it and start' : 'Switch it off and start'}</button></div>`)}
     ${err && html`<div class="err" key="err">${err}</div>`}
     <button class="btn ghost small" onClick=${() => setOpen(true)}>View crash report</button>
     <button class="btn ghost small" onClick=${() => askAssistant('crash')}>Explain this crash</button>
     ${open && html`<${Backdrop} onClose=${() => setOpen(false)}>
-      <div class="modal wide" role="dialog"><h2>${crash.file}</h2><pre class="console" style="max-height:60vh">${crash.text}</pre>
+      <div class="modal wide" role="dialog"><h2>${crash.file}</h2><pre class="console" style="max-height:60vh" translate="no">${crash.text}</pre>
         <div class="foot"><button class="btn" onClick=${() => copyText(crash.text)}>Copy</button>
           <button class="btn ghost" onClick=${() => setOpen(false)}>Close</button></div></div><//>`}
   </div>`;
