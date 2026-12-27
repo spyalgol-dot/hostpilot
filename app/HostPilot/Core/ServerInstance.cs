@@ -78,6 +78,8 @@ public sealed partial class ServerInstance
     string PidFile => Path.Combine(Dir, ".hostpilot.pid");
     /// <summary>There while the server is meant to be on. Still there when HostPilot opens: the PC went down with it.</summary>
     string OnMark => Path.Combine(Dir, ".hostpilot", "was-on");
+    /// <summary>HostPilot started it only to see whether it works (SafeChange), and handles a crash itself.</summary>
+    internal bool Trying { get; set; }
     /// <summary>Windows is shutting down: servers that stop now were on, and none restarts.</summary>
     internal static volatile bool PcEnding;
 
@@ -466,11 +468,11 @@ public sealed partial class ServerInstance
                 Error = $"The server stopped unexpectedly (exit code {code?.ToString() ?? "?"}).";
                 _crashes.RemoveAll(t => DateTime.UtcNow - t > TimeSpan.FromMinutes(10));
                 _crashes.Add(DateTime.UtcNow);
-                restart = Config.AutoRestart && _crashes.Count <= 3 && !PcEnding;
+                restart = Config.AutoRestart && _crashes.Count <= 3 && !PcEnding && !Trying;
             }
             var pcWentDown = PcEnding || !_stopRequested && EndedByWindows(code);
             if (!restart && !pcWentDown) MarkOn(false);
-            if (State == ServerState.Crashed && !pcWentDown) Notices.Crashed(this, restart);
+            if (State == ServerState.Crashed && !pcWentDown && !Trying) Notices.Crashed(this, restart);
         }
         AppendLog([$"[HostPilot] {(State == ServerState.Crashed ? Error : "Server stopped.")}"]);
         if (BotPlayer.ServerId == Id) BotPlayer.Stop(); // it comes back when the server runs again and someone joins

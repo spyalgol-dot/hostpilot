@@ -11,8 +11,8 @@ public sealed class ScheduledTask
     public string? Command { get; set; }
 }
 
-/// <summary>Scheduled jobs, automatic backups, crash reports and Discord messages.</summary>
-public static partial class Upkeep
+/// <summary>Scheduled jobs, automatic backups and Discord messages.</summary>
+public static class Upkeep
 {
     /// <summary>Runs once a minute per server.</summary>
     public static async Task MinuteAsync(ServerInstance s, DateTime now)
@@ -57,28 +57,6 @@ public static partial class Upkeep
             }
         }
     }
-
-    /// <summary>The newest crash report and the mods Fabric suspects.</summary>
-    public static object? LatestCrash(ServerInstance s)
-    {
-        var dir = Path.Combine(s.Dir, "crash-reports");
-        var file = Directory.Exists(dir) ? Directory.GetFiles(dir, "*.txt").OrderDescending().FirstOrDefault() : null;
-        if (file == null) return null;
-        var text = File.ReadAllText(file);
-        var suspects = SuspectRegex().Match(text) is { Success: true } m ? m.Groups[1].Value.Trim() : null;
-        var cause = text.Split('\n').FirstOrDefault(l => l.StartsWith("Description:"))?["Description:".Length..].Trim();
-        return new
-        {
-            file = Path.GetFileName(file),
-            time = File.GetLastWriteTime(file),
-            cause,
-            suspects = suspects is null or "None" ? null : suspects,
-            text = text.Length > 60_000 ? text[..60_000] : text,
-        };
-    }
-
-    [GeneratedRegex(@"Suspected Mods?:\s*(.+)")]
-    private static partial Regex SuspectRegex();
 
     // ---------- Discord ----------
 

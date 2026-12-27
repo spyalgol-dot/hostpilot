@@ -911,7 +911,7 @@ function ServerView({ server, lines, logBase, system, live, hist, chat, pcmds, u
       </div>
       ${(err || server.error) && html`<div class="alert">${err || server.error}</div>`}
       <${SharedAlert} server=${server} goto=${setTab} />
-      <${CrashBox} server=${server} />
+      <${CrashBox} server=${server} onJob=${onJob} />
     </header>
     <nav class="tabs" role="tablist" aria-label="Server sections">
       ${tabs.map(([k, label, icon]) =>

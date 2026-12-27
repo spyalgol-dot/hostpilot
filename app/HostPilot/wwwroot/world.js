@@ -5,7 +5,7 @@ import { BackupCopy, whereIs } from './backups.js';
 import { SharedCard, SendCard } from './shared.js';
 
 const fmtSize = b => b > 1 << 30 ? `${(b / (1 << 30)).toFixed(1)} GB` : `${Math.max(1, Math.round(b / (1 << 20)))} MB`;
-const REASONS = { manual: 'Manual', auto: 'Automatic', scheduled: 'Scheduled', 'before-restore': 'Before a restore', 'before-reset-nether': 'Before Nether reset', 'before-reset-end': 'Before End reset', 'before-import': 'Before a world import', 'before-shared': 'Before getting the shared world' };
+const REASONS = { manual: 'Manual', auto: 'Automatic', scheduled: 'Scheduled', 'before-restore': 'Before a restore', 'before-reset-nether': 'Before Nether reset', 'before-reset-end': 'Before End reset', 'before-import': 'Before a world import', 'before-update': 'Before a mod update', 'before-fix': 'Before fixing a crash', 'before-shared': 'Before getting the shared world' };
 
 export function WorldTab({ server, lines, onJob }) {
   const [backups, setBackups] = useState(null);
@@ -198,15 +198,25 @@ function ImportWorld({ server, stopped, onAsk }) {
   </div>`;
 }
 
-/** Shown when a server crashed: what broke and which mod Fabric blames. */
-export function CrashBox({ server }) {
+/** Shown when a server crashed: what broke, which mod is to blame, and a button for each thing to try. */
+export function CrashBox({ server, onJob }) {
   const [crash, setCrash] = useState(null);
   const [open, setOpen] = useState(false);
-  useEffect(() => { if (server.state === 'crashed') api('GET', `/servers/${server.id}/crash`).then(setCrash).catch(() => {}); }, [server.state]);
+  const [err, setErr] = useState('');
+  useEffect(() => { setErr(''); if (server.state === 'crashed') api('GET', `/servers/${server.id}/crash`).then(setCrash).catch(() => {}); }, [server.state]);
   if (server.state !== 'crashed' || !crash) return null;
+  const fix = async f => {
+    if (!f.install && !confirm(`Switch ${f.name} off and start the server?\n\nWhile it's off, blocks and items it added disappear from the world. A backup is made first.`)) return;
+    setErr('');
+    try { onJob(await api('POST', `/servers/${server.id}/crash/fix`, { file: f.file, install: f.install })); } catch (e) { setErr(e.message); }
+  };
   return html`<div class="alert">
-    Crash report from ${new Date(crash.time).toLocaleString()}${crash.cause ? `: ${crash.cause}` : ''}.
-    ${crash.suspects && html`<div>Likely cause: <b>${crash.suspects}</b>. Try disabling it on the Mods tab.</div>`}
+    ${crash.file === 'latest.log' ? 'The server closed' : 'Crash report from'} ${new Date(crash.time).toLocaleString()}${crash.cause ? `: ${crash.cause}` : ''}.
+    ${crash.hint && html`<div>${crash.hint}</div>`}
+    ${crash.fixes.slice(0, 3).map((f, i) => html`<div class="row" style="margin:6px 0">
+      <span class="grow">${i === 0 ? 'Likely cause: ' : 'Or: '}<b>${f.name}</b> ${f.why}.</span>
+      <button class="btn small" onClick=${() => fix(f)}>${f.install ? 'Get it and start' : 'Switch it off and start'}</button></div>`)}
+    ${err && html`<div class="err">${err}</div>`}
     <button class="btn ghost small" onClick=${() => setOpen(true)}>View crash report</button>
     <button class="btn ghost small" onClick=${() => dispatchEvent(new CustomEvent('hp-ask', { detail: { about: 'crash' } }))}>Explain this crash</button>
     ${open && html`<${Backdrop} onClose=${() => setOpen(false)}>
