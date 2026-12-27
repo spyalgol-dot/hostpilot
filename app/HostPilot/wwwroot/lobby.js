@@ -1,6 +1,7 @@
 import { html, useState, useEffect } from './words.js';
 import { api } from './api.js';
 import { Icon } from './icons.js';
+import { every } from './live.js';
 import { ask } from './ui.js';
 
 const STATE = { running: 'Online', starting: 'Starting', stopping: 'Stopping', stopped: 'Offline', crashed: 'Crashed', sleeping: 'Sleeping' };
@@ -20,7 +21,7 @@ export function LobbyCard({ server, onJob, onPlayers }) {
   const [draft, setDraft] = useState(null);
   const [err, setErr] = useState('');
   const load = () => api('GET', `/servers/${server.id}/lobby`).then(r => { setL(r); onPlayers?.(r.servers.reduce((n, s) => n + s.players, 0)); }).catch(e => { if (!l) setErr(e.message); });
-  useEffect(() => { load(); const t = setInterval(load, 5000); return () => clearInterval(t); }, [server.id, server.state]);
+  useEffect(() => { load(); return every(5000, load); }, [server.id, server.state]);
   if (!l) return html`<section class="card"><h3><${Icon} name="world" /> Servers in this lobby</h3><p class="sub">${err || 'Loading…'}</p></section>`;
   const all = [...l.servers, ...l.others];
   const now = l.servers.map(s => s.id);

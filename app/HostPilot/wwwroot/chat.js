@@ -1,6 +1,7 @@
-import { html, useState, useEffect, useRef, useMemo, locale } from './words.js';
+import { html, useState, useEffect, useLayoutEffect, useRef, useMemo, locale } from './words.js';
 import { api } from './api.js';
 import { Icon } from './icons.js';
+import { older } from './order.js';
 
 const hue = name => [...(name || '?')].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 360, 7);
 const time = t => new Date(t).toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' });
@@ -11,6 +12,10 @@ const dayLabel = t => {
     : d.toLocaleDateString(locale, { weekday: 'long', day: 'numeric', month: 'long' });
 };
 const FILTERS = [['all', 'All'], ['chat', 'Chat'], ['whisper', 'Whispers'], ['commands', 'Commands']];
+const PART = 40; // how many lines are drawn at first, and how many more each time you scroll up to the oldest one drawn
+const keys = new WeakMap(); // one key per line for as long as it's here, so a line that's already drawn stays as it is
+let nextKey = 0;
+const keyOf = l => keys.get(l) ?? (keys.set(l, ++nextKey), nextKey);
 const isMessage = l => l.kind === 'chat' || l.kind === 'whisper' || l.kind === 'command' || l.kind === 'host' || l.kind === 'bot' || l.kind === 'discord';
 
 /**
@@ -42,15 +47,38 @@ export function ChatTab({ server, chat, commands, dispatch }) {
     .filter(l => !q || `${l.name || 'host'} ${l.text} ${l.to || ''}`.toLowerCase().includes(q)), [chat, commands, filter, q]);
 
   // Stay at the bottom while reading the latest; if scrolled up, count what arrives instead of jumping.
-  const last = useRef(lines.length);
-  useEffect(() => {
-    const added = lines.length - last.current;
-    last.current = lines.length;
+  const newest = useRef();
+  useLayoutEffect(() => {
+    const was = newest.current && lines.lastIndexOf(newest.current), added = was >= 0 ? lines.length - 1 - was : 0;
+    newest.current = lines.at(-1);
     if (stick.current && box.current) box.current.scrollTop = box.current.scrollHeight;
     else if (added > 0) setUnseen(n => n + added);
   }, [lines]);
-  useEffect(() => { stick.current = true; setUnseen(0); if (box.current) box.current.scrollTop = box.current.scrollHeight; }, [filter, q]);
-  const toBottom = () => { box.current.scrollTop = box.current.scrollHeight; stick.current = true; setUnseen(0); };
+  // Only the newest lines are drawn. Reading back, the first one drawn stays the first until you scroll up to it:
+  // then older ones are put above it, and what you were reading stays where it is on the screen.
+  const view = `${filter} ${q}`;
+  const [top, setTop] = useState(null); // the first line drawn and what was shown then; null: whichever the newest lines start with
+  const [part, setPart] = useState(PART);
+  const from = older(lines, top?.view === view ? top.line : null, part);
+  const keep = useRef(null);
+  useLayoutEffect(() => { // a tall window needs more of them, or there'd be nothing to scroll up
+    const b = box.current;
+    if (from > 0 && b.clientHeight > 0 && b.scrollHeight < b.clientHeight + 400) setPart(part + PART);
+  }, [lines, part]);
+  useLayoutEffect(() => {
+    if (keep.current == null || !box.current) return;
+    box.current.scrollTop = box.current.scrollHeight - keep.current;
+    keep.current = null;
+  }, [from]);
+  const onScroll = e => {
+    const b = e.target;
+    stick.current = b.scrollHeight - b.scrollTop - b.clientHeight < 60;
+    if (stick.current) { setUnseen(0); setTop(null); return; }
+    if (b.scrollTop < 300 && from > 0) { keep.current = b.scrollHeight - b.scrollTop; setTop({ view, line: lines[Math.max(0, from - PART)] }); }
+    else if (top?.view !== view) setTop({ view, line: lines[from] });
+  };
+  useLayoutEffect(() => { stick.current = true; setUnseen(0); setTop(null); if (box.current) box.current.scrollTop = box.current.scrollHeight; }, [filter, q]);
+  const toBottom = () => { box.current.scrollTop = box.current.scrollHeight; stick.current = true; setUnseen(0); setTop(null); };
 
   const send = async e => {
     e.preventDefault();
@@ -68,13 +96,13 @@ export function ChatTab({ server, chat, commands, dispatch }) {
 
   // A message continues the one before when it's the same person, same kind, same day, within 5 minutes.
   const rows = [];
-  lines.forEach((l, i) => {
-    const prev = lines[i - 1];
-    if (!prev || dayKey(prev.time) !== dayKey(l.time)) rows.push(html`<div class="day-sep" key=${`d${i}`}><span>${dayLabel(l.time)}</span></div>`);
-    const follows = prev && isMessage(l) && isMessage(prev) && prev.kind === l.kind && (prev.name || '') === (l.name || '') && (prev.to || '') === (l.to || '')
+  for (let i = from; i < lines.length; i++) {
+    const l = lines[i], prev = lines[i - 1];
+    if (i === from || dayKey(prev.time) !== dayKey(l.time)) rows.push(html`<div class="day-sep" key=${`d${keyOf(l)}`}><span>${dayLabel(l.time)}</span></div>`);
+    const follows = i > from && isMessage(l) && isMessage(prev) && prev.kind === l.kind && (prev.name || '') === (l.name || '') && (prev.to || '') === (l.to || '')
       && dayKey(prev.time) === dayKey(l.time) && new Date(l.time) - new Date(prev.time) < 5 * 60000;
-    rows.push(html`<${Line} key=${i} l=${l} follows=${follows} onName=${whisperTo} />`);
-  });
+    rows.push(html`<${Line} key=${keyOf(l)} l=${l} follows=${follows} onName=${whisperTo} />`);
+  }
 
   return html`<div class="chat-tab">
     <div class="row chat-bar">
@@ -86,7 +114,7 @@ export function ChatTab({ server, chat, commands, dispatch }) {
     </div>
     <div class="chat-wrap">
       <div class="chat-log" ref=${box} role="log" aria-live="polite"
-        onScroll=${e => { const b = e.target; stick.current = b.scrollHeight - b.scrollTop - b.clientHeight < 60; if (stick.current) setUnseen(0); }}>
+        onScroll=${onScroll}>
         ${lines.length === 0 && html`<div class="chat-empty"><${Icon} name=${filter === 'commands' ? 'console' : 'chat'} size=${28} />
           <p>${q ? `Nothing matches “${find}”.` : !server.linkSupported && (filter === 'commands' || filter === 'whisper') ? 'This server is too old to show these.' : filter === 'commands' ? server.fromConsole && !['paper', 'purpur'].includes(server.loader) ? 'Commands show up here when the server writes them down. Paper and Purpur write down every one.' : 'Commands players type show up here.' : filter === 'whisper' ? 'Private messages (/msg, /tell, /w) show up here.' : server.linked || !server.linkSupported ? 'No messages yet. Say hi!' : 'Chat shows up once the server is running.'}</p></div>`}
         ${rows}

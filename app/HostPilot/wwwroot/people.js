@@ -5,6 +5,7 @@ import { Icon } from './icons.js';
 import { Switch, ask, copy } from './ui.js';
 import { PageHead } from './lib.js';
 import { qrPath } from './qr.js';
+import { every } from './live.js';
 
 export const ROLES = [
   { id: 'watch', name: 'Watch', can: "See who's online and read chat" },
@@ -25,7 +26,7 @@ export function PeoplePage({ servers }) {
   const [editing, setEditing] = useState(null); // {} for someone new
   const [link, setLink] = useState(null);       // {name, code}
   const load = () => api('GET', '/people').then(setData).catch(e => setErr(e.message));
-  useEffect(() => { load(); const t = setInterval(load, 5000); return () => clearInterval(t); }, []);
+  useEffect(() => { load(); return every(5000, load); }, []);
   const go = async (method, path, body) => {
     setErr('');
     try { const r = await api(method, '/people' + path, body); await load(); return r ?? true; } catch (e) { setErr(e.message); }
@@ -113,8 +114,7 @@ function LinkView({ link, data: people, onWifi: peopleOnWifi, onDone }) {
   useEffect(() => {
     if (!link.owner) return;
     load();
-    const t = setInterval(load, 5000);
-    return () => clearInterval(t);
+    return every(5000, load);
   }, [link.owner]);
   const data = link.owner ? owner || { addresses: [], problem: err || 'One moment…' } : people;
   const onWifi = link.owner ? () => api('PUT', '/owner/home', { on: true }).then(load).catch(e => setErr(e.message)) : peopleOnWifi;

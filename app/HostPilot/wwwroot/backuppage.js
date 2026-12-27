@@ -3,6 +3,7 @@ import { api } from './api.js';
 import { Icon } from './icons.js';
 import { Row, say } from './ui.js';
 import { isMc } from './lib.js';
+import { useConfig } from './live.js';
 import { BackupCopy, BackupKind, BackupList } from './backups.js';
 
 const EVERY = [[0, 'Off'], [1, 'Every hour'], [3, 'Every 3 hours'], [6, 'Every 6 hours'], [12, 'Every 12 hours'], [24, 'Every day']];
@@ -11,11 +12,10 @@ const EVERY = [[0, 'Off'], [1, 'Every hour'], [3, 'Every 3 hours'], [6, 'Every 6
 export function BackupsPage({ server, onJob }) {
   const minecraft = isMc(server), can = minecraft || server.canBackup;
   const [backups, setBackups] = useState(null);
-  const [config, setConfig] = useState(null);
+  const { config, err: noConfig, save } = useConfig(server);
   const [err, setErr] = useState('');
   const stopped = server.state === 'stopped' || server.state === 'crashed';
-  const load = () => Promise.all([can ? api('GET', `/servers/${server.id}/backups`) : [], api('GET', `/servers/${server.id}/config`)])
-    .then(([b, c]) => { setBackups(b); setConfig(c); }).catch(e => setErr(e.message));
+  const load = () => can && api('GET', `/servers/${server.id}/backups`).then(setBackups).catch(e => setErr(e.message));
   useEffect(() => { load(); }, [server.id]);
   const job = async (method, path, body, title, done) => {
     setErr('');
@@ -23,9 +23,9 @@ export function BackupsPage({ server, onJob }) {
   };
   const saveCfg = async patch => {
     setErr('');
-    try { await api('PUT', `/servers/${server.id}/config`, patch); setConfig(c => ({ ...c, ...patch })); say('Saved.'); } catch (e) { setErr(e.message); }
+    try { await save(patch); say('Saved.'); } catch (e) { setErr(e.message); }
   };
-  if (!config) return html`<p class="sub">${err || 'Loading…'}</p>`;
+  if (!config || can && !backups) return html`<p class="sub">${noConfig || err || 'Loading…'}</p>`;
   return html`
     ${err && html`<div class="err" key="err">${err}</div>`}
     ${!can ? html`<section class="card"><h3><${Icon} name="backup" /> Backups</h3>

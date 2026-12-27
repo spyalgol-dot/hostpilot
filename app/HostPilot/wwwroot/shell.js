@@ -3,6 +3,7 @@ import { api } from './api.js';
 import { Icon } from './icons.js';
 import { memo, say, copy } from './ui.js';
 import { SrvIcon, SrvMarks, STATE_TEXT, copyText, isMc, kindName, isUp } from './lib.js';
+import { every } from './live.js';
 
 // The frame around every page: a rail with the servers, a side menu for what is open, and the page itself.
 
@@ -192,8 +193,7 @@ export function useUpdate(onJob) {
   }, []);
   useEffect(() => {
     check();
-    const t = setInterval(() => check(), 6 * 3600 * 1000);
-    return () => clearInterval(t);
+    return every(6 * 3600 * 1000, () => check());
   }, []);
   // One object per change, so the menus that show it can tell.
   const out = useRef({});

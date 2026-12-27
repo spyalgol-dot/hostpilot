@@ -1,6 +1,7 @@
 import { html, useState, useEffect } from './words.js';
 import { api } from './api.js';
 import { Icon } from './icons.js';
+import { every, useConfig } from './live.js';
 
 const STATES = { on: ['running', 'On'], connecting: ['', 'Connecting…'], stuck: ['stopped', 'Not working'], off: ['', 'Not set up'] };
 
@@ -12,8 +13,7 @@ function useBot() {
   const settled = !bot || bot.state !== 'connecting' && (bot.state !== 'on' || bot.guilds.length > 0);
   useEffect(() => {
     if (settled) return;
-    const t = setInterval(load, 2000);
-    return () => clearInterval(t);
+    return every(2000, load);
   }, [settled]);
   return [bot, setBot];
 }
@@ -62,20 +62,20 @@ export function DiscordBotCard() {
 
 /** A server's Discord: the channel the bot links it to, or a plain webhook for people without a bot. */
 export function DiscordCard({ server }) {
-  const [cfg, setCfg] = useState(null);
+  const { config: cfg, put, save: keep } = useConfig(server);
   const [bot] = useBot();
   const [url, setUrl] = useState('');
   const [msg, setMsg] = useState('');
   const [err, setErr] = useState('');
-  useEffect(() => { api('GET', `/servers/${server.id}/config`).then(c => { setCfg(c); setUrl(c.discordWebhook || ''); }).catch(() => {}); }, [server.id]);
+  useEffect(() => setUrl(cfg?.discordWebhook || ''), [cfg?.discordWebhook]);
   if (!cfg || !bot) return null;
   const run = async (f, done) => {
     setErr(''); setMsg('');
     try { await f(); setMsg(done); } catch (e) { setErr(e.message); }
   };
-  const save = patch => run(async () => { await api('PUT', `/servers/${server.id}/config`, patch); setCfg(c => ({ ...c, ...patch })); }, 'Saved.');
+  const save = patch => run(() => keep(patch), 'Saved.');
   const link = cfg.discord;
-  const set = patch => run(async () => { const r = await api('PUT', `/servers/${server.id}/discord-link`, patch); setCfg(c => ({ ...c, discord: r.discord })); }, 'Saved.');
+  const set = patch => run(async () => { const r = await api('PUT', `/servers/${server.id}/discord-link`, patch); put({ discord: r.discord }); }, 'Saved.');
   const pick = v => { const [guild, channel] = v.split('/'); return set(channel ? { ...link, guild, channel } : {}); };
   const known = link && bot.guilds.some(g => g.channels.some(c => c.id === link.channel));
   const minecraft = !server.game || server.game === 'minecraft';

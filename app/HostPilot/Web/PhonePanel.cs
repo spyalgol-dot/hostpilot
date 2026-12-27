@@ -124,6 +124,7 @@ public sealed partial class PhonePanel(ServerManager mgr, People people, string 
             o.Limits.MaxConcurrentConnections = 200;
         });
         builder.Logging.ClearProviders();
+        WebHost.AddSmallFiles(builder);
         var app = builder.Build();
         var hosts = on.Select(n => $"{n.Ip}:{port}").ToHashSet();
 
@@ -147,6 +148,7 @@ public sealed partial class PhonePanel(ServerManager mgr, People people, string 
             }
             await next(ctx);
         });
+        WebHost.UseSmallFiles(app);
         foreach (var (path, page) in Pages)
             app.MapGet(path, () => Results.File(Path.Combine(webRoot, page.File), page.Type));
 

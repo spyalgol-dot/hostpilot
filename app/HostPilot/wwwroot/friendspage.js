@@ -3,6 +3,7 @@ import { api } from './api.js';
 import { Icon } from './icons.js';
 import { Switch, ask, say } from './ui.js';
 import { isMc, hue } from './lib.js';
+import { useConfig } from './live.js';
 import { HowFriendsJoin } from './games.js';
 import { ExtrasCard, JoinRule } from './friends.js';
 
@@ -18,14 +19,13 @@ export function FriendsPage({ server, onJob }) {
 
 /** Whether Minecraft accounts are checked, and what keeps names safe when they aren't. Every change counts at once. */
 function Accounts({ server, onJob }) {
-  const [config, setConfig] = useState(null);
+  const { config, err: noConfig, save: keep } = useConfig(server);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
-  useEffect(() => { api('GET', `/servers/${server.id}/config`).then(setConfig).catch(e => setErr(e.message)); }, [server.id]);
   const stopped = server.state === 'stopped' || server.state === 'crashed';
   const save = async patch => {
     setErr('');
-    try { await api('PUT', `/servers/${server.id}/config`, patch); setConfig(c => ({ ...c, ...patch })); say('Saved.'); } catch (e) { setErr(e.message); }
+    try { await keep(patch); say('Saved.'); } catch (e) { setErr(e.message); }
   };
   const allow = async on => {
     const yes = await ask(on

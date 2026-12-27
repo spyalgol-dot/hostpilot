@@ -2,6 +2,7 @@ import { html, useState, useEffect, useRef } from './words.js';
 import { api } from './api.js';
 import { Icon } from './icons.js';
 import { Backdrop, ask, askText, useUnsaved } from './ui.js';
+import { every } from './live.js';
 
 const SIM_EVENTS = [['join', 'Player joins'], ['leave', 'Player leaves'], ['chat', 'Player chats'], ['command', 'Player types a !command'],
   ['death', 'Player dies'], ['advancement', 'Player gets an advancement'], ['ready', 'Server is ready'], ['stop', 'Server stops']];
@@ -23,8 +24,7 @@ export function ScriptsTab({ server }) {
   // Errors from timers and events arrive later: refresh the status of the open script now and then.
   useEffect(() => {
     if (!open) return;
-    const t = setInterval(() => load().then(l => setStatus(l?.find(x => x.file === open.file) || null)), 4000);
-    return () => clearInterval(t);
+    return every(4000, () => load().then(l => setStatus(l?.find(x => x.file === open.file) || null)));
   }, [open?.file]);
 
   const dirty = !!open && open.text !== open.saved;

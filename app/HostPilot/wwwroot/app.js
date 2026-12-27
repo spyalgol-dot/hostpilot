@@ -4,35 +4,43 @@ import { loadPc } from './pc.js';
 import { Icon } from './icons.js';
 import { Asker, THEMES, setTheme, getTheme, mayLeave, readingTime, say, unsay, useNotes } from './ui.js';
 import { inOrder } from './order.js';
-import { STATE_TEXT, PageGuard, PageHead, RamSlider, isMc, isUp } from './lib.js';
+import { SECTIONS, STATE_TEXT, PageGuard, PageHead, RamSlider, isMc, isUp, openSection } from './lib.js';
+import { addLines, startOver } from './live.js';
+import { page as part } from './page.js';
 import { PAGES, Side, act, navFor, pagesOf, useUpdate } from './shell.js';
 import { Home } from './home.js';
-import { AppearancePage, AboutPage } from './appearance.js';
-import { PeoplePage } from './people.js';
-import { BotPage } from './bot.js';
-import { SetupPage } from './setup.js';
-import { Overview, GameOverview } from './overview.js';
-import { Console } from './console.js';
-import { ChatTab } from './chat.js';
-import { Players } from './players.js';
-import { FriendsPage } from './friendspage.js';
-import { JoinAsks } from './friends.js';
-import { WorldTab, CrashBox } from './world.js';
-import { SharedAlert, GetSharedWorld } from './shared.js';
-import { BackupsPage } from './backuppage.js';
-import { FilesTab } from './files.js';
-import { ModsTab } from './mods.js';
-import { ScriptsTab } from './scripts.js';
-import { CommunityTab } from './community.js';
-import { Settings, GameSettings, SECTIONS, openSection } from './settings.js';
-import { NewServer } from './new.js';
-import { MoveIn } from './movein.js';
-import { InviteDialog } from './invite.js';
-import { ReportDialog } from './report.js';
-import { Assistant } from './assistant.js';
 import { Palette } from './palette.js';
 
-const LOG_MAX = 2000;
+// Everything below is fetched when it's first opened.
+const AppearancePage = part(() => import('./appearance.js'), 'AppearancePage');
+const AboutPage = part(() => import('./appearance.js'), 'AboutPage');
+const PeoplePage = part(() => import('./people.js'), 'PeoplePage');
+const BotPage = part(() => import('./bot.js'), 'BotPage');
+const SetupPage = part(() => import('./setup.js'), 'SetupPage');
+const Overview = part(() => import('./overview.js'), 'Overview');
+const GameOverview = part(() => import('./overview.js'), 'GameOverview');
+const Console = part(() => import('./console.js'), 'Console');
+const ChatTab = part(() => import('./chat.js'), 'ChatTab');
+const Players = part(() => import('./players.js'), 'Players');
+const FriendsPage = part(() => import('./friendspage.js'), 'FriendsPage');
+const JoinAsks = part(() => import('./friends.js'), 'JoinAsks');
+const WorldTab = part(() => import('./world.js'), 'WorldTab');
+const CrashBox = part(() => import('./crash.js'), 'CrashBox');
+const SharedAlert = part(() => import('./shared.js'), 'SharedAlert');
+const GetSharedWorld = part(() => import('./shared.js'), 'GetSharedWorld');
+const BackupsPage = part(() => import('./backuppage.js'), 'BackupsPage');
+const FilesTab = part(() => import('./files.js'), 'FilesTab');
+const ModsTab = part(() => import('./mods.js'), 'ModsTab');
+const ScriptsTab = part(() => import('./scripts.js'), 'ScriptsTab');
+const CommunityTab = part(() => import('./community.js'), 'CommunityTab');
+const Settings = part(() => import('./settings.js'), 'Settings');
+const GameSettings = part(() => import('./settings.js'), 'GameSettings');
+const NewServer = part(() => import('./new.js'), 'NewServer');
+const MoveIn = part(() => import('./movein.js'), 'MoveIn');
+const InviteDialog = part(() => import('./invite.js'), 'InviteDialog');
+const ReportDialog = part(() => import('./report.js'), 'ReportDialog');
+const Assistant = part(() => import('./assistant.js'), 'Assistant');
+
 const CHAT_MAX = 300;
 const keep = (list, line) => [...(list || []), line].slice(-CHAT_MAX);
 const HIST_MAX = 150; // stats arrive every 2 s: 5 minutes of graph
@@ -50,7 +58,7 @@ function reducer(s, a) {
       return a.list.reduce(reducer, s);
     case 'hello':
       // What was said while HostPilot was out of reach isn't in these lists, so they are fetched again.
-      return { ...s, online: true, logs: {}, logBase: {}, chat: {}, pcmds: {}, hist: {}, servers: Object.fromEntries(a.servers.map(x => [x.id, x])), jobs: Object.fromEntries(a.jobs.map(j => [j.id, j])) };
+      return { ...s, online: true, chat: {}, pcmds: {}, hist: {}, servers: Object.fromEntries(a.servers.map(x => [x.id, x])), jobs: Object.fromEntries(a.jobs.map(j => [j.id, j])) };
     case 'server':
       return { ...s, servers: { ...s.servers, [a.server.id]: a.server } };
     case 'deleted': {
@@ -74,13 +82,6 @@ function reducer(s, a) {
       }
       return servers === s.servers && hist === s.hist ? s : { ...s, servers, hist };
     }
-    case 'log': {
-      if (!s.logs[a.id]) return s; // not loaded yet; the backlog fetch will include these
-      const lines = s.logs[a.id].concat(a.lines);
-      if (lines.length <= LOG_MAX) return { ...s, logs: { ...s.logs, [a.id]: lines } };
-      // logBase counts lines dropped off the front, so the console knows which old lines are unchanged.
-      return { ...s, logs: { ...s.logs, [a.id]: lines.slice(-LOG_MAX) }, logBase: { ...s.logBase, [a.id]: (s.logBase[a.id] || 0) + lines.length - LOG_MAX } };
-    }
     case 'hist':
       return { ...s, hist: { ...s.hist, [a.id]: a.points } };
     case 'chatset':
@@ -95,8 +96,6 @@ function reducer(s, a) {
       return { ...s, pcmds: { ...s.pcmds, [a.id]: a.lines } };
     case 'pcommand':
       return s.pcmds[a.id] ? { ...s, pcmds: { ...s.pcmds, [a.id]: keep(s.pcmds[a.id], a.line) } } : s;
-    case 'backlog':
-      return { ...s, logs: { ...s.logs, [a.id]: a.lines }, logBase: { ...s.logBase, [a.id]: 0 } };
     case 'job':
       return { ...s, jobs: { ...s.jobs, [a.job.id]: a.job } };
     case 'dismiss': {
@@ -129,7 +128,7 @@ function reducer(s, a) {
 }
 
 function useLive() {
-  const [state, dispatch] = useReducer(reducer, { online: false, servers: {}, jobs: {}, logs: {}, logBase: {}, live: {}, hist: {}, chat: {}, pcmds: {}, unread: {}, selected: null });
+  const [state, dispatch] = useReducer(reducer, { online: false, servers: {}, jobs: {}, live: {}, hist: {}, chat: {}, pcmds: {}, unread: {}, selected: null });
   useEffect(() => {
     let ws, stop = false, retry;
     // Messages are queued and applied once per frame: a busy server sends logs, stats and perf in bursts,
@@ -139,8 +138,12 @@ function useLive() {
     let queue = [], pending = false;
     const flush = () => {
       pending = false;
-      const list = queue;
+      // Console lines go to the page that shows them, if there is one; nothing else has to draw for them.
+      const list = queue.filter(m => m.t !== 'log'), lines = {};
+      for (const m of queue) if (m.t === 'log') (lines[m.id] ??= []).push(...m.lines);
       queue = [];
+      if (list.some(m => m.t === 'hello')) startOver();
+      for (const id in lines) addLines(id, lines[id]);
       if (list.length) dispatch(list.length === 1 ? list[0] : { t: 'batch', list });
     };
     const push = m => {
@@ -165,9 +168,10 @@ function useLive() {
 
 // ---------- a server's pages ----------
 
+const NONE = {}; // one empty object, so a page without anything live isn't drawn again for a new one each time
 const FILL = ['console', 'chat', 'scripts']; // these fill the window and scroll inside
 
-function ServerPage({ server, tab, setTab, lines, logBase, system, live, hist, chat, pcmds, unread, dispatch, onJob }) {
+function ServerPage({ server, tab, setTab, system, live, hist, chat, pcmds, unread, dispatch, onJob }) {
   useEffect(() => { if (tab === 'chat' && unread) dispatch({ t: 'seen', id: server.id }); }, [tab, unread]);
   const mc = isMc(server);
   const [, title, icon, text] = pagesOf(server).find(([k]) => k === tab);
@@ -177,18 +181,18 @@ function ServerPage({ server, tab, setTab, lines, logBase, system, live, hist, c
       ${server.needs && html`<div class="alert soft"><span class="grow">${server.needs.why}</span>
         <a class="btn" href=${server.needs.url} target="_blank" rel="noopener">Get ${server.needs.name}</a></div>`}
       ${server.error && server.error !== server.needs?.why && html`<div class="alert"><${Icon} name="alert" size=${17} /><span class="grow">${server.error}</span></div>`}
-      <${JoinAsks} server=${server} />
-      <${SharedAlert} server=${server} goto=${setTab} />
-      <${CrashBox} server=${server} onJob=${onJob} />
+      ${server.asks?.length > 0 && html`<${JoinAsks} server=${server} />`}
+      ${(server.shared || server.sending?.state === 'asking') && html`<${SharedAlert} server=${server} goto=${setTab} />`}
+      ${server.state === 'crashed' && html`<${CrashBox} server=${server} onJob=${onJob} />`}
     </div>
     <${PageGuard}>
       ${tab === 'overview' && (mc ? html`<${Overview} server=${server} live=${live} hist=${hist} onJob=${onJob} goto=${setTab} />`
         : html`<${GameOverview} server=${server} hist=${hist} onJob=${onJob} goto=${setTab} />`)}
-      ${tab === 'console' && html`<${Console} server=${server} lines=${lines} base=${logBase} />`}
+      ${tab === 'console' && html`<${Console} server=${server} />`}
       ${tab === 'chat' && html`<${ChatTab} server=${server} chat=${chat} commands=${pcmds} dispatch=${dispatch} />`}
       ${tab === 'players' && html`<${Players} server=${server} live=${live} dispatch=${dispatch} />`}
       ${tab === 'friends' && html`<${FriendsPage} server=${server} onJob=${onJob} />`}
-      ${tab === 'world' && html`<${WorldTab} server=${server} lines=${lines} onJob=${onJob} />`}
+      ${tab === 'world' && html`<${WorldTab} server=${server} onJob=${onJob} />`}
       ${tab === 'backups' && html`<${BackupsPage} server=${server} onJob=${onJob} />`}
       ${tab === 'files' && html`<${FilesTab} server=${server} />`}
       ${tab === 'mods' && html`<${ModsTab} server=${server} onJob=${onJob} />`}
@@ -302,9 +306,8 @@ function App() {
   useEffect(() => { document.title = server ? `${server.name} · HostPilot` : 'HostPilot'; }, [server?.name]);
   useEffect(() => {
     if (!server) return;
-    if (!state.logs[server.id]) api('GET', `/servers/${server.id}/log`).then(lines => dispatch({ t: 'backlog', id: server.id, lines })).catch(() => {});
     if (!state.hist[server.id]) api('GET', `/servers/${server.id}/history`).then(points => dispatch({ t: 'hist', id: server.id, points })).catch(() => {});
-  }, [server?.id, !!server && !state.logs[server.id], !!server && !state.hist[server.id]]);
+  }, [server?.id, !!server && !state.hist[server.id]]);
   // Go to a server as soon as the job that makes it, or moves it in, finishes.
   useEffect(() => {
     const j = waitJob && state.jobs[waitJob];
@@ -358,8 +361,8 @@ function App() {
         <b>${server ? server.name : 'HostPilot'}</b><button class="icon-btn" aria-label="Search" onClick=${openPalette}><${Icon} name="search" size=${19} /></button></div>
       <${Side} open=${menu} servers=${servers} server=${server} selected=${place.id} page=${page} tab=${tab} unread=${state.unread} missing=${missing} update=${update}
         onPage=${toPage} onPick=${pick} onTab=${setTab} onOpen=${open} onPalette=${openPalette} onClose=${() => setMenu(false)} />
-      ${server ? html`<${ServerPage} key=${server.id} server=${server} tab=${tab} setTab=${setTab} lines=${state.logs[server.id]} logBase=${state.logBase[server.id] || 0} system=${system}
-            live=${state.live[server.id] || {}} hist=${state.hist[server.id]} chat=${state.chat[server.id]} pcmds=${state.pcmds[server.id]} unread=${state.unread[server.id] || 0} dispatch=${dispatch} onJob=${watchJob} />`
+      ${server ? html`<${ServerPage} key=${server.id} server=${server} tab=${tab} setTab=${setTab} system=${system}
+            live=${state.live[server.id] || NONE} hist=${state.hist[server.id]} chat=${state.chat[server.id]} pcmds=${state.pcmds[server.id]} unread=${state.unread[server.id] || 0} dispatch=${dispatch} onJob=${watchJob} />`
         : html`<main class="main"><div class="body app-page" key=${page}><${PageGuard}>
           ${page === 'home' && state.online && html`<${Home} servers=${servers} live=${state.live} unread=${state.unread} system=${system} missing=${missing} onOpen=${openServer} onInvite=${invite} onDialog=${open} onPage=${toPage} />`}
           ${page === 'people' && html`<${PeoplePage} servers=${servers} />`}

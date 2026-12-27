@@ -1,6 +1,7 @@
 import { html, useState, useEffect, locale } from './words.js';
 import { api } from './api.js';
 import { Icon } from './icons.js';
+import { every } from './live.js';
 import { ask, useUnsaved } from './ui.js';
 
 const off = server => ['stopped', 'crashed', 'sleeping'].includes(server.state);
@@ -190,7 +191,7 @@ function Boards({ server, c, onChanged }) {
   const [week, setWeek] = useState(false);
   const [err, setErr] = useState('');
   useEffect(() => { let on = true; const get = () => api('GET', `/servers/${server.id}/leaderboards`).then(b => on && setBoards(b)).catch(e => on && setErr(e.message));
-    get(); const t = setInterval(get, 60000); return () => { on = false; clearInterval(t); }; }, [server.id, server.state]);
+    get(); const stop = every(60000, get); return () => { on = false; stop(); }; }, [server.id, server.state]);
   const show = async (board, weekly) => { setErr(''); try { await api('PUT', `/servers/${server.id}/leaderboards/show`, { board, weekly }); await onChanged(); } catch (e) { setErr(e.message); } };
   const b = boards?.find(x => x.id === id);
   const rows = b ? (week ? b.week : b.ever) : [];

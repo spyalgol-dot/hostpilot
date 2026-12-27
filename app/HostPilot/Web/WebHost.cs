@@ -16,6 +16,18 @@ public static class WebHost
     /// <summary>Set by the desktop app: bring the window up (asked by a second launch, see App.ShowRunningCopyAsync).</summary>
     public static Action? Show { get; set; }
 
+    internal static void AddSmallFiles(WebApplicationBuilder builder) => builder.Services.AddResponseCompression(o =>
+        o.MimeTypes = ["text/html", "text/css", "text/javascript", "application/javascript", "application/json", "image/svg+xml"]);
+
+    /// <summary>
+    /// Sends the panel's own files packed small, to browsers that ask for it. Nothing that's about a server or a person goes
+    /// this way: how small an answer packs can give away what's in it.
+    /// </summary>
+    internal static void UseSmallFiles(WebApplication app) => app.UseWhen(
+        c => HttpMethods.IsGet(c.Request.Method) && c.Request.Path.Value is { } path
+            && (path == "/" || !path.StartsWith("/api/", StringComparison.OrdinalIgnoreCase) && Path.GetExtension(path) is ".js" or ".css" or ".html" or ".json" or ".svg"),
+        a => a.UseResponseCompression());
+
     /// <summary>
     /// The whole panel. On its own it's for this PC only. With <paramref name="owners"/> it asks who's there first, which is
     /// what lets it listen <paramref name="on"/> addresses that other computers can reach (OwnerPanel).
@@ -34,6 +46,7 @@ public static class WebHost
             if (on != null) o.Limits.MaxConcurrentConnections = 200;
         });
         builder.Logging.ClearProviders();
+        AddSmallFiles(builder);
 
         var app = builder.Build();
         app.Use(Guard(port, on));
@@ -43,6 +56,7 @@ public static class WebHost
             OwnerPanel.MapSignIn(app, owners);
         }
         app.UseWebSockets();
+        UseSmallFiles(app);
         app.UseDefaultFiles();
         app.UseStaticFiles(new StaticFileOptions
         {

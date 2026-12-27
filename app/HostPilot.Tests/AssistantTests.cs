@@ -188,16 +188,21 @@ public sealed class AssistantTests : IDisposable
     /// <summary>Ollama's three answers HostPilot looks at.</summary>
     sealed class FakeAi : IDisposable
     {
-        readonly HttpListener _l = new();
+        readonly HttpListener _l;
         public string Url { get; }
         public int Asked;
 
         public FakeAi(Func<string, (int, string)> chat)
         {
-            var port = 21000 + Random.Shared.Next(9000);
-            Url = $"http://127.0.0.1:{port}";
-            _l.Prefixes.Add(Url + "/");
-            _l.Start();
+            // Another program may already have the port that comes up, so it tries a few.
+            for (var tries = 0; ; tries++)
+            {
+                Url = $"http://127.0.0.1:{21000 + Random.Shared.Next(9000)}";
+                _l = new HttpListener();
+                _l.Prefixes.Add(Url + "/");
+                try { _l.Start(); break; }
+                catch (HttpListenerException) when (tries < 20) { }
+            }
             _ = Task.Run(async () =>
             {
                 while (_l.IsListening)

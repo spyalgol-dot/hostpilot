@@ -2,9 +2,9 @@ import { html, useState, useEffect } from './words.js';
 import { api } from './api.js';
 import { Icon } from './icons.js';
 import { memo } from './ui.js';
-import { SrvIcon, SrvMarks, STATE_TEXT, isMc, isUp, kindName, fmtGb } from './lib.js';
-import { health } from './overview.js';
-import { Power} from './shell.js';
+import { SrvIcon, SrvMarks, STATE_TEXT, health, isMc, isUp, kindName, fmtGb } from './lib.js';
+import { every } from './live.js';
+import { Power } from './shell.js';
 
 const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
@@ -47,10 +47,9 @@ const ServerCard = memo(function ServerCard({ s, perf, unread, onOpen, onInvite 
 function PcMemory({ first }) {
   const [pc, setPc] = useState(first);
   useEffect(() => {
-    const load = () => document.hidden || api('GET', '/system').then(setPc).catch(() => {});
+    const load = () => api('GET', '/system').then(setPc).catch(() => {});
     load();
-    const t = setInterval(load, 15000);
-    return () => clearInterval(t);
+    return every(15000, load);
   }, []);
   if (!pc) return null;
   const used = Math.min(100, Math.round((1 - pc.freeMb / pc.totalMb) * 100));
