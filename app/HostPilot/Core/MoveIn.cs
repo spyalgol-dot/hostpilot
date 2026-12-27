@@ -449,8 +449,8 @@ public static partial class MoveIn
                 File.Move(Path.Combine(server, addonDir, a.File), Path.Combine(dir, addonDir, on ? a.File : a.File + ".disabled"), true);
             }
             if (off.Count > 0)
-                notes.Add(fits ? $"Switched off until you've checked them, because Modrinth doesn't know these files: {string.Join(", ", off)}. Turn on the ones you trust in the {(plugins ? "Plugins" : "Mods")} tab."
-                    : $"The mods are for Minecraft {world.McVersion}, so they're switched off. Get their {r.McVersion} versions in the Mods tab.");
+                notes.Add(fits ? $"Switched off until you've checked them, because Modrinth doesn't know these files: {string.Join(", ", off)}. Turn on the ones you trust on the {(plugins ? "Plugins" : "Mods")} page."
+                    : $"The mods are for Minecraft {world.McVersion}, so they're switched off. Get their {r.McVersion} versions on the Mods page.");
             foreach (var d in plugins ? new[] { "plugins", "config" } : ["config", "defaultconfigs"]) MoveAll(Path.Combine(server, d), Path.Combine(dir, d));
             if (plugins)
                 foreach (var f in new[] { "bukkit.yml", "spigot.yml", "paper.yml", "purpur.yml", "commands.yml", "permissions.yml" })

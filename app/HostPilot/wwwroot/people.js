@@ -2,7 +2,8 @@ import { html, useState, useEffect } from './vendor/preact-htm.js';
 import { api } from './api.js';
 import { copyText, pc } from './pc.js';
 import { Icon } from './icons.js';
-import { Backdrop } from './ui.js';
+import { Switch, ask } from './ui.js';
+import { PageHead } from './lib.js';
 import { qrPath } from './qr.js';
 
 export const ROLES = [
@@ -18,7 +19,7 @@ const ago = at => {
 };
 
 /** Your phone, and helpers: who may use HostPilot from another device. Nobody, until you add someone. */
-export function PeopleDialog({ servers, onClose }) {
+export function PeoplePage({ servers }) {
   const [data, setData] = useState(null);
   const [err, setErr] = useState('');
   const [editing, setEditing] = useState(null); // {} for someone new
@@ -37,12 +38,15 @@ export function PeopleDialog({ servers, onClose }) {
   };
   const people = data?.list.people || [];
   const wifiOnly = data && !data.networks.some(n => n.vpn);
-  return html`<${Backdrop} onClose=${onClose}><div class="modal wide" role="dialog" aria-label="Phone and helpers"><h2>Phone and helpers</h2>
-    ${!data ? html`<p class="sub">${err || 'Loading…'}</p>`
+  const list = data && !link && !editing;
+  return html`<${PageHead} icon="phone" title="Phone and helpers" text="Look after your servers from your phone, or let a friend help. Free, and with no account.">
+      ${list && html`<button class="btn" onClick=${() => setEditing({ name: '', role: 'helper', servers: null })}><${Icon} name="user" size=${15} /> Add a helper</button>
+        <button class="btn primary" onClick=${() => save({ name: 'My phone', role: 'manager', servers: null })}><${Icon} name="phone" size=${15} /> Connect my phone</button>`}<//>
+    <section class="card">${!data ? html`<p class="sub">${err || 'Loading…'}</p>`
     : link ? html`<${LinkView} link=${link} data=${data} onWifi=${() => go('PUT', '/home-wifi', { on: true })} onDone=${() => setLink(null)} />`
     : editing ? html`<${PersonForm} person=${editing} servers=${servers} onSave=${save} onCancel=${() => { setErr(''); setEditing(null); }} />`
     : html`
-      <p class="sub" style="margin-top:0">Look after your servers from your phone, or let a friend help. It's free and needs no account: HostPilot has to be running on this PC, and the other device has to be on your Tailscale or ZeroTier network${data.list.homeWifi ? ' or your home network' : ''}. It never opens to the internet.</p>
+      <h3><${Icon} name="players" /> Who can use it</h3><p class="sub">HostPilot has to be running on this PC, and the other device has to be on your Tailscale or ZeroTier network${data.list.homeWifi ? ' or your home network' : ''}. It never opens to the internet.</p>
       ${people.length === 0 ? html`<div class="empty-note">Nobody but you can use HostPilot, and only on this PC.</div>`
         : html`<ul class="people">${people.map(p => html`<li key=${p.id}>
           <div class="grow"><b>${p.name}</b> <span class="tag">${role(p.role).name}</span>
@@ -51,18 +55,15 @@ export function PeopleDialog({ servers, onClose }) {
           <button class="btn small" onClick=${async () => { const r = await go('POST', `/${p.id}/link`); if (r) setLink({ name: p.name, code: r.code }); }}>New link</button>
           <button class="btn small" onClick=${() => setEditing(p)}>Change</button>
           ${(p.devices.length > 0 || p.linkUntil) && html`<button class="btn small ghost" onClick=${() => go('POST', `/${p.id}/sign-out`)}>Sign out</button>`}
-          <button class="btn small ghost danger" onClick=${() => confirm(`Remove ${p.name}? Their devices are signed out at once.`) && go('DELETE', `/${p.id}`)}>Remove</button></li>`)}</ul>`}
+          <button class="btn small ghost danger" onClick=${async () => await ask({ title: `Remove ${p.name}?`, body: 'Their devices are signed out at once.', yes: 'Remove', danger: true }) && go('DELETE', `/${p.id}`)}>Remove</button></li>`)}</ul>`}
       ${data.problem && html`<div class="err" role="alert">${data.problem}</div>`}
-      <label class="check"><input type="checkbox" checked=${data.list.homeWifi} onChange=${e => go('PUT', '/home-wifi', { on: e.target.checked })} />
-        <span>Also allow it on my home network<span class="sub" style="display:block">Handy without Tailscale. Home Wi-Fi traffic isn't encrypted by HostPilot, so only do this on a network where you trust everyone.</span></span></label>
+      <${Switch} checked=${data.list.homeWifi} onChange=${on => go('PUT', '/home-wifi', { on: on })} label="Also allow it on my home network" hint="Handy without Tailscale. Home Wi-Fi traffic isn't encrypted by HostPilot, so only do this on a network where you trust everyone." />
       ${data.list.acts.length > 0 && html`<details><summary>What they did</summary><ul class="acts">${data.list.acts.map(a => html`<li><b>${a.who}</b> ${a.what} <span class="sub">${a.server}, ${ago(a.at)}</span></li>`)}</ul></details>`}
       ${err && html`<div class="err" role="alert">${err}</div>`}
-      <${OtherPcs} onLink=${setLink} />
-      <div class="foot"><button class="btn ghost" onClick=${onClose}>Close</button>
-        <button class="btn" onClick=${() => setEditing({ name: '', role: 'helper', servers: null })}><${Icon} name="user" /> Add a helper</button>
-        <button class="btn primary" onClick=${() => save({ name: 'My phone', role: 'manager', servers: null })}>Connect my phone</button></div>`}
+    `}
     ${(editing || link) && err && html`<div class="err" role="alert">${err}</div>`}
-  </div><//>`;
+    </section>
+    ${list && html`<${OtherPcs} onLink=${setLink} />`}`;
 }
 
 function PersonForm({ person, servers, onSave, onCancel }) {
@@ -93,14 +94,13 @@ function OtherPcs({ onLink }) {
   const link = async () => { const r = await go('POST', '/link'); if (r) onLink({ name: 'your other computer', code: r.code, owner: true }); };
   if (!data) return err ? html`<div class="err" role="alert">${err}</div>` : null;
   const { devices, home } = data.list;
-  return html`<section class="other-pcs"><h3>Your other computers</h3>
+  return html`<section class="card"><h3><${Icon} name="overview" /> Your other computers</h3>
     <p class="sub">Open all of HostPilot, everything you see here, on another computer of yours. Only for you: whoever gets in can change and delete every server.</p>
     ${devices.length > 0 && html`<ul class="people">${devices.map(d => html`<li key=${d.id}>
       <div class="grow"><b>${d.name}</b>${d.this && html` <span class="tag">This one</span>`}<div class="sub">${d.from}, ${ago(d.lastSeen)}</div></div>
-      <button class="btn small ghost" onClick=${() => (!d.this || confirm('Sign this computer out? You need a new link to come back.')) && go('DELETE', `/${d.id}`)}>Sign out</button></li>`)}</ul>`}
+      <button class="btn small ghost" onClick=${async () => (!d.this || await ask({ title: 'Sign this computer out?', body: 'You need a new link to come back.', yes: 'Sign out' })) && go('DELETE', `/${d.id}`)}>Sign out</button></li>`)}</ul>`}
     ${data.problem && html`<div class="err" role="alert">${data.problem}</div>`}
-    <label class="check"><input type="checkbox" checked=${home} onChange=${e => go('PUT', '/home', { on: e.target.checked })} />
-      <span>Also over my home network<span class="sub" style="display:block">Without this it needs Tailscale or ZeroTier. Home traffic isn't encrypted by HostPilot, so only where you trust everyone.</span></span></label>
+    <${Switch} checked=${home} onChange=${on => go('PUT', '/home', { on: on })} label="Also over my home network" hint="Without this it needs Tailscale or ZeroTier. Home traffic isn't encrypted by HostPilot, so only where you trust everyone." />
     ${err && html`<div class="err" role="alert">${err}</div>`}
     <button class="btn" onClick=${link}><${Icon} name="link" /> Make a link for my other computer</button></section>`;
 }

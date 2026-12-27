@@ -1,6 +1,7 @@
 import { html, useState, useEffect } from './vendor/preact-htm.js';
 import { api } from './api.js';
 import { Icon } from './icons.js';
+import { ask } from './ui.js';
 
 const STATE = { running: 'Online', starting: 'Starting', stopping: 'Stopping', stopped: 'Offline', crashed: 'Crashed', sleeping: 'Sleeping' };
 
@@ -37,7 +38,7 @@ export function LobbyCard({ server, onJob, onPlayers }) {
     <div class="row card-head"><h3 class="grow"><${Icon} name="world" /> Servers in this lobby</h3>
       ${l.servers.length > 0 && !dirty && html`
         <button class="btn small" disabled=${running === l.servers.length && server.state === 'running'} onClick=${() => job('POST', '/start')}>Start all</button>
-        <button class="btn ghost small" disabled=${!running && server.state !== 'running'} onClick=${() => confirm('Stop the lobby and every server in it?') && job('POST', '/stop')}>Stop all</button>`}</div>
+        <button class="btn ghost small" disabled=${!running && server.state !== 'running'} onClick=${async () => await ask({ title: 'Stop the lobby and every server in it?', body: 'Everyone playing is disconnected.', yes: 'Stop all' }) && job('POST', '/stop')}>Stop all</button>`}</div>
     <p class="sub">${members.length ? 'Friends join this one address and land on the first server that is on. In the game they type the command next to a server to go there.' : 'Pick the servers that friends reach through this one address.'}</p>
     ${l.stale && html`<div class="warn-note">The lobby is still running with the old list. <button class="btn small" onClick=${() => api('POST', `/servers/${server.id}/restart`).catch(e => setErr(e.message))}>Restart the lobby</button></div>`}
     ${l.mixed && html`<p class="warn-note">${l.mixed}</p>`}

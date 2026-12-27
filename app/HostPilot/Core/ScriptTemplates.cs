@@ -1,6 +1,6 @@
 namespace HostPilot.Core;
 
-/// <summary>Ready-made scripts for the Scripts tab's gallery (Auto-MCS has a download library; these ship with the app).</summary>
+/// <summary>Ready-made scripts for the Scripts page's gallery (Auto-MCS has a download library; these ship with the app).</summary>
 public static class ScriptTemplates
 {
     public sealed record Template(string Id, string Title, string Description, string Code, string Kind = "Everyday");

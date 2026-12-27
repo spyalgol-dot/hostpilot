@@ -192,9 +192,9 @@ public static partial class Invite
     public static string? Missing(Facts f) => f.Address != null ? null : f.Connection switch
     {
         Connections.Tailscale => "Tailscale isn't connected on this PC, so there's no address yet.",
-        Connections.Playit => "Paste playit's address under How friends join first.",
-        Connections.Router => "Open the ports under How friends join first.",
-        _ => "This PC isn't on the network yet, so there's no address. See How friends join.",
+        Connections.Playit => "Paste playit's address on the Friends page first.",
+        Connections.Router => "Open the ports on the Friends page first.",
+        _ => "This PC isn't on the network yet, so there's no address. See the Friends page.",
     };
 
     public static string Message(Facts f)

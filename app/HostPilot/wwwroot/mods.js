@@ -2,6 +2,7 @@ import { html, useState, useEffect } from './vendor/preact-htm.js';
 import { api } from './api.js';
 import { openResult } from './pc.js';
 import { ModSettingsCard, ModSyncCard } from './modsettings.js';
+import { ask } from './ui.js';
 
 const fmtNum = n => n >= 1e6 ? `${(n / 1e6).toFixed(1)}M` : n >= 1e3 ? `${Math.round(n / 1e3)}k` : `${n}`;
 
@@ -74,7 +75,7 @@ export function PacksCard({ server, onJob }) {
       ${data.packs.map(p => html`<div class=${`list-item ${p.enabled ? '' : 'off'}`}>
         <div class="grow"><b>${p.name}</b>${p.about && html`<div class="sub">${p.about}</div>`}</div>
         <button class="btn" disabled=${running} title=${running ? 'Stop the server first' : ''} onClick=${() => act(() => api('POST', `/servers/${server.id}/packs/${encodeURIComponent(p.file)}/enabled`, { enabled: !p.enabled }), p.enabled ? 'Switched off.' : 'Switched on.')}>${p.enabled ? 'Switch off' : 'Switch on'}</button>
-        <button class="btn danger" disabled=${running} title=${running ? 'Stop the server first' : ''} onClick=${() => confirm(`Remove ${p.name}? Things it added to the world can disappear. It's kept with the server's backups.`)
+        <button class="btn danger" disabled=${running} title=${running ? 'Stop the server first' : ''} onClick=${async () => await ask({ title: `Remove ${p.name}?`, body: "Things it added to the world can disappear. It's kept with the server's backups.", yes: 'Remove', danger: true })
           && act(() => api('DELETE', `/servers/${server.id}/packs/${encodeURIComponent(p.file)}`), 'Removed (kept in backups).')}>Remove</button>
       </div>`)}
     </div>
@@ -112,9 +113,9 @@ export function ModsTab({ server, onJob }) {
     catch (e) { setErr(e.message); }
   };
   const everything = async undo => {
-    if (!confirm((undo ? `Put the old ${what} back? The world stays as it is.` : `Update all ${updates} ${what}?`)
-      + `\n\nHostPilot makes a backup, then starts the server to check that it works. If it doesn't, everything goes back to how it was.`
-      + (data.isRunning ? ' The server restarts for this.' : ''))) return;
+    if (!await ask({ title: undo ? `Put the old ${what} back?` : `Update all ${updates} ${what}?`, yes: undo ? 'Put them back' : 'Update all',
+      body: (undo ? 'The world stays as it is. ' : '') + "HostPilot makes a backup, then starts the server to check that it works. If it doesn't, everything goes back to how it was."
+        + (data.isRunning ? ' The server restarts for this.' : '') })) return;
     setErr(''); setMsg('');
     try { onJob(await api('POST', `/servers/${server.id}/mods/${undo ? 'undo-update' : 'update-all'}`), load); } catch (e) { setErr(e.message); }
   };
@@ -155,13 +156,13 @@ export function ModsTab({ server, onJob }) {
           <div class="grow"><b>${m.name}</b> <span class="sub">${m.version || ''}</span>
             <div class="sub">${m.file}</div>
             ${clientOnly(m) && html`<span class="badge warn" title="It only changes the game screen, so on a server it just uses memory.">client-only: does nothing on a server</span>`}
-            ${m.id === 'hostpilot-link' && html`<span class="badge">HostPilot's own: keeps the Players tab live</span>`}
+            ${m.id === 'hostpilot-link' && html`<span class="badge">HostPilot's own: keeps the Players page live</span>`}
             ${!info && m.id !== 'hostpilot-link' && html`<span class="badge" title="HostPilot can't look for updates of this one">added by hand</span>`}
             ${info?.source === 'Hangar' && html`<span class="badge">from Hangar</span>`}</div>
           ${info?.update && html`<button class="btn" disabled=${running} onClick=${() => act(() => api('POST', `/servers/${server.id}/mods/${encodeURIComponent(m.file)}/update`), `Updated ${m.name}.`)}>Update to ${info.update}</button>`}
           ${m.id !== 'hostpilot-link' && html`
             <button class="btn" disabled=${running} onClick=${() => act(() => api('POST', `/servers/${server.id}/mods/${encodeURIComponent(m.file)}/enabled`, { enabled: !m.enabled }), m.enabled ? 'Disabled.' : 'Enabled.')}>${m.enabled ? 'Disable' : 'Enable'}</button>
-            <button class="btn danger" disabled=${running} onClick=${() => confirm(`Remove ${m.name}? It's kept in the server's backups.`) && act(() => api('DELETE', `/servers/${server.id}/mods/${encodeURIComponent(m.file)}`), 'Removed (kept in backups).')}>Remove</button>`}
+            <button class="btn danger" disabled=${running} onClick=${async () => await ask({ title: `Remove ${m.name}?`, body: "It's kept with the server's backups.", yes: 'Remove', danger: true }) && act(() => api('DELETE', `/servers/${server.id}/mods/${encodeURIComponent(m.file)}`), 'Removed (kept in backups).')}>Remove</button>`}
         </div>`;
       })}
     </div>

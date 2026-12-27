@@ -72,7 +72,7 @@ public static partial class CustomServers
     /// <summary>What stops this server from starting with these settings, in words, or null.</summary>
     static string? CheckSetup(CustomServer c, GameSetup s)
     {
-        if (string.IsNullOrWhiteSpace(c.Exe)) return "Pick the program that starts this server (Settings → Custom server).";
+        if (string.IsNullOrWhiteSpace(c.Exe)) return "Pick the program that starts this server (Settings, under How it starts).";
         // The command line goes through cmd.exe, where these characters mean something else.
         if (Unsafe(s.Name) || Unsafe(s.Password)) return "Leave & | < > ^ and % out of the name and password of a custom server.";
         foreach (var p in c.Ports)

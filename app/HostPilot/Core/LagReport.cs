@@ -52,7 +52,7 @@ public static partial class LagReport
         if (f.StalledMs > 0)
             return new("bad", "The server is stuck",
                 $"Nothing in the world has moved for {Seconds(f.StalledMs)}. A mod, a plugin or a slow disk is holding it up. " +
-                "If it isn't back within a minute, press Restart at the top.", []);
+                "If it isn't back within a minute, press Restart.", []);
 
         var causes = new List<Cause>();
         var ratio = f.Tps is { } t && f.OnPurpose == null ? t / Math.Max(1, f.Target) : 1;
@@ -106,7 +106,7 @@ public static partial class LagReport
             to.Add(new("mods", "This server", "warn", "The speed-up mods aren't installed",
                 "Lithium and FerriteCore make the same world cost less work and memory. Friends don't need them.", new("mods", "Add them")));
         to.Add(new("explore", "This server", "info", "Someone may be exploring new land",
-            "Making new land is the heaviest thing a server does. Generating the world ahead of time ends those freezes for good.", new("goto", "Open World & backups", "world")));
+            "Making new land is the heaviest thing a server does. Generating the world ahead of time ends those freezes for good.", new("goto", "Open World", "world")));
         to.Add(new("world", "This server", "info", "Something in the world may be heavy",
             "Big animal pens, mob farms, piles of dropped items and always-running redstone all cost time. Thin them out and see if it helps."));
     }

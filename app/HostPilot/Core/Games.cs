@@ -110,7 +110,7 @@ public static class Games
             SaveDir = @"Pal\Saved",
             Prepare = PreparePalworld,
             PlayitTunnel = "Palworld",
-            Notes = "Friends join with \"Join Multiplayer Game\" and the address. Other settings are in Pal\\Saved\\Config\\WindowsServer\\PalWorldSettings.ini (Files tab).",
+            Notes = "Friends join with \"Join Multiplayer Game\" and the address. Other settings are in Pal\\Saved\\Config\\WindowsServer\\PalWorldSettings.ini (Files page).",
         },
         new("satisfactory", "Satisfactory", 1690800, 7777,
             [new(0, "udp", "game"), new(0, "tcp", "server API"), new(1111, "tcp", "reliable messaging")])
@@ -129,7 +129,7 @@ public static class Games
             ReadyText = "HostOnline",
             SaveDir = "savegame",
             Prepare = PrepareEnshrouded,
-            Notes = "Friends find it in the game's server list by name, or join by address. Passwords and roles are in enshrouded_server.json (Files tab).",
+            Notes = "Friends find it in the game's server list by name, or join by address. Passwords and roles are in enshrouded_server.json (Files page).",
         },
         new("7dtd", "7 Days to Die", 294420, 26900,
             [new(0, "tcp", "game"), new(0, "udp", "game"), new(1, "udp", "game"), new(2, "udp", "game")])
@@ -147,7 +147,7 @@ public static class Games
             StopWith = ["shutdown"],
             Prepare = PrepareSevenDays,
             PlayitTunnel = "7 Days to Die",
-            Notes = "The Console tab sends commands to the game (say, kick, saveworld…). World settings are in hostpilot-serverconfig.xml (Files tab).",
+            Notes = "The Console page sends commands to the game (say, kick, saveworld…). World settings are in hostpilot-serverconfig.xml (Files page).",
         },
         new("terraria", "Terraria", 0, 7777, [new(0, "tcp", "game")])
         {
@@ -164,7 +164,7 @@ public static class Games
             Prepare = Terraria.Prepare,
             Missing = Terraria.Missing,
             PlayitTunnel = "Terraria",
-            Notes = "It makes a medium world on the first start, which takes a few minutes. Friends choose Multiplayer, then Join via IP. World size and difficulty are in hostpilot-serverconfig.txt (Files tab).",
+            Notes = "It makes a medium world on the first start, which takes a few minutes. Friends choose Multiplayer, then Join via IP. World size and difficulty are in hostpilot-serverconfig.txt (Files page).",
         },
         new("zomboid", "Project Zomboid", 380870, 16261, [new(0, "udp", "game"), new(1, "udp", "game")])
         {
@@ -178,7 +178,7 @@ public static class Games
             TakesRam = true,
             Prepare = Zomboid.Prepare,
             PlayitTunnel = "Project Zomboid",
-            Notes = "Friends choose Join, then add the address and port. They pick a name and a password of their own the first time. To make someone an admin, type setaccesslevel \"name\" admin in the Console tab.",
+            Notes = "Friends choose Join, then add the address and port. They pick a name and a password of their own the first time. To make someone an admin, type setaccesslevel \"name\" admin on the Console page.",
         },
         new("rust", "Rust", 258550, 28015, [new(0, "udp", "game"), new(1, "udp", "server list")])
         {
@@ -198,7 +198,7 @@ public static class Games
             StopWith = ["server.save", "quit"],
             Prepare = PrepareRust,
             NoPassword = true,
-            Notes = "It needs about 12 GB of free memory and 15 GB of disk. Rust has no join password, so anyone with the address can come in. Friends press F1 in the game and type client.connect and the address. Map size is in server\\hostpilot\\cfg\\server.cfg (Files tab).",
+            Notes = "It needs about 12 GB of free memory and 15 GB of disk. Rust has no join password, so anyone with the address can come in. Friends press F1 in the game and type client.connect and the address. Map size is in server\\hostpilot\\cfg\\server.cfg (Files page).",
         },
         new(Lobby, "Lobby", 0, 25565, [new(0, "tcp", "game")])
         {
@@ -210,7 +210,7 @@ public static class Games
         new(Custom, "Custom server", 0, 27015, [new(0, "udp", "game")])
         {
             LogFile = CustomServers.OutputLog,
-            Notes = "Any other game's dedicated server: download it from Steam by its app ID, copy in a folder you already have, or start empty and add files in the Files tab.",
+            Notes = "Any other game's dedicated server: download it from Steam by its app ID, copy in a folder you already have, or start empty and add files on the Files page.",
         },
     ];
 
@@ -302,7 +302,7 @@ public static class Games
     {
         var ours = Path.Combine(s.Dir, "hostpilot-serverconfig.xml");
         var source = File.Exists(ours) ? ours : Path.Combine(s.Dir, "serverconfig.xml");
-        if (!File.Exists(source)) throw new InvalidOperationException("serverconfig.xml is missing. Update the game from its Settings tab.");
+        if (!File.Exists(source)) throw new InvalidOperationException("serverconfig.xml is missing. Update the game from its Settings page.");
         var doc = XDocument.Load(source);
         var root = doc.Root ?? throw new InvalidOperationException("serverconfig.xml is empty.");
         void Set(string name, string value)

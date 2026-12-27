@@ -348,8 +348,8 @@ public sealed partial class ServerInstance
         var exe = Path.Combine(Dir, game.Exe);
         if (game.Id == Games.Custom && game.Check(Setup()) is { } notReady) throw new InvalidOperationException(notReady);
         if (!File.Exists(exe)) throw new InvalidOperationException(game.Id == Games.Custom
-            ? $"{game.Exe} isn't in the server folder. Pick the program again in Settings → Custom server."
-            : $"{game.Exe} is missing. Update the game from its Settings tab.");
+            ? $"{game.Exe} isn't in the server folder. Pick the program again in Settings, under How it starts."
+            : $"{game.Exe} is missing. Update the game from its Settings page.");
         if (game.Missing(Dir) is { } part) throw new InvalidOperationException(part.Why);
         foreach (var (port, proto, _) in Ports)
             if (proto == "tcp" ? !Net.PortFree(port) : !Net.UdpPortFree(port))
@@ -681,7 +681,7 @@ public sealed partial class ServerInstance
             case "alias":
                 Scripts.Alias(name, text ?? "");
                 return; // a command, not chat: nobody else sees it
-            case "whisper": // only the host sees these, in the Chat tab
+            case "whisper": // only the host sees these, on the Chat page
                 var to = string.Join(", ", e["to"]?.AsArray().Select(x => (string?)x) ?? []);
                 AddChat(new ChatLine(DateTime.UtcNow, "whisper", name, text ?? "", to));
                 Scripts.FirePlayer("whisper", name, to, text);
@@ -717,7 +717,7 @@ public sealed partial class ServerInstance
     public sealed record ChatLine(DateTime Time, string Kind, string? Name, string Text, string? To);
     readonly LineLog ChatLog, CommandLog;
 
-    /// <summary>The last 300 chat lines. Kept on disk too, so the Chat tab survives app restarts and updates.</summary>
+    /// <summary>The last 300 chat lines. Kept on disk too, so the Chat page survives app restarts and updates.</summary>
     public List<ChatLine> Chat() => ChatLog.All();
 
     void AddChat(ChatLine line)
@@ -727,7 +727,7 @@ public sealed partial class ServerInstance
         DiscordBot.Heard(this, line);
     }
 
-    /// <summary>A script speaking in chat as a named bot (server.sayAs): shown in the Chat tab like a player.</summary>
+    /// <summary>A script speaking in chat as a named bot (server.sayAs): shown on the Chat page like a player.</summary>
     public void AddScriptChat(string name, string text) => AddChat(new ChatLine(DateTime.UtcNow, "bot", name, text, null));
 
     /// <summary>The last 300 commands players typed (owners' too: the host sees everything).</summary>

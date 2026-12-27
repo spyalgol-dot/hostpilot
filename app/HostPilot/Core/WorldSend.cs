@@ -110,7 +110,7 @@ public sealed class WorldSend : IDisposable
             hold.Dispose();
             throw;
         }
-        log.Report("Ready. Send your friend the code from the World tab.");
+        log.Report("Ready. Send your friend the code from the World page.");
     }
 
     /// <summary>A forgotten window doesn't keep the server from starting forever.</summary>
@@ -364,7 +364,7 @@ public sealed class WorldSend : IDisposable
         log.Report("Putting the world in place…");
         await Task.Run(() => Place(s, world, dir));
         var gone = await Mods.InstallExactAsync(s, world.Mods.Select(m => m.Sha1).ToList(), log);
-        if (gone.Count > 0) log.Report($"Not on Modrinth, so ask your friend for the file and add it in the Mods tab before you start: {string.Join(", ", world.Mods.Where(m => gone.Contains(m.Sha1)).Select(m => m.Name))}.");
+        if (gone.Count > 0) log.Report($"Not on Modrinth, so ask your friend for the file and add it on the Mods page before you start: {string.Join(", ", world.Mods.Where(m => gone.Contains(m.Sha1)).Select(m => m.Name))}.");
         s.Push();
         log.Report("Ready. This copy is yours: what you build here stays on this PC.");
         return s.Id;
@@ -397,7 +397,7 @@ public sealed class WorldSend : IDisposable
             {
                 if (tries == 0 || DateTime.UtcNow - moved > (retryFor ?? TimeSpan.FromMinutes(10))) // never got through, or not any more
                     throw new InvalidOperationException(tries == 0
-                        ? $"Can't reach {Whose(code)} PC. You both need to be on the same network: Tailscale (with that PC shared to you), ZeroTier, Radmin VPN or the same Wi-Fi. Ask them to keep the World tab's sending window open, and to press Allow if Windows asks about HostPilot."
+                        ? $"Can't reach {Whose(code)} PC. You both need to be on the same network: Tailscale (with that PC shared to you), ZeroTier, Radmin VPN or the same Wi-Fi. Ask them to keep the World page's sending window open, and to press Allow if Windows asks about HostPilot."
                         : $"The connection to {Whose(code)} PC dropped and didn't come back. Press Get it with the same code to go on where it stopped.");
                 if (tries++ == 1) log.Report("The connection dropped. Trying again…");
                 await Task.Delay(TimeSpan.FromSeconds(Math.Min(10, tries)));

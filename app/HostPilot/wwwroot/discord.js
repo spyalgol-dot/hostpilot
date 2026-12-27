@@ -48,7 +48,7 @@ export function DiscordBotCard() {
       </form>` : html`
       <${Step} done=${bot.state === 'on'} n="1">${bot.state === 'on' ? html`Connected as <b>${bot.name}</b>` : bot.state === 'stuck' ? 'It could not connect' : 'Connecting to Discord'}</${Step}>
       <${Step} done=${inside} n="2">${inside ? `In ${bot.guilds.map(g => g.name).join(', ')}` : 'Add it to your Discord with the button below'}</${Step}>
-      <${Step} done=${bot.linked.length > 0} n="3">${bot.linked.length ? `Follows ${bot.linked.map(l => l.name).join(', ')}` : "Pick a channel in each server's Settings, under Discord"}</${Step}>
+      <${Step} done=${bot.linked.length > 0} n="3">${bot.linked.length ? `Follows ${bot.linked.map(l => l.name).join(', ')}` : "Pick a channel in each server's settings, under Discord"}</${Step}>
       ${bot.note && html`<p class="warn-note">${bot.note}</p>`}
       <label class="check"><input type="checkbox" checked=${bot.anyoneStarts} disabled=${busy} onChange=${e => run('PUT', '/discord', { anyoneStarts: e.target.checked })} />
         <span>Everyone in the channel may start a server<small>Stopping and restarting always need the Manage Server permission in Discord.</small></span></label>

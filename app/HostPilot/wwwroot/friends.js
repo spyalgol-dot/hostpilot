@@ -2,6 +2,7 @@ import { html, useState, useEffect } from './vendor/preact-htm.js';
 import { api } from './api.js';
 import { Icon } from './icons.js';
 import { CopyAddress } from './games.js';
+import { ask } from './ui.js';
 
 const off = server => ['stopped', 'crashed', 'sleeping'].includes(server.state);
 
@@ -72,7 +73,7 @@ export function ExtrasCard({ server, onJob }) {
     ${!canChange && html`<p class="sub">Stop the server to add one of these or take it off.</p>`}
     ${list.filter(e => e.fits || e.on).map(e => html`<div class="extra" key=${e.id}>
       <div class="row"><b class="grow">${e.name}</b>
-        ${e.on ? html`<span class="badge ok">On</span><button class="btn ghost small" disabled=${!canChange} onClick=${() => confirm(`Take ${e.name.toLowerCase()} off this server?`) && job('DELETE', e.id)}>Take off</button>`
+        ${e.on ? html`<span class="badge ok">On</span><button class="btn ghost small" disabled=${!canChange} onClick=${async () => await ask({ title: `Take ${e.name.toLowerCase()} off this server?`, yes: 'Take it off' }) && job('DELETE', e.id)}>Take off</button>`
           : html`<button class="btn small" disabled=${!canChange || (e.needs && !agreed)} onClick=${() => job('POST', e.id, { agreed: !!e.needs && agreed })}>Add</button>`}</div>
       <p class="sub">${e.about}</p>
       ${!e.on && e.needs && html`<label class="check"><input type="checkbox" checked=${agreed} onChange=${x => setAgreed(x.target.checked)} />
@@ -81,7 +82,7 @@ export function ExtrasCard({ server, onJob }) {
       ${e.on && e.id === 'bedrock' && !e.problem && (e.address ? html`<div class="row"><span class="sub">Address:</span><${CopyAddress} address=${e.address} /><span class="sub">Port:</span><${CopyAddress} address=${String(e.port)} title="Copy the port" /></div>
           <p class="sub">On a phone, tablet or PC: Play, Servers, Add Server.${server.connection === 'tailscale' || !server.connection ? ' Their phone needs Tailscale too.' : ''}${e.local ? ` On your own Wi-Fi the address is ${e.local}.` : ''} An Xbox, PlayStation or Switch can't type an address: a free app on a phone on the same Wi-Fi, like MCCompanion or BridgePlay, shows your server to it.</p>
           ${server.sleepAfterMinutes > 0 && html`<p class="sub">A sleeping server only wakes for Java players, so start it before friends on phones join.</p>`}`
-        : html`<p class="sub">Set up How friends join first, and the address shows here.</p>`)}
+        : html`<p class="sub">Set up how friends join first, and the address shows here.</p>`)}
       ${e.on && e.id === 'bedrock' && e.problem && e.local && html`<p class="sub">On your own Wi-Fi: address ${e.local}, port ${e.port}.</p>`}
       ${e.on && e.id === 'voice' && html`${server.connection === 'playit' && html`<div class="row"><input type="text" class="grow" aria-label="Voice address from playit" placeholder="name.ply.gg:12345" value=${voice} onInput=${x => setVoice(x.target.value)} />
           <button class="btn" onClick=${saveVoice}>Save</button></div><p class="sub">In playit, the tunnel's local port is ${e.port}. It works from the next start.</p>`}

@@ -9,7 +9,7 @@ using static HostPilot.WebHost;
 
 namespace HostPilot;
 
-/// <summary>Mods tab, Modrinth search, modpack installs and the friends' pack.</summary>
+/// <summary>Mods page, Modrinth search, modpack installs and the friends' pack.</summary>
 public static class ModsApi
 {
     public static void Map(WebApplication app, RouteGroupBuilder one, ServerManager mgr)

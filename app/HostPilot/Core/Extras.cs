@@ -86,7 +86,7 @@ public static partial class Extras
             try { await Upnp.OpenAsync(e.Protos.Select(p => (port, p)), $"HostPilot {s.Config.Name}"); }
             catch (Exception x) when (x is InvalidOperationException or HttpRequestException or OperationCanceledException or System.Net.Sockets.SocketException)
             {
-                log.Report($"The router didn't open port {port}: {x.Message} Close and open the ports again under How friends join.");
+                log.Report($"The router didn't open port {port}: {x.Message} Close and open the ports again on the Friends page.");
             }
         }
         log.Report($"{e.Name}: ready, on port {port}. It's on from the next start.");

@@ -1,7 +1,7 @@
 import { html, useState, useEffect } from './vendor/preact-htm.js';
 import { api } from './api.js';
 import { openResult } from './pc.js';
-import { Backdrop } from './ui.js';
+import { Backdrop, ask } from './ui.js';
 
 /** Where a backup is, when second copies are on (or a copy outlived the backup on this PC). */
 const whereIs = (b, copying) =>
@@ -118,7 +118,7 @@ export function BackupList({ server, backups, config, stopped, minecraft, job })
         ${b.problem && html`<div class="sub warn-text">${b.problem}</div>`}</div>
       <button class="btn ghost" aria-expanded=${open === b.file} onClick=${() => setOpen(open === b.file ? null : b.file)}>Options</button>
       <button class="btn" disabled=${!stopped} title=${stopped ? '' : 'Stop the server first'}
-        onClick=${() => confirm(`Restore the backup from ${when(b)}? ${what}`) && job('POST', `${at(b)}/restore`, undefined, 'Restoring…')}>Restore</button>
+        onClick=${async () => await ask({ title: `Go back to ${when(b)}?`, body: what, yes: 'Restore it', danger: true }) && job('POST', `${at(b)}/restore`, undefined, 'Restoring…')}>Restore</button>
       ${open === b.file && html`<div class="row more">
         <button class="btn small" onClick=${() => job('POST', `${at(b)}/test`, undefined, 'Testing the backup…')}>Test it</button>
         ${minecraft && html`<button class="btn small" disabled=${!stopped} title=${stopped ? '' : 'Stop the server first'} onClick=${() => setDialog({ kind: 'area', b })}>Bring back one area</button>

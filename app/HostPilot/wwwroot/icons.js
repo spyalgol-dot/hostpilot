@@ -45,6 +45,15 @@ const P = {
   chevron: html`<path d="M8 10l4 4 4-4" />`,
   sparkle: html`<path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z" /><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z" />`,
   community: html`<path d="M7 21V4" /><path d="M7 5c4-2.5 7 2.5 12 0v9c-5 2.5-8-2.5-12 0" />`,
+  home: html`<path d="M4 11l8-7 8 7" /><path d="M6 9.5V20h12V9.5" /><path d="M10 20v-6h4v6" />`,
+  menu: html`<path d="M4 7h16M4 12h16M4 17h16" />`,
+  phone: html`<rect x="7" y="2.5" width="10" height="19" rx="2.5" /><path d="M11 18.5h2" />`,
+  info: html`<circle cx="12" cy="12" r="9" /><path d="M12 11v5" /><circle cx="12" cy="7.8" r="1" fill="currentColor" stroke="none" />`,
+  alert: html`<path d="M12 4L2.8 20h18.4z" /><path d="M12 10v4.5" /><circle cx="12" cy="17.2" r="1" fill="currentColor" stroke="none" />`,
+  image: html`<rect x="3" y="4" width="18" height="16" rx="2" /><circle cx="8.5" cy="9.5" r="1.7" /><path d="M4 17.5l5-4.5 3.5 3 3-2.5 4.5 4" />`,
+  clock: html`<circle cx="12" cy="12" r="9" /><path d="M12 7v5l3.5 2" />`,
+  bot: html`<rect x="4" y="8" width="16" height="12" rx="3" /><path d="M12 8V4" /><circle cx="12" cy="3.5" r="1" fill="currentColor" /><circle cx="9" cy="13.5" r="1.2" fill="currentColor" stroke="none" /><circle cx="15" cy="13.5" r="1.2" fill="currentColor" stroke="none" /><path d="M9.5 17h5" />`,
+  book2: html`<path d="M5 4h14v16H5z" /><path d="M9 8h6M9 12h6M9 16h3" />`,
   toolbox: html`<rect x="3" y="8" width="18" height="12" rx="2" /><path d="M9 8V6a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2" /><path d="M3 13h18" /><path d="M10 13v2h4v-2" />`,
 };
 

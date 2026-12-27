@@ -28,7 +28,7 @@ download against the project's checksum where it publishes one.
 | NeoForge, Forge | Mods | Friends need the same mods. The installer runs on this PC and takes a few minutes. |
 | Vanilla | None | Mojang's own server. |
 
-The Mods tab (Plugins on Paper and Purpur) searches Modrinth for what fits the server, and for plugins also Hangar, PaperMC's
+The Mods page (Plugins on Paper and Purpur) searches Modrinth for what fits the server, and for plugins also Hangar, PaperMC's
 own plugin site. Only files with a fingerprint on Hangar itself are installed; a plugin kept on its maker's site has a link. Modpacks can be Fabric, NeoForge
 or Forge, and HostPilot installs the one the pack was made for. A pack can't change the server's port, whitelist or
 who may join.
@@ -51,7 +51,7 @@ message take over the PC: Paper and Forge 1.12.2 and later (the last patch of ea
 games, a community server and Cobblemon. Each installs what it needs from Modrinth, sets the rules and adds its scripts.
 HostPilot suggests the newest Minecraft version that has every part, and says what is left out on another version.
 
-**Data packs** (new land, dungeons, recipes) are on the Mods tab, called Packs on a Vanilla server: find them on
+**Data packs** (new land, dungeons, recipes) are on the Mods page, called Packs on a Vanilla server: find them on
 Modrinth or add a .zip, switch them off or remove them. They live in the world, so the server has to be stopped. A
 removed pack goes to the server's `removed-packs` backup folder. One **resource pack** can be offered to everyone who
 joins, or required.
@@ -95,16 +95,16 @@ the Bot and the performance checkup stay Minecraft-only, because they work throu
 ### Custom servers
 
 **New server → Another game (custom server)** runs any game's dedicated server: download it from Steam by its app ID,
-copy in a folder you already have, or start empty and add files in the Files tab. In **Settings → Custom server** you
+copy in a folder you already have, or start empty and add files on the Files page. In Settings, under **How it starts**, you
 pick the program (`.exe`, `.bat` or `.cmd`), its command line (`{port}`, `{name}`, `{password}`, `{players}` and `{dir}`
 are filled in), the ports friends need, an optional log file and "ready" line, and the save folder backups keep.
 Everything stays inside the server's folder.
 
 ## Setup & extras and the assistant
 
-**Setup & extras** in the sidebar shows what this PC has and sets up what it's missing, all free: the AI (Ollama,
+**Setup & extras** in the menu shows what this PC has and sets up what it's missing, all free: the AI (Ollama,
 installed per user from ollama.com, plus a model), Java and SteamCMD (downloaded when needed), Tailscale, and the Bot's
-folder. The **assistant** (sidebar, or Ctrl+K → Ask the assistant) answers hosting questions with that local AI and can
+folder. The **assistant** (the speech bubble bottom left, or Ctrl+K → Ask the assistant) answers hosting questions with that local AI and can
 see the selected server's settings, recent console and crash report. Nothing it's asked leaves the PC.
 
 It can also **do things on the open server**: "restart the server", "make a backup", "set the difficulty to hard", "give it
@@ -115,7 +115,7 @@ because the console it reads also holds what players typed.
 
 ## Backups
 
-Each server's **World** tab makes backups by hand, every few hours while it runs, and before anything risky (a restore,
+Each server's **Backups** page makes backups by hand, every few hours while it runs, and before anything risky (a restore,
 an import, a reset). They stay in `%LOCALAPPDATA%\HostPilot\backups`.
 
 **Only store what changed** (on for every server) splits files into pieces and keeps each piece once. Every backup is still a
@@ -145,7 +145,7 @@ the cloud app uploads it, with its own account and its own space limit.
 
 ## Shared worlds
 
-A world doesn't have to live on one PC. **World** tab > **Share this world with friends** keeps it somewhere the whole
+A world doesn't have to live on one PC. **World** page > **Share this world with friends** keeps it somewhere the whole
 group can reach, so whoever has time can host it on their own PC. HostPilot gets the newest version before each start,
 saves it back every 30 minutes while people play, and sends it again after each stop. Only changed files travel.
 
@@ -154,7 +154,7 @@ Where it's kept, both free to start with:
 - **A cloud folder** (Google Drive, OneDrive, Dropbox, or a shared folder on your network). Share the folder
   `HostPilot shared worlds\<world>` with your friends in that app. Unshare it to keep someone out again.
 - **A storage bucket** (Cloudflare R2, Backblaze B2 or anything else that speaks S3). Friends get in with a code from the
-  World tab. The code holds a key to that storage, so make a separate key for each friend: deleting it keeps them out.
+  World page. The code holds a key to that storage, so make a separate key for each friend: deleting it keeps them out.
 
 A friend presses **Get a friend's world**, picks it and gets a server of the same type and version. Mods come from
 Modrinth by their exact fingerprint; a mod that isn't there has to be added by hand.
@@ -174,7 +174,7 @@ never programs, scripts, plugins or passwords, and refuses files that point outs
 
 ## Sending a world straight to a friend
 
-**World** tab > **Send a copy to a friend** gives you a code. Your friend pastes it under **Get a friend's world**, you
+**World** page > **Send a copy to a friend** gives you a code. Your friend pastes it under **Get a friend's world**, you
 press **Yes, send it**, and the world goes from your PC to theirs: free, no account, no size limit, nothing stored in
 between. Both PCs need HostPilot and one network they share: Tailscale, ZeroTier, Radmin VPN or the same Wi-Fi.
 
@@ -185,7 +185,7 @@ between. Both PCs need HostPilot and one network they share: Tailscale, ZeroTier
 
 ## Your phone, and helpers
 
-**Phone and helpers** (left side, or Ctrl+K) shows a QR code: scan it and your phone can start, stop, back up and chat.
+**Phone and helpers** (on the home page's menu, or Ctrl+K) shows a QR code: scan it and your phone can start, stop, back up and chat.
 Add helpers the same way and pick what each may do and on which servers.
 
 | Role | Can |
@@ -221,7 +221,7 @@ Minecraft of every type and the lobby work there; the other games and the Bot ne
 
 ## Updating mods, and fixing a crash
 
-**Update all** on the Mods (or Plugins) tab downloads every newer version from Modrinth, makes a backup, swaps the files and
+**Update all** on the Mods (or Plugins) page downloads every newer version from Modrinth, makes a backup, swaps the files and
 starts the server to see if it works. If it crashes, everything goes back to how it was, by itself. **Undo that update** puts
 the old versions back later too, and leaves the world alone.
 
@@ -230,7 +230,7 @@ download the library it asks for. Blocks and items from a mod that is off disapp
 
 ## Settings of mods and plugins, and friends' mods
 
-**Settings of your mods** on the Mods tab shows the settings files (properties, TOML, YAML, HOCON and JSON) as switches,
+**Settings of your mods** on the Mods page shows the settings files (properties, TOML, YAML, HOCON and JSON) as switches,
 numbers and texts, with the maker's explanation and limits beside each. Saving changes that one value in the file and
 nothing else; lists and anything else that doesn't fit a form are left out. The version from before the last save is kept
 for **Undo**. The server has to be stopped, because many mods write their settings again as they close.
@@ -282,13 +282,13 @@ freezes but not each friend's ping.
 
 ## Performance over time
 
-The Overview tab draws players, ticks, CPU and memory for the last hour, day, week or month, with the time the server
+The Overview page draws players, ticks, CPU and memory for the last hour, day, week or month, with the time the server
 was off left blank. HostPilot writes one line a minute to `.hostpilot/performance` in the server's folder, about 60 KB
 for a full day, and keeps five weeks.
 
 ## How friends join
 
-Each server picks one way in **Settings → How friends join**. All of them are free.
+Each server picks one way on its **Friends** page. All of them are free.
 
 - **Tailscale** (default): a private network. Friends install Tailscale and you share this PC with them. Name locks
   and "only players on Tailscale" only work this way, because Tailscale tells HostPilot who each player is.
@@ -340,7 +340,7 @@ On a server's **Overview**:
 
 Each has a port of its own that HostPilot picks and keeps in the add-on's settings. The invite gets the matching steps.
 
-## Bigger groups: the Community tab, and one address for several servers
+## Bigger groups: the Community page, and one address for several servers
 
 - **Who broke it** remembers every block broken or placed and everything taken from a chest (CoreProtect on Paper and Purpur,
   Ledger on Fabric). Pick a time and a person, see what they did, and undo it. A backup is made first unless you untick it.
@@ -373,7 +373,7 @@ switch it on. Without a bot, a webhook can still post the news.
 
 ## Reporting a problem
 
-**Report a problem**, at the bottom of the sidebar, writes a report: the version, this PC, and if you like one server's type,
+**Report a problem**, in the menu of the home page, writes a report: the version, this PC, and if you like one server's type,
 mods and last lines. Names, addresses, passwords and keys that HostPilot knows are taken out, and you see and can change all of
 it. HostPilot sends nothing: the button copies the report and opens GitHub in your browser, where you paste it.
 

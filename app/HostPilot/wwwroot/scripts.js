@@ -1,7 +1,7 @@
 import { html, useState, useEffect, useRef } from './vendor/preact-htm.js';
 import { api } from './api.js';
 import { Icon } from './icons.js';
-import { Backdrop } from './ui.js';
+import { Backdrop, ask } from './ui.js';
 
 const SIM_EVENTS = [['join', 'Player joins'], ['leave', 'Player leaves'], ['chat', 'Player chats'], ['command', 'Player types a !command'],
   ['death', 'Player dies'], ['advancement', 'Player gets an advancement'], ['ready', 'Server is ready'], ['stop', 'Server stops']];
@@ -55,7 +55,7 @@ export function ScriptsTab({ server }) {
     try { await api('POST', `${base}/${encodeURIComponent(s.file)}/enabled`, { enabled }); load(); } catch (e) { setErr(e.message); }
   };
   const remove = async s => {
-    if (!confirm(`Delete the script "${s.file}"? This can't be undone.`)) return;
+    if (!await ask({ title: `Delete ${s.file}?`, body: "This can't be undone.", yes: 'Delete', danger: true })) return;
     try { await api('DELETE', `${base}/${encodeURIComponent(s.file)}`); if (open?.file === s.file) setOpen(null); load(); } catch (e) { setErr(e.message); }
   };
 
@@ -200,7 +200,7 @@ const API = [
     ["server.say('Hi!', 'gold')", 'message everyone'],
     ['server.players / server.player(name)', 'who is online'],
     ['server.log(text) · server.backup()', 'console line · backup'],
-    ["server.sayAs('Bot', 'Hi!', 'aqua')", 'talk as a named bot (shows in the Chat tab)'],
+    ["server.sayAs('Bot', 'Hi!', 'aqua')", 'talk as a named bot (shows on the Chat page)'],
     ['server.name, version, tps, online', ''],
   ]],
   ['ai (a small model on this PC, via Ollama)', [

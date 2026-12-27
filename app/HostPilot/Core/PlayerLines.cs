@@ -5,7 +5,7 @@ namespace HostPilot.Core;
 
 /// <summary>
 /// Chat, joins and leaves read from the server's own log, for servers the HostPilot Link mod doesn't run on. Gives the
-/// same events the mod would send, so the Chat tab, Overview, scripts and Discord posts work the same way.
+/// same events the mod would send, so the Chat page, Overview, scripts and Discord posts work the same way.
 /// </summary>
 public static partial class PlayerLines
 {

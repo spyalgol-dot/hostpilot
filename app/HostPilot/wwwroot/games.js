@@ -1,9 +1,7 @@
 import { html, useState, useEffect } from './vendor/preact-htm.js';
-import { BackupCopy, BackupKind, BackupList } from './backups.js';
 import { api } from './api.js';
 import { copyText, pc } from './pc.js';
 import { Icon } from './icons.js';
-import { DangerConfirm } from './world.js';
 import { PartOfLobby } from './lobby.js';
 
 const portList = ports => ports.map(p => `${p.port} ${p.proto.toUpperCase()}`).join(', ');
@@ -88,69 +86,4 @@ function Ways({ server }) {
     ${c.address && html`<div class="row"><span class="sub">Give friends:</span><${CopyAddress} address=${c.address} /></div>`}
     ${err && html`<div class="err" style="margin-top:8px">${err}</div>`}
   </section>`;
-}
-
-/** Backups, a daily schedule and delete, for games other than Minecraft (no worlds to reset or import). */
-export function GameWorldTab({ server, onJob }) {
-  const [backups, setBackups] = useState(null);
-  const [config, setConfig] = useState(null);
-  const [err, setErr] = useState('');
-  const [msg, setMsg] = useState('');
-  const [danger, setDanger] = useState(null);
-  const stopped = server.state === 'stopped' || server.state === 'crashed';
-  const load = () => Promise.all([server.canBackup ? api('GET', `/servers/${server.id}/backups`) : [], api('GET', `/servers/${server.id}/config`)])
-    .then(([b, c]) => { setBackups(b); setConfig(c); }).catch(e => setErr(e.message));
-  useEffect(() => { load(); }, [server.id]);
-  const job = async (path, title, body, done) => { setErr(''); setMsg(''); try { onJob(await api('POST', path, body), load, done); setMsg(title); } catch (e) { setErr(e.message); } };
-  const saveCfg = async patch => {
-    setErr('');
-    try { await api('PUT', `/servers/${server.id}/config`, patch); setConfig(x => ({ ...x, ...patch })); setMsg('Saved.'); } catch (e) { setErr(e.message); }
-  };
-  if (!config) return html`<p class="sub">${err || 'Loading…'}</p>`;
-  const schedule = config.schedule || [];
-  const setSchedule = s => saveCfg({ schedule: s });
-
-  return html`
-    ${err && html`<div class="err" key="err">${err}</div>`}
-    ${msg && html`<div class="ok" key="ok" style="margin-bottom:10px">${msg}</div>`}
-    <div class="card"><div class="row" style="margin-bottom:10px"><h3 style="margin:0">Backups</h3><span class="spacer"></span>
-      ${server.canBackup && html`<button class="btn primary" onClick=${() => job(`/servers/${server.id}/backups`, 'Backing up…')}>Back up now</button>`}</div>
-      ${!server.canBackup ? html`<p class="sub" style="margin:0">${server.game === 'lobby' ? 'A lobby has no world of its own. The servers in it have their own backups.' : `${server.gameName} keeps its saves outside the server folder and makes its own autosaves, so HostPilot doesn't back it up.`}</p>` : html`
-        <div class="row">
-          <label class="rule-num" style="flex:1"><span>Automatic backup every</span>
-            <select value=${config.backupEveryHours} onChange=${e => saveCfg({ backupEveryHours: +e.target.value })}>
-              ${[[0, 'Off'], [1, '1 hour'], [3, '3 hours'], [6, '6 hours'], [12, '12 hours'], [24, 'day']].map(([v, l]) => html`<option value=${v}>${l}</option>`)}
-            </select></label>
-          <label class="rule-num" style="flex:1"><span>Keep the newest</span>
-            <input type="number" min="1" max="200" value=${config.backupKeep} onChange=${e => saveCfg({ backupKeep: +e.target.value })} /></label>
-        </div>
-        <p class="sub" style="margin:0 0 10px">The save folder only. Taken while the server runs, so a backup can miss the last few minutes before the game's own save.</p>
-        <${BackupCopy} server=${server} backups=${backups} onJob=${onJob} onChanged=${load} />
-        <${BackupKind} server=${server} config=${config} backups=${backups} onSave=${saveCfg} onChanged=${load} />
-        <${BackupList} server=${server} backups=${backups} config=${config} stopped=${stopped} job=${(method, path, body, title, done) => job(path, title, body, done)} />`}
-    </div>
-
-    <div class="card"><h3>Daily schedule</h3>
-      ${schedule.length === 0 && html`<p class="sub">Nothing scheduled. A nightly restart keeps long-running servers smooth.</p>`}
-      ${schedule.map((t, i) => html`<div class="row" style="margin-bottom:8px">
-        <input type="time" value=${t.time} onChange=${e => setSchedule(schedule.map((x, j) => j === i ? { ...x, time: e.target.value } : x))} style="width:120px" />
-        <select value=${t.action} onChange=${e => setSchedule(schedule.map((x, j) => j === i ? { ...x, action: e.target.value } : x))} style="width:170px">
-          <option value="restart">Restart</option>${server.canBackup && html`<option value="backup">Back up</option>`}
-          ${server.takesCommands && html`<option value="command">Run a command</option>`}</select>
-        ${t.action === 'command' && html`<input type="text" value=${t.command || ''} onChange=${e => setSchedule(schedule.map((x, j) => j === i ? { ...x, command: e.target.value } : x))} style="flex:1" />`}
-        <button class="btn ghost" aria-label="Remove" onClick=${() => setSchedule(schedule.filter((_, j) => j !== i))}>✕</button>
-      </div>`)}
-      <button class="btn" onClick=${() => setSchedule([...schedule, { time: '05:00', action: 'restart' }])}>+ Add a job</button>
-    </div>
-
-    <div class="card danger-zone"><h3>Danger zone</h3>
-      <div class="danger-row">
-        <div class="grow"><b>Delete this server</b><div class="sub">The whole server folder goes to the Recycle Bin; its backups stay in HostPilot's backups folder.</div></div>
-        <button class="btn danger-solid" disabled=${!stopped} onClick=${() => setDanger({ title: 'Delete this server', word: server.name.trim().toLowerCase(),
-          body: `${server.name} disappears from HostPilot and its folder goes to the Recycle Bin. Friends can't join it any more. Its backups are kept.`,
-          go: () => api('DELETE', `/servers/${server.id}`).catch(e => setErr(e.message)) })}>Delete server</button>
-      </div>
-      ${!stopped && html`<p class="sub" style="margin:8px 0 0">Stop the server to use this.</p>`}
-    </div>
-    ${danger && html`<${DangerConfirm} ...${danger} onClose=${() => setDanger(null)} />`}`;
 }

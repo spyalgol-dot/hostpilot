@@ -202,7 +202,7 @@ public static partial class BlockHistory
             if (left == 0) break;
         }
         var done = todo - last;
-        if (done <= 0) throw new InvalidOperationException("The add-on didn't confirm it. Look in the Console tab for its answer.");
+        if (done <= 0) throw new InvalidOperationException("The add-on didn't confirm it. Look on the Console page for its answer.");
         return restore ? $"Brought back {done:N0} of {who}'s changes." : $"Undid {done:N0} of {who}'s changes.";
     }
 }

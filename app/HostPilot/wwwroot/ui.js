@@ -3,22 +3,24 @@ import { html, h, useState, useEffect, useRef } from './vendor/preact-htm.js';
 // ---------- themes ----------
 // Each theme is a block of colours in style.css (html[data-theme=...]). index.html applies the saved one before
 // the first paint, so the window never flashes the wrong colours. The swatches below only draw the picker.
-// "Match Windows" is a choice, not a colour block: it shows Ember while Windows is in dark mode and Latte in light
-// mode, and switches the moment Windows does (WebView2 follows the Windows setting for prefers-color-scheme).
+// "Match my computer" is a choice, not a colour block: it shows Ember while the computer is in dark mode and Latte in
+// light mode, and switches the moment that does (WebView2 follows the Windows setting for prefers-color-scheme).
 export const THEMES = [
-  { id: 'auto', name: 'Match Windows', note: 'Ember in dark mode, Latte in light', dark: null, sw: ['#1a1613', '#f5efe6', '#e8955a'] },
+  { id: 'auto', name: 'Match my computer', note: 'Ember in dark mode, Latte in light', dark: null, sw: ['#1a1613', '#f5efe6', '#e8955a'] },
   { id: 'ember', name: 'Ember', note: 'Warm charcoal, amber', dark: true, sw: ['#1a1613', '#2a241f', '#e8955a'] },
-  { id: 'moss', name: 'Moss', note: 'Forest green', dark: true, sw: ['#121814', '#1f2a22', '#6fcf85'] },
-  { id: 'midnight', name: 'Midnight', note: 'Deep navy, blue', dark: true, sw: ['#0f1420', '#1b2436', '#6ea8ff'] },
-  { id: 'dusk', name: 'Dusk', note: 'Plum, rose', dark: true, sw: ['#19141f', '#2a2133', '#e795b8'] },
-  { id: 'latte', name: 'Latte', note: 'Cream, coffee', dark: false, sw: ['#f5efe6', '#fbf7f1', '#a35626'] },
-  { id: 'linen', name: 'Linen', note: 'Soft white, green', dark: false, sw: ['#f4f5f2', '#ffffff', '#2f7d4f'] },
+  { id: 'obsidian', name: 'Obsidian', note: 'Plain dark grey, teal', dark: true, sw: ['#17181b', '#26282d', '#4cc9b8'] },
+  { id: 'midnight', name: 'Midnight', note: 'Deep navy, blue', dark: true, sw: ['#0f1420', '#1b2436', '#73abff'] },
+  { id: 'moss', name: 'Moss', note: 'Forest green', dark: true, sw: ['#121814', '#1f2a22', '#72d08a'] },
+  { id: 'dusk', name: 'Dusk', note: 'Plum, rose', dark: true, sw: ['#19141f', '#2a2133', '#e898ba'] },
+  { id: 'latte', name: 'Latte', note: 'Cream, coffee', dark: false, sw: ['#f5efe6', '#fcf9f4', '#8b461e'] },
+  { id: 'linen', name: 'Linen', note: 'Soft white, green', dark: false, sw: ['#f3f4f1', '#ffffff', '#266a3f'] },
+  { id: 'sky', name: 'Sky', note: 'Cool white, blue', dark: false, sw: ['#f4f6fa', '#ffffff', '#2658b5'] },
 ];
 export const AUTO_DARK = 'ember', AUTO_LIGHT = 'latte';
 const KEY = 'hp-theme';
 const known = id => THEMES.some(t => t.id === id);
 const darkMq = typeof matchMedia === 'function' ? matchMedia('(prefers-color-scheme: dark)') : null;
-/** The colour block to show for a choice: "auto" becomes Ember or Latte by the Windows setting. */
+/** The colour block to show for a choice: "auto" becomes Ember or Latte by the computer's setting. */
 export const resolveTheme = id => id === 'auto' ? (darkMq && !darkMq.matches ? AUTO_LIGHT : AUTO_DARK) : id;
 
 /** The saved choice (one of THEMES, "auto" included). */
@@ -28,16 +30,25 @@ export function getTheme() {
 }
 
 const listeners = new Set();
+/** Shows a theme, and tells the desktop window its colours, so the title bar matches (MainWindow.xaml.cs). */
+function show(theme) {
+  document.documentElement.dataset.theme = theme;
+  const bridge = window.chrome?.webview;
+  if (!bridge) return;
+  const css = getComputedStyle(document.documentElement), of = name => css.getPropertyValue(name).trim();
+  bridge.postMessage({ side: of('--side'), text: of('--text') });
+}
 export function setTheme(id) {
   if (!known(id)) return;
   try { localStorage.setItem(KEY, id); } catch { }
-  document.documentElement.dataset.theme = resolveTheme(id);
+  show(resolveTheme(id));
   listeners.forEach(f => f(id));
 }
-// Windows switched between light and dark: follow it, but only while the choice is "Match Windows".
+// The computer switched between light and dark: follow it, but only while the choice is "Match my computer".
 darkMq?.addEventListener?.('change', () => {
-  if (getTheme() === 'auto') document.documentElement.dataset.theme = resolveTheme('auto');
+  if (getTheme() === 'auto') show(resolveTheme('auto'));
 });
+show(resolveTheme(getTheme()));
 
 export function useTheme() {
   const [t, set] = useState(getTheme);
@@ -84,8 +95,141 @@ export function useEscape(onClose) {
   }, []);
 }
 
-/** The dimmed layer behind a dialog: a click on it, or Escape, closes the dialog. */
+const CAN_FOCUS = 'a[href], button:not(:disabled), input:not(:disabled):not([type=hidden]), select:not(:disabled), textarea:not(:disabled), summary, [tabindex="0"]';
+
+/**
+ * The dimmed layer behind a dialog: a click on it, or Escape, closes the dialog. Tab stays inside the dialog while it is
+ * open, and the focus goes back to what opened it afterwards.
+ */
 export function Backdrop({ onClose, cls = '', children }) {
   useEscape(onClose);
-  return html`<div class=${`backdrop ${cls}`} onClick=${e => e.target === e.currentTarget && onClose()}>${children}</div>`;
+  const box = useRef(), pressed = useRef(false);
+  useEffect(() => {
+    const before = document.activeElement;
+    if (!box.current.contains(before)) (box.current.querySelector('[autofocus]:not(:disabled)') || box.current.querySelector('input:not(:disabled):not([type=file]), select:not(:disabled)') || box.current.querySelector(CAN_FOCUS))?.focus();
+    return () => { if (before?.isConnected && (!document.activeElement || document.activeElement === document.body)) before.focus?.(); };
+  }, []);
+  const keepIn = e => {
+    if (e.key !== 'Tab') return;
+    const all = [...box.current.querySelectorAll(CAN_FOCUS)].filter(x => x.offsetParent !== null || x === document.activeElement);
+    if (!all.length) return;
+    const last = all.length - 1, at = all.indexOf(document.activeElement);
+    if (at < 0 || (e.shiftKey ? at === 0 : at === last)) { e.preventDefault(); all[e.shiftKey ? last : 0].focus(); }
+  };
+  // Only a press that starts on the dimmed part closes it: letting go there after selecting text in a field doesn't.
+  return html`<div class=${`backdrop ${cls}`} ref=${box} onKeyDown=${keepIn} onMouseDown=${e => { pressed.current = e.target === e.currentTarget; }}
+    onClick=${e => e.target === e.currentTarget && pressed.current && onClose()}>${children}</div>`;
+}
+
+export function Modal({ title, onClose, wide, cls = '', children }) {
+  return html`<${Backdrop} onClose=${onClose}>
+    <div class=${`modal ${wide ? 'wide' : ''} ${cls}`} role="dialog" aria-modal="true" aria-label=${title}><h2>${title}</h2>${children}</div>
+  <//>`;
+}
+
+// ---------- short messages and questions ----------
+// Any screen can say something or ask something without holding the dialog itself: one place in the app draws them.
+let notes = [], asks = [], nextId = 1;
+const noteSubs = new Set(), askSubs = new Set();
+const setNotes = list => { notes = list; noteSubs.forEach(f => f(list)); };
+const setAsks = list => { asks = list; askSubs.forEach(f => f(list)); };
+const useList = (subs, now) => {
+  const [list, set] = useState(now);
+  useEffect(() => { subs.add(set); set(now()); return () => subs.delete(set); }, []);
+  return list;
+};
+
+/** How long a message stays: long enough to read it. */
+export const readingTime = text => Math.min(20000, 4500 + (text || '').length * 55);
+
+/** Shows a short message in the corner. kind: 'done' (goes away by itself) or 'error' (stays until it is closed). */
+export function say(text, kind = 'done') {
+  const id = nextId++;
+  setNotes([...notes.filter(n => n.text !== text), { id, text, kind }].slice(-4));
+  if (kind !== 'error') setTimeout(() => unsay(id), readingTime(text));
+  return id;
+}
+export const unsay = id => setNotes(notes.filter(n => n.id !== id));
+export const useNotes = () => useList(noteSubs, () => notes);
+
+/** Asks a yes-or-no question in the app's own window; resolves to true or false. */
+export const ask = q => new Promise(done => setAsks([...asks, { id: nextId++, yes: 'Yes', no: 'Cancel', ...q, done }]));
+
+/** Draws the question on top, if there is one. The app has exactly one of these. */
+export function Asker() {
+  const q = useList(askSubs, () => asks).at(-1);
+  if (!q) return null;
+  const end = answer => { setAsks(asks.filter(x => x !== q)); q.done(answer); };
+  return html`<${Backdrop} key=${q.id} cls="top" onClose=${() => end(false)}>
+    <div class="modal small" role="alertdialog" aria-modal="true" aria-label=${q.title}>
+      <h2>${q.title}</h2>
+      ${q.body && html`<p class="ask-body">${q.body}</p>`}
+      <div class="foot">
+        <button class="btn ghost" autofocus=${!!q.danger} onClick=${() => end(false)}>${q.no}</button>
+        <button class=${`btn ${q.danger ? 'danger-solid' : 'primary'}`} autofocus=${!q.danger} onClick=${() => end(true)}>${q.yes}</button>
+      </div>
+    </div>
+  <//>`;
+}
+
+/** A red, typed confirmation for things that can't be undone by clicking around. */
+export function DangerConfirm({ title, body, word, go, onClose }) {
+  const [typed, setTyped] = useState('');
+  const box = useRef();
+  useEffect(() => box.current?.focus(), []); // autofocus doesn't fire for a dialog added after page load
+  const ok = typed.trim().toLowerCase() === word;
+  return html`<${Backdrop} onClose=${onClose}>
+    <div class="modal danger-modal" role="alertdialog" aria-label=${title}>
+      <h2>${title}?</h2>
+      <p>${body}</p>
+      <label class="field"><span>Type <b>${word}</b> to confirm</span>
+        <input ref=${box} type="text" value=${typed} onInput=${e => setTyped(e.target.value)}
+          onKeyDown=${e => e.key === 'Enter' && ok && (go(), onClose())} /></label>
+      <div class="foot">
+        <button class="btn ghost" onClick=${onClose}>Cancel</button>
+        <button class="btn danger-solid" disabled=${!ok} onClick=${() => { go(); onClose(); }}>${title}</button>
+      </div>
+    </div><//>`;
+}
+
+// ---------- unsaved changes ----------
+const unsaved = new Set();
+/** While `dirty`, leaving the page asks first. */
+export function useUnsaved(dirty) {
+  useEffect(() => {
+    if (!dirty) return;
+    const mine = {};
+    unsaved.add(mine);
+    return () => unsaved.delete(mine);
+  }, [!!dirty]);
+}
+/** True when nothing would be lost, or the person says it may be. */
+export const mayLeave = async () => !unsaved.size
+  || await ask({ title: 'Leave without saving?', body: 'Your changes on this page would be lost.', yes: 'Leave', no: 'Stay here', danger: true });
+
+// ---------- form pieces ----------
+/** An on/off setting: the words on the left, a switch on the right. */
+export function Switch({ checked, onChange, label, hint, disabled }) {
+  return html`<label class=${`toggle ${disabled ? 'off' : ''}`}><span class="grow">${label}${hint && html`<small>${hint}</small>`}</span>
+    <span class="switch"><input type="checkbox" role="switch" checked=${!!checked} disabled=${disabled} onChange=${e => onChange(e.target.checked)} /><i></i></span></label>`;
+}
+
+/** A real tick box: for saying yes to something, or picking several from a list. */
+export function Check({ checked, onChange, label, hint }) {
+  return html`<label class="check"><input type="checkbox" checked=${checked} onChange=${e => onChange(e.target.checked)} />
+    <span>${label}${hint && html`<small>${hint}</small>`}</span></label>`;
+}
+
+/** One setting: what it is on the left, the box or list on the right. `wide` puts the box under the words. */
+export const Row = ({ label, hint, wide, children }) => html`<label class=${`set-row ${wide ? 'wide' : ''}`}>
+  <span class="grow">${label}${hint && html`<small>${hint}</small>`}</span><span class="set-control">${children}</span></label>`;
+
+/** Sits at the bottom of a page while something isn't saved, or while a saved change waits for a restart. */
+export function SaveBar({ dirty, busy, err, restart, onSave, onDiscard, onRestart, onLater }) {
+  if (!dirty && !restart && !err) return null;
+  return html`<div class="save-bar" role="region" aria-label="Changes">
+    <span class="grow">${err ? html`<span class="err" key="err" role="alert">${err}</span>` : dirty ? "You have changes that aren't saved." : 'Saved. It counts from the next start.'}</span>
+    ${dirty ? html`<button class="btn ghost" disabled=${busy} onClick=${onDiscard}>Discard</button><button class="btn primary" disabled=${busy} onClick=${onSave}>${busy ? 'Saving…' : 'Save changes'}</button>`
+      : restart && html`<button class="btn ghost" onClick=${onLater}>Later</button><button class="btn primary" onClick=${onRestart}>Restart now</button>`}
+  </div>`;
 }

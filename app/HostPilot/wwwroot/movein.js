@@ -162,7 +162,7 @@ function Confirm({ found, system, onBack, onStarted, RamSlider }) {
       <span>Keep the operators<small>${found.ops.slice(0, 12).join(', ')}${found.ops.length > 12 ? ` and ${found.ops.length - 12} more` : ''}</small></span></label>`}
     ${same && strangers.length > 0 && !(moved && found.addonDir === 'mods') && html`<label class="check"><input type="checkbox" checked=${f.turnOnUnknown} onChange=${e => set('turnOnUnknown', e.target.checked)} />
       <span>Turn on ${many(strangers.length, 'file')} Modrinth doesn't know<small>${strangers.slice(0, 8).map(a => a.file).join(', ')}${strangers.length > 8 ? '…' : ''}. They run as programs on this PC, so only tick this for files you put on the server yourself. Otherwise they arrive switched off.</small></span></label>`}
-    ${found.left.length > 0 && html`<p class="sub">Stays behind: ${found.left.join(', ')}. You can add what you need in the Files tab.</p>`}
+    ${found.left.length > 0 && html`<p class="sub">Stays behind: ${found.left.join(', ')}. You can add what you need on the Files page.</p>`}
     <label class="check"><input type="checkbox" checked=${f.acceptEula} onChange=${e => set('acceptEula', e.target.checked)} />
       <span>I accept the <a href="https://aka.ms/MinecraftEULA" target="_blank" rel="noreferrer">Minecraft EULA</a></span></label>
     ${err && html`<div class="err" key="err">${err}</div>`}

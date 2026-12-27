@@ -329,7 +329,7 @@ public sealed class ScriptRuntime : IDisposable
 
     internal Engine Engine => _engine;
 
-    /// <summary>Runs on the thread pool, one call at a time per script; errors land in the console and the Scripts tab.</summary>
+    /// <summary>Runs on the thread pool, one call at a time per script; errors land in the console and the Scripts page.</summary>
     void Call(Action body) => _ = Task.Run(async () =>
     {
         await _lock.WaitAsync();
@@ -384,7 +384,7 @@ public sealed class ScriptServer(ScriptHost host, ScriptRuntime script)
     public string Run(string command) => host.Run(command);
     public void Say(string text, string? color = null) => host.Run(ScriptHost.Tellraw("@a", text, color));
 
-    /// <summary>"[name] text" to everyone, e.g. a chat bot; it also shows in the host's Chat tab.</summary>
+    /// <summary>"[name] text" to everyone, e.g. a chat bot; it also shows in the host's Chat page.</summary>
     public void SayAs(string name, string text, string? color = null)
     {
         name = string.IsNullOrWhiteSpace(name) ? "Bot" : name.Trim()[..Math.Min(name.Trim().Length, 24)];

@@ -2,6 +2,7 @@ import { html, useState, useEffect } from './vendor/preact-htm.js';
 import { api } from './api.js';
 import { pc } from './pc.js';
 import { Icon } from './icons.js';
+import { PageHead } from './lib.js';
 import { ThisPcCard } from './thispc.js';
 import { DiscordBotCard } from './discord.js';
 
@@ -25,15 +26,9 @@ export function SetupPage({ onJob, onAsk, onChanged }) {
     try { await f(); await load(); } catch (e) { setErr(e.message); } finally { setBusy(''); }
   };
 
-  return html`<main class="main">
-    <header class="head"><div class="head-row">
-      <span class="setup-mark"><${Icon} name="toolbox" size=${22} /></span>
-      <div class="head-title"><h1>Setup & extras</h1>
-        <div class="head-meta"><span class="meta-chip">Everything here is free</span>
-          ${info && html`<span class="meta-chip">${info.missing ? `${info.missing} to set up` : 'All set'}</span>`}</div></div>
-    </div>
-    ${err && html`<div class="alert">${err}</div>`}</header>
-    <div class="body setup">
+  return html`<${PageHead} icon="toolbox" title="Setup & extras" text=${!info ? 'Everything here is free.' : info.missing ? `Everything here is free. ${info.missing} left to set up.` : 'Everything here is free, and all of it is set up.'} />
+    ${err && html`<div class="alert">${err}</div>`}
+    <div class="setup">
       ${!info ? html`<p class="sub">Checking this PC…</p>` : html`
         <${ThisPcCard} />
         <${AiCard} ai=${info.ai} busy=${busy} job=${job} act=${act} onAsk=${onAsk} />
@@ -41,8 +36,7 @@ export function SetupPage({ onJob, onAsk, onChanged }) {
         <${FriendsCard} ts=${info.tailscale} />
         <${DiscordBotCard} />
         <${DownloadsCard} java=${info.java} steamCmd=${info.steamCmd} />`}
-    </div>
-  </main>`;
+    </div>`;
 }
 
 const Step = ({ done, children }) => html`<div class=${`setup-step ${done ? 'done' : ''}`}>
@@ -113,7 +107,7 @@ function BotCard({ bot, busy, act }) {
 function FriendsCard({ ts }) {
   return html`<section class="card setup-card">
     <h3><${Icon} name="link" /> A way for friends to join<span class=${`pill ${ts.installed ? 'running' : ''}`}>${ts.running ? 'Tailscale on' : ts.installed ? 'Tailscale off' : 'Not set up'}</span></h3>
-    <p class="sub">Your PC is behind your router, so friends need a way in. Pick one per server under Settings → How friends join.</p>
+    <p class="sub">Your PC is behind your router, so friends need a way in. Pick one per server on its Friends page.</p>
     <div class="setup-options">
       <div class="list-item"><div class="grow"><b>Tailscale</b> <span class="badge">Recommended</span>
         <div class="sub">Free private network. You and each friend install it once; no router changes.${ts.dnsName ? ` This PC is ${ts.dnsName}.` : ''}</div></div>
