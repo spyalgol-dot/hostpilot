@@ -3,6 +3,7 @@ import { api } from './api.js';
 import { Icon } from './icons.js';
 import { HowFriendsJoin } from './games.js';
 import { ExtrasCard, JoinRule } from './friends.js';
+import { LobbyCard } from './lobby.js';
 import { Performance } from './performance.js';
 
 const fmtGb = mb => `${(mb / 1024).toFixed(mb % 1024 ? 1 : 0)} GB`;
@@ -154,7 +155,7 @@ export function Overview({ server, live, hist, onJob, goto }) {
             <button class="btn" onClick=${() => goto('world')}><${Icon} name="world" /> Import a world</button>
           </div>
         </section>
-        ${!server.connection || server.connection === 'tailscale' ? html`<${Connection} server=${server} />` : html`<${HowFriendsJoin} server=${server} />`}
+        ${!server.lobby && (!server.connection || server.connection === 'tailscale') ? html`<${Connection} server=${server} />` : html`<${HowFriendsJoin} server=${server} />`}
         <${JoinRule} key=${`rule-${server.id}`} server=${server} />
         <${ExtrasCard} key=${`extras-${server.id}`} server=${server} onJob=${onJob} />
         <section class="card">
@@ -180,11 +181,13 @@ export function GameOverview({ server, hist, onJob, goto }) {
   const [err, setErr] = useState('');
   const up = server.state === 'running' || server.state === 'starting';
   const h = hist || [];
+  const lobby = server.game === 'lobby';
+  const [inside, setInside] = useState(0);
   const run = async f => { setErr(''); try { await f(); } catch (e) { setErr(e.message); } };
   return html`
     ${err && html`<div class="err" key="err">${err}</div>`}
     <div class="stats">
-      <${Stat} icon="players" label="Players" value=${html`–<small> / ${server.maxPlayers}</small>`} sub=${`${server.gameName} doesn't tell HostPilot who's online`} />
+      <${Stat} icon="players" label="Players" value=${html`${lobby && up ? inside : '–'}<small> / ${server.maxPlayers}</small>`} sub=${lobby ? 'In all its servers together' : `${server.gameName} doesn't tell HostPilot who's online`} />
       <${Stat} icon="cpu" label="CPU" value=${up ? `${server.cpu}%` : '–'} sub="Of the whole PC">
         <${Spark} points=${h.map(p => p.cpu)} max=${100} /><//>
       <${Stat} icon="memory" label="Memory" value=${up ? fmtGb(server.ramMb) : '–'} sub="Used by the server">
@@ -193,6 +196,7 @@ export function GameOverview({ server, hist, onJob, goto }) {
     <${Performance} key=${`perf-${server.id}`} server=${server} />
     <div class="ov-grid">
       <div class="ov-col">
+        ${lobby && html`<${LobbyCard} key=${`lobby-${server.id}`} server=${server} onJob=${onJob} onPlayers=${setInside} />`}
         <${HowFriendsJoin} server=${server} />
       </div>
       <div class="ov-col">

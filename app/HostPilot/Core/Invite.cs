@@ -38,25 +38,37 @@ public static partial class Invite
         public bool Voice { get; init; }
         /// <summary>The live map's web address, when friends can open it.</summary>
         public string? Map { get; init; }
+        /// <summary>Behind a lobby: the other servers, and what to type to go there.</summary>
+        public List<(string name, string command)> Others { get; init; } = [];
     }
+
+    /// <summary>The server whose address friends use: the lobby in front of it, or itself.</summary>
+    public static ServerInstance Door(ServerInstance s) => s.Config.Lobby is { } id && s.Sibling(id) is { } lobby ? lobby : s;
+
+    /// <summary>The server friends arrive on: the first one behind a lobby, or itself.</summary>
+    static ServerInstance Arrive(ServerInstance door) => door.Game.Id == Games.Lobby ? Lobby.First(door) ?? door : door;
 
     public static async Task<Facts> FactsAsync(ServerInstance s, CancellationToken ct = default)
     {
+        var door = Door(s);
+        s = Arrive(door);
         var c = s.Config;
-        var address = await Connections.AddressAsync(s);
+        var address = await Connections.AddressAsync(door);
         if (s.IsMinecraft && address?.EndsWith(":25565") == true) address = address[..^6]; // Minecraft's own port needn't be typed
         var p = s.Props();
         var needsMods = s.IsMinecraft && await Mods.FriendsNeedModsAsync(s, ct);
         var extras = Extras.StatusOf(s, address, Extras.HomeAddress());
         var phones = extras.FirstOrDefault(e => e is { Id: Extras.Bedrock, On: true, Address: not null });
-        return new(c.Name, s.Game.Id, s.Game.Name, c.Connection, address)
+        var behind = door == s ? [] : Lobby.Servers(door);
+        return new(door.Config.Name, s.Game.Id, s.Game.Name, door.Config.Connection, address)
         {
             Mc = c.McVersion, Loader = ServerTypes.Find(c.Loader)?.Name ?? c.Loader,
-            Cracked = s.IsMinecraft && p.Get("online-mode") == "false", Whitelist = s.IsMinecraft && p.Get("white-list") == "true",
-            Sleeps = c.SleepAfterMinutes > 0, NeedsMods = needsMods, SyncAddress = needsMods ? ModSync.Address(s, address) : null,
-            Key = c.InviteKeys.GetValueOrDefault(c.Connection), Password = s.IsMinecraft ? null : c.GamePassword,
+            Cracked = s.Cracked, Whitelist = s.IsMinecraft && p.Get("white-list") == "true",
+            Sleeps = c.SleepAfterMinutes > 0, NeedsMods = needsMods, SyncAddress = needsMods && door == s ? ModSync.Address(s, address) : null,
+            Key = door.Config.InviteKeys.GetValueOrDefault(door.Config.Connection), Password = s.IsMinecraft ? null : c.GamePassword,
             BedrockPort = phones?.Port, HomeAddress = phones?.Local,
             Voice = extras.Any(e => e is { Id: Extras.Voice, On: true, Problem: null }),
+            Others = Lobby.Commands(behind.Select(b => b.Config.Name)).Zip(behind, (command, b) => (b.Config.Name, command)).Skip(1).ToList(),
             Map = extras.FirstOrDefault(e => e is { Id: Extras.Map, On: true })?.Address,
         };
     }
@@ -122,6 +134,7 @@ public static partial class Invite
         }
         steps.Add(new(mc ? "Join the server" : $"Join in {f.GameName}", Join(f) + (f.Sleeps && mc ? " If it says the server is waking up, wait a minute and join again." : "")
             + (f.SyncAddress != null ? " It asks to install the server's mods: press Install, then Close game, start it again and join. After that, changes come by themselves." : ""), f.SyncAddress ?? f.Address));
+        if (f.Others.Count > 0) steps.Add(new("Go to another server", $"You arrive on the first one. Press T, type one of these and press Enter: {string.Join(", ", f.Others.Select(o => $"/server {o.command} for {o.name}"))}."));
         if (f.Map != null) steps.Add(new("See the world in your browser", "A live map of the world with everyone on it, while the server is on.", LinkName: "Open the map", Link: f.Map));
         if (f.Password is { Length: > 0 } pw) steps.Add(new("Type the password", "The server asks for it when you join.", pw));
         return steps;
@@ -260,6 +273,7 @@ public static partial class Invite
     public static async Task<string> SaveAsync(ServerInstance s, IProgress<string> log, CancellationToken ct = default)
     {
         var f = await FactsAsync(s, ct);
+        s = Arrive(Door(s));
         if (Missing(f) is { } missing) throw new InvalidOperationException(missing);
         // The mods go first: that step clears and fills the folder.
         var pack = f.NeedsMods && f.SyncAddress == null;

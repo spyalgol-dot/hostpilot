@@ -30,7 +30,7 @@ public static class JoinGuard
     public static async Task CheckAsync(ServerInstance s, string name, string ip)
     {
         if (s.Config.Connection != Connections.Tailscale || !PlayerLines.IsName(name)) return;
-        var only = s.Config.TailscaleOnly && s.Props().Get("online-mode") == "false" && Tailscale.Cached?.Running == true;
+        var only = s.Config.TailscaleOnly && s.Cracked && Tailscale.Cached?.Running == true;
         var locks = s.Config.LockNames ? s.Config.NameLocks : [];
         string? Why() => Refuse(name, ip, only, locks, x => Tailscale.Who(x).userId);
         if (Why() == null) return;

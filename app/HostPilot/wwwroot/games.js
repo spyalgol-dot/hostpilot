@@ -3,6 +3,7 @@ import { BackupCopy, BackupKind, BackupList } from './backups.js';
 import { api } from './api.js';
 import { Icon } from './icons.js';
 import { DangerConfirm } from './world.js';
+import { PartOfLobby } from './lobby.js';
 
 const portList = ports => ports.map(p => `${p.port} ${p.proto.toUpperCase()}`).join(', ');
 const ext = (href, text) => html`<a href=${href} target="_blank" rel="noopener">${text}</a>`;
@@ -55,6 +56,10 @@ function Steps({ c, server, opt, address, setAddress, save, busy, open, close })
 
 /** Picks how friends reach this server: Tailscale, playit.gg, ZeroTier, Radmin VPN or the router's ports. */
 export function HowFriendsJoin({ server }) {
+  return server.lobby ? html`<${PartOfLobby} server=${server} />` : html`<${Ways} server=${server} />`;
+}
+
+function Ways({ server }) {
   const [c, setC] = useState(null);
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
@@ -109,7 +114,7 @@ export function GameWorldTab({ server, onJob }) {
     ${msg && html`<div class="ok" key="ok" style="margin-bottom:10px">${msg}</div>`}
     <div class="card"><div class="row" style="margin-bottom:10px"><h3 style="margin:0">Backups</h3><span class="spacer"></span>
       ${server.canBackup && html`<button class="btn primary" onClick=${() => job(`/servers/${server.id}/backups`, 'Backing up…')}>Back up now</button>`}</div>
-      ${!server.canBackup ? html`<p class="sub" style="margin:0">${server.gameName} keeps its saves outside the server folder and makes its own autosaves, so HostPilot doesn't back it up.</p>` : html`
+      ${!server.canBackup ? html`<p class="sub" style="margin:0">${server.game === 'lobby' ? 'A lobby has no world of its own. The servers in it have their own backups.' : `${server.gameName} keeps its saves outside the server folder and makes its own autosaves, so HostPilot doesn't back it up.`}</p>` : html`
         <div class="row">
           <label class="rule-num" style="flex:1"><span>Automatic backup every</span>
             <select value=${config.backupEveryHours} onChange=${e => saveCfg({ backupEveryHours: +e.target.value })}>

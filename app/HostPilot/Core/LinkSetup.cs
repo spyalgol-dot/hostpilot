@@ -51,7 +51,7 @@ public static class LinkSetup
     public static JsonObject Settings(ServerInstance s)
     {
         var ts = Tailscale.Cached;
-        var cracked = s.Props().Get("online-mode") == "false";
+        var cracked = s.Cracked;
         var peers = new JsonObject();
         foreach (var (ip, p) in ts?.ByIp ?? []) peers[ip] = p.UserId;
         // The join guard and name locks go by Tailscale accounts, so they only apply when friends come in over Tailscale.

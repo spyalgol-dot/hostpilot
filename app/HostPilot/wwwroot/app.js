@@ -9,6 +9,7 @@ import { MoveIn } from './movein.js';
 import { Overview, GameOverview, health } from './overview.js';
 import { HowFriendsJoin, GameWorldTab, CopyAddress } from './games.js';
 import { JoinAsks } from './friends.js';
+import { CommunityTab } from './community.js';
 import { FilesTab } from './files.js';
 import { Icon } from './icons.js';
 import { Palette } from './palette.js';
@@ -199,7 +200,7 @@ function NewServer(props) {
 }
 
 function NewGameServer({ game, picker, onClose, onCreated }) {
-  const [f, setF] = useState({ name: '', port: game.defaultPort, password: '', maxPlayers: 10 });
+  const [f, setF] = useState({ name: '', port: game.defaultPort, password: '', maxPlayers: game.id === 'lobby' ? 50 : 10 });
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
   const set = (k, v) => setF(x => ({ ...x, [k]: v }));
@@ -220,12 +221,12 @@ function NewGameServer({ game, picker, onClose, onCreated }) {
       <label class="field"><span>Port</span>
         <input type="number" value=${f.port} onInput=${e => set('port', +e.target.value)} /><small>Uses ${ports}.</small></label>
       <label class="field"><span>Players</span>
-        <input type="number" min="1" max="64" value=${f.maxPlayers} onInput=${e => set('maxPlayers', +e.target.value)} /></label>
+        <input type="number" min="1" max=${game.id === 'lobby' ? 500 : 64} value=${f.maxPlayers} onInput=${e => set('maxPlayers', +e.target.value)} /></label>
     </div>
-    <label class="field"><span>Password${game.needsPassword ? '' : ' (optional)'}</span>
+    ${game.id !== 'lobby' && html`<label class="field"><span>Password${game.needsPassword ? '' : ' (optional)'}</span>
       <input type="text" value=${f.password} maxlength="64" onInput=${e => set('password', e.target.value)} />
-      <small>Friends type it when they join.${game.needsPassword ? ` ${game.name} needs one.` : ''}</small></label>
-    <p class="sub">HostPilot downloads the dedicated server with Valve's SteamCMD (no Steam account needed). It's a few GB, so the first download takes a while.</p>
+      <small>Friends type it when they join.${game.needsPassword ? ` ${game.name} needs one.` : ''}</small></label>`}
+    <p class="sub">${game.id === 'lobby' ? 'One address for several of your Minecraft servers. Friends join it and change servers in the game. After this you pick which servers are in it.' : html`HostPilot downloads the dedicated server with Valve's SteamCMD (no Steam account needed). It's a few GB, so the first download takes a while.`}</p>
     ${err && html`<div class="err" key="err">${err}</div>`}
     <div class="foot">
       <button class="btn ghost" onClick=${onClose}>Cancel</button>
@@ -755,8 +756,8 @@ Move everyone's save files to their new IDs now? (A backup is made first. The se
             : html`<input type=${type} value=${val(k)} onInput=${e => set(k, e.target.value)} />`}
         </label>`)}
       </div>
-      <${Check} checked=${val('online-mode') === 'false'} onChange=${v => set('online-mode', v ? 'false' : 'true')}
-        label="Allow TLauncher (non-premium) players" hint="Changing this gives everyone a new player ID; HostPilot offers to move their items over when you save." />
+      ${!server.lobby && html`<${Check} checked=${val('online-mode') === 'false'} onChange=${v => set('online-mode', v ? 'false' : 'true')}
+        label="Allow TLauncher (non-premium) players" hint="Changing this gives everyone a new player ID; HostPilot offers to move their items over when you save." />`}
       ${TOGGLES.filter(([k]) => known(k)).map(([k, label, hint]) => html`<${Check} checked=${val(k) === 'true'} onChange=${v => set(k, v)} label=${label} hint=${hint} />`)}
       <${Check} checked=${cfg('allowFastMovement')} onChange=${v => setCfg('allowFastMovement', v)}
         label="Allow fast movement (no rubber-banding)"
@@ -776,7 +777,7 @@ Move everyone's save files to their new IDs now? (A backup is made first. The se
         hint="Minecraft tells every op when someone runs a command (\"[Steve: Gave 1 diamond to Steve]\"). With this on, owners' commands aren't announced. You still see every command and whisper in the Chat tab." />
       <p class="sub" style="margin:0">Owners are set on the Players tab. Applies right away while the server runs.</p>
     </div>`}
-    ${val('online-mode') === 'false' && server.loader === 'fabric' && html`<div class="card"><h3>Skins</h3>
+    ${val('online-mode') === 'false' && !server.lobby && server.loader === 'fabric' && html`<div class="card"><h3>Skins</h3>
       <${Check} checked=${cfg('skins')} onChange=${v => setCfg('skins', v)}
         label="Show everyone's skins" hint="With TLauncher players allowed, nobody's skin shows by default. HostPilot adds the SkinRestorer mod, which looks each player up when they join." />
       ${cfg('skins') && html`
@@ -848,17 +849,17 @@ function GameSettings({ server, onJob }) {
   return html`
     <div class="card"><h3>${server.gameName}</h3>
       <label class="field"><span>Name</span>
-        <input type="text" maxlength="64" value=${cfg('name')} onInput=${e => set('name', e.target.value)} /><small>Shown in the game's server list.</small></label>
+        <input type="text" maxlength="64" value=${cfg('name')} onInput=${e => set('name', e.target.value)} /><small>${server.game === 'lobby' ? "Shown in Minecraft's server list." : "Shown in the game's server list."}</small></label>
       <div class="grid2">
         <label class="field"><span>Port</span>
           <input type="number" value=${cfg('gamePort')} onInput=${e => set('gamePort', +e.target.value)} />
           <small>Also uses ${server.ports.filter(p => p.port !== server.port).map(p => `${p.port} ${p.proto.toUpperCase()}`).join(', ') || 'nothing else'}.</small></label>
         <label class="field"><span>Players</span>
-          <input type="number" min="1" max="64" value=${cfg('maxPlayers')} onInput=${e => set('maxPlayers', +e.target.value)} /></label>
+          <input type="number" min="1" max=${server.game === 'lobby' ? 500 : server.game === 'custom' ? 256 : 64} value=${cfg('maxPlayers')} onInput=${e => set('maxPlayers', +e.target.value)} /></label>
       </div>
-      <label class="field"><span>Password</span>
+      ${server.game !== 'lobby' && html`<label class="field"><span>Password</span>
         <input type="text" maxlength="64" value=${cfg('gamePassword') || ''} onInput=${e => set('gamePassword', e.target.value)} />
-        <small>Friends type it when they join.</small></label>
+        <small>Friends type it when they join.</small></label>`}
       <${Check} checked=${cfg('autoRestart')} onChange=${v => set('autoRestart', v)} label="Restart automatically after a crash" hint="Up to 3 times in 10 minutes." />
     </div>
     ${config.custom && html`<${CustomCard} server=${server} custom=${config.custom} onSaved=${load} />`}
@@ -903,7 +904,7 @@ function Invite({ server }) {
 }
 
 const TABS = [['overview', 'Overview', 'overview'], ['console', 'Console', 'console'], ['chat', 'Chat', 'chat'], ['players', 'Players', 'players'],
-  ['scripts', 'Scripts', 'code'], ['files', 'Files', 'files'], ['mods', 'Mods', 'mods'], ['world', 'World & backups', 'world'], ['settings', 'Settings', 'settings']];
+  ['scripts', 'Scripts', 'code'], ['files', 'Files', 'files'], ['mods', 'Mods', 'mods'], ['world', 'World & backups', 'world'], ['community', 'Community', 'community'], ['settings', 'Settings', 'settings']];
 const STATE_TEXT = { running: 'Online', starting: 'Starting', stopping: 'Stopping', stopped: 'Offline', crashed: 'Crashed', sleeping: 'Sleeping' };
 
 const SrvIcon = ({ server, big }) => server.icon
@@ -933,7 +934,8 @@ function ServerView({ server, lines, logBase, system, live, hist, chat, pcmds, u
             <span class="meta-chip">${kindName(server)}</span>
             <span class="meta-chip">Port ${server.port}</span>
             ${mc && server.cracked && html`<span class="meta-chip">TLauncher allowed</span>`}
-            <${Invite} server=${server} />
+            ${server.lobby && html`<span class="meta-chip">In ${server.lobby.name}</span>`}
+            ${!server.lobby && html`<${Invite} server=${server} />`}
             <button class="btn small" onClick=${onInvite}><${Icon} name="user" size=${14} /> Invite a friend</button>
           </div>
         </div>
@@ -964,6 +966,7 @@ function ServerView({ server, lines, logBase, system, live, hist, chat, pcmds, u
       ${tab === 'players' && html`<${Players} server=${server} live=${live} dispatch=${dispatch} />`}
       ${tab === 'mods' && html`<${ModsTab} server=${server} onJob=${onJob} />`}
       ${tab === 'world' && (mc ? html`<${WorldTab} server=${server} lines=${lines} onJob=${onJob} />` : html`<${GameWorldTab} server=${server} onJob=${onJob} />`)}
+      ${tab === 'community' && html`<${CommunityTab} key=${server.id} server=${server} onJob=${onJob} />`}
       ${tab === 'settings' && (mc ? html`<${Settings} server=${server} system=${system} onJob=${onJob} />` : html`<${GameSettings} server=${server} onJob=${onJob} />`)}
     <//></div>
   </main>`;

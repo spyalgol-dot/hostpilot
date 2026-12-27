@@ -88,7 +88,7 @@ public sealed class ServerManager
 
     public ServerInstance Add(string dir)
     {
-        var s = new ServerInstance(dir, Hub);
+        var s = new ServerInstance(dir, Hub) { Sibling = id => _servers.GetValueOrDefault(id) };
         _servers[s.Id] = s;
         s.Push();
         return s;
@@ -115,6 +115,7 @@ public sealed class ServerManager
     {
         var s = Get(id);
         if (s.IsRunning) throw new InvalidOperationException("Stop the server before deleting it.");
+        Lobby.Forget(s);
         Microsoft.VisualBasic.FileIO.FileSystem.DeleteDirectory(s.Dir,
             Microsoft.VisualBasic.FileIO.UIOption.OnlyErrorDialogs,
             Microsoft.VisualBasic.FileIO.RecycleOption.SendToRecycleBin);
@@ -167,6 +168,7 @@ public sealed class ServerManager
                     if (s.Shared is { } shared) _ = shared.MinuteAsync();
                 }
             // Only while a server runs: no point starting tailscale.exe every 30 s for an idle tray icon.
+            if (tick % 150 == 0) foreach (var s in _servers.Values) _ = Community.TendAsync(s); // every 5 minutes
             if (tick % 15 == 1 && Tailscale.Installed && _servers.Values.Any(s => s.IsRunning))
             {
                 try

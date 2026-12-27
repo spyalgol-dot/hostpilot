@@ -33,7 +33,7 @@ public static class Connections
     /// apart: anyone could join as you. Returns the reason, or null when the choice is fine.
     /// </summary>
     public static string? Blocked(ServerInstance s, string id) =>
-        s.IsMinecraft && IsPublic(id) && s.Props().Get("online-mode") == "false"
+        IsPublic(id) && s.Cracked
             ? "This server lets players join without a Minecraft account, so anyone who finds a public address could join as you. " +
               "Use Tailscale, ZeroTier or Radmin VPN for it, or turn off \"Allow TLauncher players\" in Settings first."
             : null;

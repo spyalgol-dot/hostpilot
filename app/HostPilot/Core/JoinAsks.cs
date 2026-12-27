@@ -75,7 +75,7 @@ public sealed partial class JoinAsks(ServerInstance s)
     {
         var ask = Now.FirstOrDefault(a => a.Name.Equals(name, StringComparison.OrdinalIgnoreCase)) ?? throw new InvalidOperationException("They aren't asking any more.");
         // Without account checks the server gives every name an ID made from the name itself.
-        var uuid = ask.Uuid ?? (s.Props().Get("online-mode") == "false" && ask.Name[0] != '.' ? UuidMigration.OfflineUuid(ask.Name) : null);
+        var uuid = ask.Uuid ?? (s.Cracked && ask.Name[0] != '.' ? UuidMigration.OfflineUuid(ask.Name) : null);
         if (uuid != null)
         {
             AddToList(s, [(uuid, ask.Name)]);

@@ -28,6 +28,6 @@ jobs:
         with:
           dotnet-version: 8.0.x
       - name: Install and start each type
-        run: dotnet test app/HostPilot.Tests -c Release --filter "FullyQualifiedName~LiveServerTypeTests|FullyQualifiedName~EveryPartIsOnModrinth|FullyQualifiedName~EveryExtraCanBeDownloaded" --logger "console;verbosity=normal"
+        run: dotnet test app/HostPilot.Tests -c Release --filter "FullyQualifiedName~LiveServerTypeTests|FullyQualifiedName~EveryPartIsOnModrinth|FullyQualifiedName~EveryExtraCanBeDownloaded|FullyQualifiedName~EveryCommunityAddonCanBeDownloaded|FullyQualifiedName~LobbyTests" --logger "console;verbosity=normal"
         env:
           HOSTPILOT_LIVE: "1"
