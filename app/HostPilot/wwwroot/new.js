@@ -4,6 +4,7 @@ import { Icon } from './icons.js';
 import { Modal, Check } from './ui.js';
 import { RamSlider, askAssistant } from './lib.js';
 import { ModrinthSearch } from './mods.js';
+import { SetupPick } from './setupfile.js';
 
 /** New server: Minecraft or one of the other games HostPilot can host. */
 export function NewServer(props) {
@@ -171,6 +172,7 @@ function NewMinecraftServer({ onClose, onCreated, picker }) {
   const lacks = mode === 'ready' && fit?.missing[f.mcVersion] || [];
   const [pack, setPack] = useState(null);
   const [file, setFile] = useState(null);
+  const [setup, setSetup] = useState(null); // someone else's: { text, look }
   const [busy, setBusy] = useState(false);
   const create = async () => {
     if (busy) return; // a second click would make a second server
@@ -179,6 +181,7 @@ function NewMinecraftServer({ onClose, onCreated, picker }) {
       if (mode === 'fresh') return onCreated(await api('POST', '/servers', f));
       if (mode === 'ready' && !template.pack) return onCreated(await api('POST', '/servers', { ...f, template: template.id }));
       if (mode === 'ready') return onCreated(await api('POST', '/modpacks/install', { project: template.pack, mcVersion: '', name: f.name, ramMb: f.ramMb, port: f.port, allowCracked: f.allowCracked, acceptEula: f.acceptEula }));
+      if (mode === 'setup') return onCreated(await api('POST', '/servers', { ...f, setup: setup.text }));
       if (pack) return onCreated(await api('POST', '/modpacks/install', { project: pack.project_id, mcVersion: '', name: f.name, ramMb: f.ramMb, port: f.port, allowCracked: f.allowCracked, acceptEula: f.acceptEula }));
       const q = new URLSearchParams({ name: f.name, ramMb: f.ramMb, port: f.port, allowCracked: f.allowCracked, acceptEula: f.acceptEula });
       const r = await reach(`/api/modpacks/upload?${q}`, { method: 'POST', headers: { 'X-HostPilot': '1', 'Content-Type': 'application/octet-stream' }, body: file });
@@ -189,7 +192,7 @@ function NewMinecraftServer({ onClose, onCreated, picker }) {
     } catch (e) { setErr(e.message); setBusy(false); }
   };
   const fresh = mode === 'fresh' || (mode === 'ready' && template && !template.pack); // HostPilot puts it together itself
-  const canCreate = !busy && f.name.trim() && f.acceptEula && (fresh ? versions && f.mcVersion : mode === 'ready' ? template : pack || file);
+  const canCreate = !busy && f.name.trim() && f.acceptEula && (fresh ? versions && f.mcVersion : mode === 'ready' ? template : mode === 'setup' ? setup : pack || file);
 
   return html`<${Modal} title="New server" onClose=${onClose}>
     ${picker}
@@ -197,11 +200,14 @@ function NewMinecraftServer({ onClose, onCreated, picker }) {
       <button class=${mode === 'ready' ? 'on' : ''} onClick=${() => setMode('ready')}>Ready-made</button>
       <button class=${mode === 'fresh' ? 'on' : ''} onClick=${() => setMode('fresh')}>From scratch</button>
       <button class=${mode === 'pack' ? 'on' : ''} onClick=${() => setMode('pack')}>From a modpack</button>
+      <button class=${mode === 'setup' ? 'on' : ''} onClick=${() => setMode('setup')}>From a setup</button>
     </div>
     ${mode === 'ready' && html`<div class="gallery ready">${ready.map(t => html`<button class=${`gallery-card ${template?.id === t.id ? 'on' : ''}`} aria-pressed=${template?.id === t.id} onClick=${() => choose(t)}>
       <b><${Icon} name=${t.icon} size=${16} /> ${t.name}</b><span class="sub">${t.about}</span></button>`)}</div>
       ${template?.parts.length > 0 && html`<div class="sub in-it">What's in it: ${template.parts.map((p, i) => html`${i ? ', ' : ''}<b title=${p.why}>${p.name}</b>`)}.</div>`}
       ${template?.note && html`<div class="sub in-it">${template.note}</div>`}`}
+    ${mode === 'setup' && html`<p class="sub">A setup is what a friend's HostPilot saves under Settings, Share this setup. It always makes a new server, and your other servers stay as they are.</p>
+      <${SetupPick} picked=${setup} onSetup=${s => { setSetup(s); if (s) setF(x => ({ ...x, name: x.name.trim() || s.look.name, ramMb: system ? Math.max(1024, Math.min(s.look.ramMb, Math.floor((system.freeCommitMb - 1024) / 512) * 512)) : s.look.ramMb })); }} />`}
     <label class="field"><span>Name</span>
       <input type="text" value=${f.name} placeholder="Friends SMP" onInput=${e => set('name', e.target.value)} autofocus /></label>
     ${mode === 'fresh' && html`<label class="field"><span>Server type</span>

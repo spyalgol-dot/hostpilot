@@ -161,10 +161,19 @@ public static class WebHost
 
         api.MapPost("/servers", (CreateRequest req) => Results.Ok(mgr.RunJob($"Create {req.Name}", async log =>
         {
-            var dir = await Creator.CreateMinecraftAsync(req with { LoaderVersion = null }, log);
-            if (req.Template is { } template) await Templates.FillAsync(new ServerInstance(dir, mgr.Hub), Templates.Get(template), log);
+            var setup = req.Setup == null ? null : SetupFile.Read(req.Setup);
+            var dir = await Creator.CreateMinecraftAsync(setup == null ? req with { LoaderVersion = null } : SetupFile.Request(req, setup), log);
+            if (setup != null) await SetupFile.FillAsync(new ServerInstance(dir, mgr.Hub), setup, log);
+            else if (req.Template is { } template) await Templates.FillAsync(new ServerInstance(dir, mgr.Hub), Templates.Get(template), log);
             return mgr.Add(dir).Id;
         })));
+        // Someone else's setup, checked and looked up on Modrinth: this is what the host sees before anything is made.
+        api.MapPost("/setups/read", (SetupText req, CancellationToken ct) => Try(async () =>
+        {
+            var s = SetupFile.Read(req.Text);
+            var (addons, missing) = await SetupFile.AddonsAsync(s, ct);
+            return Results.Ok(new { s.Name, s.Type, typeName = ServerTypes.Get(s.Type).Name, s.Minecraft, s.RamMb, s.Settings, s.Scripts, addons, missing });
+        }));
         api.MapGet("/templates", () => Templates.All.Select(t => new
         {
             t.Id, t.Name, t.About, t.Icon, t.Loader, t.Pack, t.Note, t.RamMb,

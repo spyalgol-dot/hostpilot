@@ -7,6 +7,7 @@ import { RamSlider, SECTIONS, SrvIcon, askAssistant, isUp, want, Loading } from 
 import { configOf, saveConfig } from './live.js';
 import { PortList } from './ports.js';
 import { VersionCard, CopyCard } from './version.js';
+import { ShareSetupCard } from './setupfile.js';
 import { DiscordCard } from './discord.js';
 
 /** How a custom server starts: the program, its command line, ports, log, ready line and saves. */
@@ -287,7 +288,7 @@ export function Settings({ server, system, onJob }) {
       ['story notes history delete', html`<${StoryNotesRow} key="story-delete" server=${server} />`]],
       foot: html`<p class="sub set-foot">Owners are picked on the Players page.</p>` },
     { id: 'discord', cards: [['bot channel messages', html`<${DiscordCard} key="discord" server=${server} />`]] },
-    { id: 'version', cards: [['update minecraft', html`<${VersionCard} key="version" server=${server} onJob=${onJob} />`], ['copy duplicate', html`<${CopyCard} key="copy" server=${server} onJob=${onJob} />`]] },
+    { id: 'version', cards: [['update minecraft', html`<${VersionCard} key="version" server=${server} onJob=${onJob} />`], ['copy duplicate', html`<${CopyCard} key="copy" server=${server} onJob=${onJob} />`], ['share setup friend code file', html`<${ShareSetupCard} key="share" server=${server} />`]] },
     { id: 'advanced', note: 'Only change these if you know what they do.', rows: [
       ['java arguments jvm', html`<${Row} key="args" wide label="Extra Java arguments"><input type="text" value=${cfg('extraJvmArgs') || ''} onInput=${x => setCfg('extraJvmArgs', x.target.value)} /><//>`],
       ['java path', html`<${Row} key="java" wide label="Java to use" hint="Empty means HostPilot picks the right one."><input type="text" value=${cfg('javaPath') || ''} onInput=${x => setCfg('javaPath', x.target.value)} /><//>`],

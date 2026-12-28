@@ -112,7 +112,7 @@ public static partial class Mods
         catch (Exception e) when (e is InvalidDataException or JsonException or InvalidOperationException or ArgumentException) { return default; }
     }
 
-    static string Sha1(string path)
+    internal static string Sha1(string path)
     {
         using var fs = File.OpenRead(path);
         return Convert.ToHexString(SHA1.HashData(fs)).ToLowerInvariant();

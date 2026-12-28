@@ -43,6 +43,17 @@ public static class ModsApi
             if (s.IsRunning) throw new InvalidOperationException("Stop the server first: a world that's in use doesn't copy in one piece.");
             return Task.FromResult(Results.Ok(mgr.RunJob($"Copy {s.Config.Name}", async log => await ServerCopy.RunAsync(mgr, s, r.Name, log))));
         }));
+        // This server's setup, to share: first what would be in it, then the file and the code with the scripts the host ticked.
+        one.MapGet("/setup", (string id, CancellationToken ct) => Try(async () =>
+        {
+            var m = await SetupFile.OfAsync(mgr.Get(id), null, ct);
+            return Results.Ok(new { typeName = ServerTypes.Get(m.Setup.Type).Name, m.Setup.Minecraft, m.Setup.Settings, m.Addons, m.Left, m.Scripts });
+        }));
+        one.MapPost("/setup", (string id, SetupScripts r, CancellationToken ct) => Try(async () =>
+        {
+            var m = await SetupFile.OfAsync(mgr.Get(id), r.Scripts ?? [], ct);
+            return Results.Ok(new { m.Setup.Name, text = SetupFile.ToText(m.Setup), code = SetupFile.ToCode(m.Setup) });
+        }));
         // One suggestion from the crash box: switch the mod off, or get what it asks for, and start again.
         one.MapPost("/crash/fix", (string id, CrashFixRequest r) => Try(() =>
         {
@@ -262,5 +273,7 @@ public sealed record EnabledRequest(bool Enabled);
 public sealed record CrashFixRequest(string File, string? Install);
 public sealed record VersionRequest(string? Version, List<string>? Off);
 public sealed record CopyRequest(string? Name);
+public sealed record SetupText(string? Text);
+public sealed record SetupScripts(List<string>? Scripts);
 public sealed record RevealRequest(string Path);
 public sealed record PackRequest(string Project, string McVersion, string Name, int RamMb, int Port, bool AllowCracked, bool AcceptEula);

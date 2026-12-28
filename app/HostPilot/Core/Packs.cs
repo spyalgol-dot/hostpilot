@@ -70,6 +70,12 @@ public static class Packs
     {
         var v = await Modrinth.LatestVersionAsync(project, s.Config.McVersion, "datapack", ct)
                 ?? throw new InvalidOperationException($"{project} has no data pack for Minecraft {s.Config.McVersion} on Modrinth yet.");
+        return await InstallVersionAsync(s, v, log, ct);
+    }
+
+    /// <summary>Adds exactly this version of a data pack.</summary>
+    internal static async Task<string> InstallVersionAsync(ServerInstance s, JsonObject v, IProgress<string> log, CancellationToken ct = default)
+    {
         // Downloaded beside the world first: a world folder never holds half a file.
         var stage = Stage(s);
         try
