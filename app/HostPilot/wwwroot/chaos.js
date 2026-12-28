@@ -109,3 +109,14 @@ export function backupFrom(text, backups, now = new Date()) {
   else return null;
   return hit ? { file: hit.file } : { none: true };
 }
+
+const MAKE = /^(?:(?:hey|hi|ok|okay|please|chaos|can you|could you|would you|i want you to|i'd like you to|let'?s)[\s,]+)*(?:(?:make|create|build|set ?up|host|start|give)(?: me| us)?(?: up)?|i (?:want|need|would like)(?: to (?:make|create|build|host|start|play on))?|i'd like(?: to (?:make|create|build|host|start|play on))?|we (?:want|need))\s+(?:an?|another|some)\s/i;
+/** "Make me a hardcore server for 6 friends": what New server starts with, or null when it's about something else. */
+export function newServerFrom(text, games) {
+  const t = text.trim();
+  if (!MAKE.test(t) || !/\b(servers?|smp)\b/i.test(t.split(/\b(?:for|on|in|to|of|from) (?:my|this|the|our|that) (?:\w+ )?server\b/i)[0])) return null;
+  if (/^\W*(?:[\w']+ ){0,6}(?:backup|back-up|copy|bot|command|script|link|invite|map|icon|message|list|plan|logo|website)\b(?! server)/i.test(t.replace(MAKE, '').split(/\b(?:server|smp)\b/i)[0])) return null;
+  if (/\b(?:server|smp)(?:'s)? (?:backup|copy|bot|icon|name|message|list|link|map|settings?|address)\b/i.test(t)) return null;
+  const other = games.find(g => g.id !== 'minecraft' && g.id !== 'custom' && g.id !== 'lobby' && t.toLowerCase().includes(g.name.toLowerCase()));
+  return other ? { game: other.id } : { words: t.slice(0, 600) };
+}

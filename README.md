@@ -51,6 +51,12 @@ message take over the PC: Paper and Forge 1.12.2 and later (the last patch of ea
 games, a community server and Cobblemon. Each installs what it needs from Modrinth, sets the rules and adds its scripts.
 HostPilot suggests the newest Minecraft version that has every part, and says what is left out on another version.
 
+**New server** → **Describe it** turns words like "hardcore with dungeons and voice chat for 6 friends" into a plan: the
+type, the Minecraft version, the settings and the mods. Telling the assistant "make me a … server" opens the same
+window. Only add-ons that are on Modrinth for that version are in the plan, and what isn't there is named. It works
+without the free AI, which only helps to find mods for words HostPilot doesn't know. Nothing is made before you press
+Create server.
+
 **New server** → **From a setup** makes a server like a friend's, from the code or file their HostPilot gives them.
 You see every add-on, setting and script in it before anything is made.
 

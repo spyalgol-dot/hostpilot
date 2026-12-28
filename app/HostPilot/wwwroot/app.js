@@ -374,14 +374,14 @@ function App() {
           ${page === 'about' && html`<${AboutPage} update=${update} onOpen=${open} />`}
         <//></div></main>`}
     </div>
-    ${dialog?.what === 'new' && html`<${NewServer} onClose=${close} onCreated=${started} />`}
+    ${dialog?.what === 'new' && html`<${NewServer} start=${dialog.start} onClose=${close} onCreated=${started} />`}
     ${dialog?.what === 'import' && html`<${MoveIn} system=${system} onClose=${close} onStarted=${started} RamSlider=${RamSlider} />`}
     ${dialog?.what === 'shared' && html`<${GetSharedWorld} system=${system} onClose=${close} onStarted=${started} />`}
     ${dialog?.what === 'invite' && talk && html`<${InviteDialog} server=${talk} onJob=${watchJob} onClose=${close} />`}
     ${dialog?.what === 'report' && html`<${ReportDialog} server=${server} onClose=${close} />`}
     ${palette && html`<${Palette} commands=${commands()} onClose=${() => setPalette(false)} />`}
     ${assist && html`<${Assistant} server=${server} about=${assist.about} places=${() => commands().filter(c => c.opens)}
-      onBackup=${async file => { if (await setTab('backups') && file) openBackup(file); }} onJob=${watchJob} onClose=${() => setAssist(null)} onSetup=${toSetup} />`}
+      onBackup=${async file => { if (await setTab('backups') && file) openBackup(file); }} onJob=${watchJob} onClose=${() => setAssist(null)} onSetup=${toSetup} onNew=${start => { setAssist(null); setDialog({ what: 'new', start }); }} />`}
     <${Corner} jobs=${state.jobs} dispatch=${dispatch} />
     <${Asker} />`;
 }

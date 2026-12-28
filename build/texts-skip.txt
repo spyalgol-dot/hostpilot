@@ -414,3 +414,29 @@ jvm flags
 java arguments
 HPSETUP1.…
 share setup friend code file
+Homes and teleporting
+Graves
+(better|new|scary|scarier|more) nether|incendium
+Incendium
+Nullscape
+(simple |proximity )?voice( ?chat)?|proximity( chat)?|talk (to each other|by voice)
+Simple Voice Chat
+(see |know )?who (broke|took|built|placed|stole)( (what|it|things))?|block log(ging)?|core ?protect
+Who broke what
+(whole )?trees? (fall|falling|chop|chopping|cut|cutting)( down)?( at once)?|falling trees?|(cut|chop)( down)? (whole )?trees?( at once)?|timber
+Create
+Farmer's Delight
+Backpacks
+Waystones
+Immersive Aircraft
+adventure mode
+(super ?|completely |totally )?flat( world| land)?
+(large|big|huge) biomes
+(on |in )?(easy|relaxed|chill|cozy|cosy|for (little |small |my )?kids)( mode| difficulty)?
+(no|without|turn off|disable) (pvp|fighting)|(players |we |friends )?(can'?t|cannot) (hurt|hit|kill|fight) (each other|others|friends)
+no villagers?
+no animals?
+(see|look|view) (very |really )?far|far view|(big|long|high) (view|render) distance
+item races?
+welcome messages?
+(vote (for|to skip)|skip) (the )?(day|night)

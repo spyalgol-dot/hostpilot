@@ -4,12 +4,12 @@ import { Icon } from './icons.js';
 import { Modal, Check } from './ui.js';
 import { RamSlider, askAssistant } from './lib.js';
 import { ModrinthSearch } from './mods.js';
-import { SetupPick } from './setupfile.js';
+import { SetupPick, PlanPick } from './setupfile.js';
 
 /** New server: Minecraft or one of the other games HostPilot can host. */
 export function NewServer(props) {
   const [games, setGames] = useState(null);
-  const [game, setGame] = useState('minecraft');
+  const [game, setGame] = useState(props.start?.game || 'minecraft');
   useEffect(() => { api('GET', '/games').then(setGames).catch(() => setGames([])); }, []);
   const picker = games?.length > 1 && html`<label class="field"><span>Game</span>
     <select value=${game} onChange=${e => setGame(e.target.value)}>
@@ -121,7 +121,9 @@ function NewCustomServer({ game, picker, onClose, onCreated }) {
   <//>`;
 }
 
-function NewMinecraftServer({ onClose, onCreated, picker }) {
+const faster = { fabric: 'Lithium, C2ME, FerriteCore, ScalableLux, Krypton, spark and Chunky', neoforge: 'Lithium, FerriteCore, ScalableLux, spark and Chunky', forge: 'FerriteCore, spark and Chunky' };
+
+function NewMinecraftServer({ onClose, onCreated, picker, start }) {
   const [versions, setVersions] = useState(null);
   const [system, setSystem] = useState(null);
   const [types, setTypes] = useState([]);
@@ -148,7 +150,7 @@ function NewMinecraftServer({ onClose, onCreated, picker }) {
   }, [f.loader]);
   const type = types.find(t => t.id === f.loader);
 
-  const [mode, setMode] = useState('ready');
+  const [mode, setMode] = useState(start?.words ? 'words' : 'ready');
   // Ready-made: the suggested Minecraft version is the newest one that has everything in it.
   const [ready, setReady] = useState([]);
   const [template, setTemplate] = useState(null);
@@ -172,7 +174,7 @@ function NewMinecraftServer({ onClose, onCreated, picker }) {
   const lacks = mode === 'ready' && fit?.missing[f.mcVersion] || [];
   const [pack, setPack] = useState(null);
   const [file, setFile] = useState(null);
-  const [setup, setSetup] = useState(null); // someone else's: { text, look }
+  const [setup, setSetup] = useState(null); // someone else's, or a plan from the host's words: { text, look }
   const [busy, setBusy] = useState(false);
   const create = async () => {
     if (busy) return; // a second click would make a second server
@@ -182,6 +184,7 @@ function NewMinecraftServer({ onClose, onCreated, picker }) {
       if (mode === 'ready' && !template.pack) return onCreated(await api('POST', '/servers', { ...f, template: template.id }));
       if (mode === 'ready') return onCreated(await api('POST', '/modpacks/install', { project: template.pack, mcVersion: '', name: f.name, ramMb: f.ramMb, port: f.port, allowCracked: f.allowCracked, acceptEula: f.acceptEula }));
       if (mode === 'setup') return onCreated(await api('POST', '/servers', { ...f, setup: setup.text }));
+      if (mode === 'words') return onCreated(await api('POST', '/servers', { ...f, setup: setup.text, planned: true }));
       if (pack) return onCreated(await api('POST', '/modpacks/install', { project: pack.project_id, mcVersion: '', name: f.name, ramMb: f.ramMb, port: f.port, allowCracked: f.allowCracked, acceptEula: f.acceptEula }));
       const q = new URLSearchParams({ name: f.name, ramMb: f.ramMb, port: f.port, allowCracked: f.allowCracked, acceptEula: f.acceptEula });
       const r = await reach(`/api/modpacks/upload?${q}`, { method: 'POST', headers: { 'X-HostPilot': '1', 'Content-Type': 'application/octet-stream' }, body: file });
@@ -192,22 +195,29 @@ function NewMinecraftServer({ onClose, onCreated, picker }) {
     } catch (e) { setErr(e.message); setBusy(false); }
   };
   const fresh = mode === 'fresh' || (mode === 'ready' && template && !template.pack); // HostPilot puts it together itself
-  const canCreate = !busy && f.name.trim() && f.acceptEula && (fresh ? versions && f.mcVersion : mode === 'ready' ? template : mode === 'setup' ? setup : pack || file);
+  const pick = m => { if (m !== mode) { setSetup(null); setMode(m); } };
+  const take = s => {
+    setSetup(s);
+    if (s) setF(x => ({ ...x, name: x.name.trim() || s.look.name, ramMb: system ? Math.max(1024, Math.min(s.look.ramMb, Math.floor((system.freeCommitMb - 1024) / 512) * 512)) : s.look.ramMb }));
+  };
+  const canCreate = !busy && f.name.trim() && f.acceptEula && (fresh ? versions && f.mcVersion : mode === 'ready' ? template : mode === 'setup' || mode === 'words' ? setup : pack || file);
 
   return html`<${Modal} title="New server" onClose=${onClose}>
     ${picker}
     <div class="seg">
-      <button class=${mode === 'ready' ? 'on' : ''} onClick=${() => setMode('ready')}>Ready-made</button>
-      <button class=${mode === 'fresh' ? 'on' : ''} onClick=${() => setMode('fresh')}>From scratch</button>
-      <button class=${mode === 'pack' ? 'on' : ''} onClick=${() => setMode('pack')}>From a modpack</button>
-      <button class=${mode === 'setup' ? 'on' : ''} onClick=${() => setMode('setup')}>From a setup</button>
+      <button class=${mode === 'ready' ? 'on' : ''} onClick=${() => pick('ready')}>Ready-made</button>
+      <button class=${mode === 'words' ? 'on' : ''} onClick=${() => pick('words')}>Describe it</button>
+      <button class=${mode === 'fresh' ? 'on' : ''} onClick=${() => pick('fresh')}>From scratch</button>
+      <button class=${mode === 'pack' ? 'on' : ''} onClick=${() => pick('pack')}>From a modpack</button>
+      <button class=${mode === 'setup' ? 'on' : ''} onClick=${() => pick('setup')}>From a setup</button>
     </div>
     ${mode === 'ready' && html`<div class="gallery ready">${ready.map(t => html`<button class=${`gallery-card ${template?.id === t.id ? 'on' : ''}`} aria-pressed=${template?.id === t.id} onClick=${() => choose(t)}>
       <b><${Icon} name=${t.icon} size=${16} /> ${t.name}</b><span class="sub">${t.about}</span></button>`)}</div>
       ${template?.parts.length > 0 && html`<div class="sub in-it">What's in it: ${template.parts.map((p, i) => html`${i ? ', ' : ''}<b title=${p.why}>${p.name}</b>`)}.</div>`}
       ${template?.note && html`<div class="sub in-it">${template.note}</div>`}`}
     ${mode === 'setup' && html`<p class="sub">A setup is what a friend's HostPilot saves under Settings, Share this setup. It always makes a new server, and your other servers stay as they are.</p>
-      <${SetupPick} picked=${setup} onSetup=${s => { setSetup(s); if (s) setF(x => ({ ...x, name: x.name.trim() || s.look.name, ramMb: system ? Math.max(1024, Math.min(s.look.ramMb, Math.floor((system.freeCommitMb - 1024) / 512) * 512)) : s.look.ramMb })); }} />`}
+      <${SetupPick} picked=${setup} onSetup=${take} />`}
+    ${mode === 'words' && html`<${PlanPick} words=${start?.words} picked=${setup} onPlan=${take} />`}
     <label class="field"><span>Name</span>
       <input type="text" value=${f.name} placeholder="Friends SMP" onInput=${e => set('name', e.target.value)} autofocus /></label>
     ${mode === 'fresh' && html`<label class="field"><span>Server type</span>
@@ -230,8 +240,8 @@ function NewMinecraftServer({ onClose, onCreated, picker }) {
     <${RamSlider} value=${f.ramMb} onChange=${v => set('ramMb', v)} system=${system} />
     <${Check} checked=${f.allowCracked} onChange=${v => set('allowCracked', v)}
       label="Allow TLauncher (non-premium) players" hint=${`Turns off Mojang login checks. Keep the server reachable only over Tailscale, ZeroTier or Radmin VPN.${fresh && f.loader !== 'fabric' ? " Over Tailscale, HostPilot checks each name right after someone joins and removes anyone using a taken one." : ''}`} />
-    ${fresh && type?.addons === 'mods' && html`<${Check} checked=${f.optimize} onChange=${v => set('optimize', v)}
-      label="Add performance mods (recommended)" hint=${`${{ fabric: 'Lithium, C2ME, FerriteCore, ScalableLux, Krypton, spark and Chunky', neoforge: 'Lithium, FerriteCore, ScalableLux, spark and Chunky', forge: 'FerriteCore, spark and Chunky' }[f.loader]}, where they exist for this version. Server-side only: players don't need them.`} />`}
+    ${(fresh ? type?.addons === 'mods' : mode === 'words' && faster[setup?.look.type]) && html`<${Check} checked=${f.optimize} onChange=${v => set('optimize', v)}
+      label="Add performance mods (recommended)" hint=${`${faster[mode === 'words' ? setup.look.type : f.loader]}, where they exist for this version. Server-side only: players don't need them.`} />`}
     <${Check} checked=${f.acceptEula} onChange=${v => set('acceptEula', v)}
       label=${html`I accept the <a href="https://aka.ms/MinecraftEULA" target="_blank">Minecraft EULA</a>`} />
     ${err && html`<div class="err" key="err">${err}</div>`}

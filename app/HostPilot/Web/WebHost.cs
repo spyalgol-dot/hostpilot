@@ -163,7 +163,7 @@ public static class WebHost
         {
             var setup = req.Setup == null ? null : SetupFile.Read(req.Setup);
             var dir = await Creator.CreateMinecraftAsync(setup == null ? req with { LoaderVersion = null } : SetupFile.Request(req, setup), log);
-            if (setup != null) await SetupFile.FillAsync(new ServerInstance(dir, mgr.Hub), setup, log);
+            if (setup != null) await SetupFile.FillAsync(new ServerInstance(dir, mgr.Hub), setup, log, req.Planned);
             else if (req.Template is { } template) await Templates.FillAsync(new ServerInstance(dir, mgr.Hub), Templates.Get(template), log);
             return mgr.Add(dir).Id;
         })));
@@ -173,6 +173,13 @@ public static class WebHost
             var s = SetupFile.Read(req.Text);
             var (addons, missing) = await SetupFile.AddonsAsync(s, ct);
             return Results.Ok(new { s.Name, s.Type, typeName = ServerTypes.Get(s.Type).Name, s.Minecraft, s.RamMb, s.Settings, s.Scripts, addons, missing });
+        }));
+        // The host's own words, as a plan. It's only a plan: POST /servers makes it, once they've seen it.
+        api.MapPost("/setups/plan", (SetupText req, CancellationToken ct) => Try(async () =>
+        {
+            var (s, notFound, notYet) = await SayIt.PlanAsync(req.Text, ct);
+            var (addons, missing) = await SetupFile.AddonsAsync(s, ct);
+            return Results.Ok(new { text = SetupFile.ToText(s), s.Name, s.Type, typeName = ServerTypes.Get(s.Type).Name, s.Minecraft, s.RamMb, s.Settings, s.Scripts, addons, missing, notFound, notYet, planned = true });
         }));
         api.MapGet("/templates", () => Templates.All.Select(t => new
         {

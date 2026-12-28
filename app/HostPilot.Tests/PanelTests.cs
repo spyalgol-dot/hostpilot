@@ -95,6 +95,23 @@ public class PanelTests
     }
 
     [Theory]
+    [InlineData("Make me a hardcore server with dungeons for 6 friends", "words")]
+    [InlineData("please create a server called Fun", "words")]
+    [InlineData("Can you set up a server for my friends with voice chat", "words")]
+    [InlineData("I want a creative SMP", "words")]
+    [InlineData("make me a Valheim server", "valheim")]
+    [InlineData("start the server", null)]
+    [InlineData("make a backup of the server", null)]
+    [InlineData("make a server backup", null)]
+    [InlineData("set up a discord bot for my server", null)]
+    [InlineData("how do I make a server?", null)]
+    [InlineData("I need an invite link for my server", null)]
+    public void AskingForAServerOpensNewServer(string asked, string? opens) => Assert.Equal(JsonSerializer.Serialize(opens), Run("chaos.js", $$"""
+        const r = m.newServerFrom({{JsonSerializer.Serialize(asked)}}, [{ id: 'minecraft', name: 'Minecraft' }, { id: 'valheim', name: 'Valheim' }]);
+        return r && (r.game ?? (r.words ? 'words' : '?'));
+        """));
+
+    [Theory]
     [InlineData("restore yesterday's backup", """{"file":"b"}""")]
     [InlineData("Go back to the latest backup", """{"file":"d"}""")] // the newest one has a problem
     [InlineData("restore the backup from friday", """{"file":"a"}""")]

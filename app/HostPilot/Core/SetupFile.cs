@@ -271,7 +271,10 @@ public static partial class SetupFile
 
     /// <summary>A request to make a server, with everything the setup decides taken from the setup and nothing else.</summary>
     public static CreateRequest Request(CreateRequest r, Setup s) =>
-        r with { Loader = s.Type, McVersion = s.Minecraft, LoaderVersion = s.Build, Template = null, Optimize = false };
+        r with { Loader = s.Type, McVersion = s.Minecraft, LoaderVersion = s.Build, Template = null, Optimize = r.Planned && r.Optimize };
+
+    /// <summary>One of the scripts HostPilot comes with, unchanged.</summary>
+    internal static bool Ours(Script x) => ScriptTemplates.All.Any(t => t.Id + ".js" == x.File && t.Code == x.Code);
 
     public static void Apply(Setup s, PropertiesFile props)
     {
@@ -279,18 +282,24 @@ public static partial class SetupFile
     }
 
     /// <summary>Puts the add-ons and scripts into a server that was just made. What can't be had is skipped and named.</summary>
-    public static async Task FillAsync(ServerInstance s, Setup setup, IProgress<string> log, CancellationToken ct = default)
+    /// <param name="planned">HostPilot put it together from the host's own words, so its own scripts may be on.</param>
+    public static async Task FillAsync(ServerInstance s, Setup setup, IProgress<string> log, bool planned = false, CancellationToken ct = default)
     {
+        var off = setup.Scripts.Where(x => !planned || !Ours(x)).Select(x => x.File).ToList();
         // Switched off before they're there, so nothing can run one in between.
-        s.Config.DisabledScripts = [.. s.Config.DisabledScripts.Union(setup.Scripts.Select(x => x.File), StringComparer.OrdinalIgnoreCase)];
+        s.Config.DisabledScripts = [.. s.Config.DisabledScripts.Union(off, StringComparer.OrdinalIgnoreCase)];
         s.Config.Save(s.Dir);
         if (setup.Scripts.Length > 0) Directory.CreateDirectory(s.Scripts.Dir);
         foreach (var x in setup.Scripts) File.WriteAllText(Path.Combine(s.Scripts.Dir, x.File), x.Code);
 
         var (addons, missing) = await AddonsAsync(setup, ct);
+        // The mods that make it run faster may have brought some along already.
+        var there = Mods.List(s);
+        var have = there.Count == 0 || addons.Count == 0 ? [] : (await Mods.LookupAsync(s, there, ct)).Select(kv => (string?)kv.Value?["projectId"]).OfType<string>().ToHashSet();
         foreach (var a in addons)
             try
             {
+                if (!a.Pack && have.Contains((string?)a.File["project_id"] ?? "")) continue;
                 log.Report($"Getting {a.Title} {a.Version}…");
                 if (a.Pack) await Packs.InstallVersionAsync(s, a.File, log, ct);
                 else
@@ -304,6 +313,6 @@ public static partial class SetupFile
                 log.Report($"Left out {a.Title}: {e.Message}");
             }
         if (missing > 0) log.Report($"Not on Modrinth for this server, so left out: {missing}.");
-        if (setup.Scripts.Length > 0) log.Report("The setup's scripts are on the Scripts page, switched off. Read one before you switch it on.");
+        if (off.Count > 0) log.Report("The setup's scripts are on the Scripts page, switched off. Read one before you switch it on.");
     }
 }
