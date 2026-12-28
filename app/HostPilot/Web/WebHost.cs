@@ -325,6 +325,13 @@ public static class WebHost
             var h = mgr.Get(id).History;
             lock (h) return Task.FromResult(Results.Ok(h.ToArray()));
         }));
+        // What was written down for the server's story: how much, since when, and forgetting it.
+        one.MapGet("/story-notes", (string id) => Try(() =>
+        {
+            var notes = mgr.Get(id).Story.Read();
+            return Task.FromResult(Results.Ok(new { count = notes.Count, since = notes.Count == 0 ? (DateTime?)null : notes[0].T }));
+        }));
+        one.MapDelete("/story-notes", (string id) => Try(() => { mgr.Get(id).Story.Delete(); return Task.FromResult(Results.Ok()); }));
         one.MapGet("/performance", (string id, int? hours) => Try(() =>
         {
             var (minutes, points, summary) = mgr.Get(id).Performance.Read(hours ?? 24, DateTimeOffset.UtcNow);
@@ -439,6 +446,7 @@ public static class WebHost
                 if (u.SkinsFirst is "tlauncher" or "official") c.SkinsFirst = u.SkinsFirst;
                 if (u.MineskinKey != null) c.MineskinKey = u.MineskinKey.Trim();
                 if (u.HideOwnerCommands is { } ho) c.HideOwnerCommands = ho;
+                if (u.StoryNotes is { } st) c.StoryNotes = st;
                 if (u.AllowFastMovement is { } fm) c.AllowFastMovement = fm;
                 if (u.ResetMapOnStart is { } rm) c.ResetMapOnStart = rm;
                 if (u.Connection != null) c.Connection = u.Connection;
@@ -744,7 +752,7 @@ public sealed record ConfigUpdate(string? Name, int? RamMb, bool? AutoRestart, s
     bool? TailscaleOnly, bool? LockNames, int? SleepAfterMinutes, int? BackupEveryHours, int? BackupKeep, bool? SmallBackups,
     List<ScheduledTask>? Schedule, string? DiscordWebhook, bool? DiscordJoins,
     bool? Skins = null, string? SkinsFirst = null, string? MineskinKey = null, bool? HideOwnerCommands = null,
-    bool? AllowFastMovement = null, bool? ResetMapOnStart = null,
+    bool? AllowFastMovement = null, bool? ResetMapOnStart = null, bool? StoryNotes = null,
     string? Connection = null, string? PublicAddress = null, int? GamePort = null, string? GamePassword = null, int? MaxPlayers = null);
 public sealed record FolderRequest(string? Folder);
 public sealed record ReportRequest(string? What, string? Server);

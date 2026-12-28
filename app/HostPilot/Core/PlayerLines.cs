@@ -33,6 +33,13 @@ public static partial class PlayerLines
     [GeneratedRegex(@"^(?:minecraft:)?(?:msg|tell|w|whisper) ([.\w]{1,17}) (.+)$", RegexOptions.IgnoreCase)]
     private static partial Regex Whisper();
 
+    [GeneratedRegex(@"^\[[^\]]+\](?: \[[^\]]+\])*: (\.?\w{1,16}) has (made the advancement|completed the challenge|reached the goal) \[(.+)\]\s*$")]
+    private static partial Regex Made();
+
+    /// <summary>Who made which advancement, and whether it's a challenge, from the server's own line about it.</summary>
+    public static (string Who, string What, bool Big)? Advancement(string line) =>
+        line.EndsWith(']') && Made().Match(line) is { Success: true } m ? (m.Groups[1].Value, m.Groups[3].Value, m.Groups[2].Value.StartsWith("completed")) : null;
+
     [GeneratedRegex(@" by (.+?)(?: using .+| whil(?:e|st) .+)?$")] private static partial Regex By();
 
     /// <param name="online">Who is on: only they can die or be the one who did it.</param>

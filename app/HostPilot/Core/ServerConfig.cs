@@ -101,6 +101,8 @@ public sealed class ServerConfig
     public List<string> DisabledScripts { get; set; } = [];
     /// <summary>Owners' commands aren't announced to other ops ("[Steve: Gave …]"). The host still sees them in the panel.</summary>
     public bool HideOwnerCommands { get; set; } = true;
+    /// <summary>Write down starts, stops, joins, leaves, deaths and advancements for the server's story (see <see cref="Core.StoryNotes"/>).</summary>
+    public bool StoryNotes { get; set; } = true;
     /// <summary>No speed checks: fast boats (ice roads), elytra and laggy friends aren't snapped back ("moved too quickly!").</summary>
     public bool AllowFastMovement { get; set; }
     /// <summary>The AI Bot player plays here whenever the server runs (one server at a time, see BotPlayer).</summary>

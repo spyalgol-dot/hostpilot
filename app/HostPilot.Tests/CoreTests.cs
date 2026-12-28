@@ -484,8 +484,9 @@ public class RconTests
         await s.WriteAsync(p);
     }
 
+    // On the pool, not on xUnit's own few threads: busy tests next door can hold those longer than a connection waits.
     [Fact]
-    public async Task JoinsMultiPacketReplies()
+    public Task JoinsMultiPacketReplies() => Task.Run(async () =>
     {
         var reply = string.Concat(Enumerable.Repeat("Steve has the following entity data: {é…}", 400)); // > 4096 chars, non-ASCII
         var l = new TcpListener(IPAddress.Loopback, 0);
@@ -500,7 +501,7 @@ public class RconTests
         }
         await server;
         l.Stop();
-    }
+    });
 
     [Fact]
     public async Task WrongPasswordFails()
