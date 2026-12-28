@@ -1,4 +1,4 @@
-import { html, useState, useEffect } from './words.js';
+import { html, useState, useEffect, useRef } from './words.js';
 import { api } from './api.js';
 import { Modal } from './ui.js';
 import { copyText } from './pc.js';
@@ -70,6 +70,44 @@ function ShareDialog({ server, onClose }) {
   <//>`;
 }
 
+/** What a setup or a plan holds, before anything is made from it. */
+const Look = ({ look }) => html`<div class="setup-in">
+  <p><b translate="no">${look.name}</b>: ${look.typeName} ${look.minecraft}</p>
+  ${look.addons.length > 0 && html`<details open=${look.addons.length <= 8}><summary>From Modrinth: ${look.addons.length}</summary>
+    ${look.addons.map(a => html`<div class="sub"><b translate="no">${a.title}</b> <span translate="no">${a.version}</span>${a.other ? html` (made for another Minecraft version)` : ''}${a.about ? html`<br /><span translate="no">${a.about}</span>` : ''}</div>`)}</details>`}
+  ${look.missing > 0 && html`<p class="warn-text">${look.missing === 1 ? "One add-on in it isn't on Modrinth for this kind of server, so it's left out." : `${look.missing} add-ons in it aren't on Modrinth for this kind of server, so they're left out.`}</p>`}
+  ${look.notYet?.length > 0 && html`<p class="warn-text">Not out for Minecraft ${look.minecraft} on ${look.typeName}, so left out: <span translate="no">${look.notYet.join(', ')}</span>.</p>`}
+  ${look.notFound?.length > 0 && html`<p class="warn-text">Not found on Modrinth for this kind of server: <span translate="no">${look.notFound.join(', ')}</span>.</p>`}
+  <${Settings} of=${look.settings} />
+  ${look.scripts.map(s => html`<details><summary>Script: <span translate="no">${s.file}</span></summary><pre class="console" style="max-height:220px" translate="no">${s.code}</pre></details>`)}
+  ${look.scripts.length > 0 && (look.planned ? html`<p class="sub">These scripts are HostPilot's own, and they're switched on.</p>`
+    : html`<p class="sub">Scripts arrive switched off. Read one before you switch it on, on the Scripts page.</p>`)}
+</div>`;
+
+/** The host says what they want to play and sees a plan for it. onPlan gets { text, look }, or null while there's none. */
+export function PlanPick({ words, onPlan, picked }) {
+  const [text, setText] = useState(words || '');
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  const now = useRef(text);
+  const plan = async () => {
+    const asked = text;
+    onPlan(null); setErr(''); setBusy(true);
+    try {
+      const look = await api('POST', '/setups/plan', { text: asked });
+      if (now.current === asked) onPlan({ text: look.text, look }); // other words by now need another plan
+    } catch (e) { if (now.current === asked) setErr(e.message); }
+    setBusy(false);
+  };
+  useEffect(() => { if (text.trim()) plan(); }, []);
+  return html`<label class="field"><span>What do you want to play?</span>
+      <textarea rows="3" maxlength="600" value=${text} placeholder="Like: hardcore with dungeons and voice chat for 6 friends, no PvP" onInput=${e => { setText(now.current = e.target.value); onPlan(null); setErr(''); }}></textarea>
+      <small>Say it in English. Mods you name are looked up on Modrinth. Nothing is made until you press Create server.</small></label>
+    <div class="row"><button class="btn small" disabled=${busy || !text.trim()} onClick=${plan}>${busy ? 'Making a plan…' : 'Make a plan'}</button></div>
+    ${err && html`<div class="err" key="err">${err}</div>`}
+    ${picked && html`<${Look} look=${picked.look} />`}`;
+}
+
 /** Takes a code or a file and shows what's in it. onSetup gets { text, look }, or null while there's nothing to use. */
 export function SetupPick({ onSetup, picked }) {
   const [text, setText] = useState('');
@@ -85,19 +123,10 @@ export function SetupPick({ onSetup, picked }) {
     if (f.size > 2 << 20) { onSetup(null); setErr("That's too big to be a setup."); return; }
     setText(''); read(await f.text());
   };
-  const look = picked?.look;
   return html`<label class="field"><span>The setup code</span>
       <textarea rows="3" value=${text} placeholder="HPSETUP1.…" spellcheck=${false} onInput=${e => { setText(e.target.value); onSetup(null); setErr(''); }}></textarea></label>
     <div class="row"><button class="btn small" disabled=${busy || !text.trim()} onClick=${() => read(text)}>${busy ? 'Looking…' : "See what's in it"}</button>
       <small class="sub">Or use a setup file: <input type="file" accept=".json" aria-label="Setup file" onChange=${e => file(e.target.files[0])} /></small></div>
     ${err && html`<div class="err" key="err">${err}</div>`}
-    ${look && html`<div class="setup-in">
-      <p><b translate="no">${look.name}</b>: ${look.typeName} ${look.minecraft}</p>
-      ${look.addons.length > 0 && html`<details open=${look.addons.length <= 8}><summary>From Modrinth: ${look.addons.length}</summary>
-        ${look.addons.map(a => html`<div class="sub"><b translate="no">${a.title}</b> <span translate="no">${a.version}</span>${a.other ? html` (made for another Minecraft version)` : ''}${a.about ? html`<br /><span translate="no">${a.about}</span>` : ''}</div>`)}</details>`}
-      ${look.missing > 0 && html`<p class="warn-text">${look.missing === 1 ? "One add-on in it isn't on Modrinth for this kind of server, so it's left out." : `${look.missing} add-ons in it aren't on Modrinth for this kind of server, so they're left out.`}</p>`}
-      <${Settings} of=${look.settings} />
-      ${look.scripts.map(s => html`<details><summary>Script: <span translate="no">${s.file}</span></summary><pre class="console" style="max-height:220px" translate="no">${s.code}</pre></details>`)}
-      ${look.scripts.length > 0 && html`<p class="sub">Scripts arrive switched off. Read one before you switch it on, on the Scripts page.</p>`}
-    </div>`}`;
+    ${picked && html`<${Look} look=${picked.look} />`}`;
 }

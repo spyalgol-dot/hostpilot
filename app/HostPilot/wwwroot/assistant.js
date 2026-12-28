@@ -2,10 +2,11 @@ import { html, useState, useEffect, useRef, locale } from './words.js';
 import { api } from './api.js';
 import { Icon } from './icons.js';
 import { Backdrop, Switch, getTheme, setTheme } from './ui.js';
-import { backupFrom, findPlace } from './chaos.js';
+import { backupFrom, findPlace, newServerFrom } from './chaos.js';
 import { atEnd } from './order.js';
 
 const STARTERS = [
+  'Make me a hardcore server with dungeons for 6 friends',
   'Why won\'t my friends connect?',
   'How do I set up a custom server for another game?',
   'My server is lagging. What can I do?',
@@ -26,7 +27,7 @@ let kept = [], chat = 0;
  * do things on it. An offer is only a button: nothing happens until it's pressed, unless the host switched "always" on
  * for it. Places in the app it opens by itself: `places` gives the ones Ctrl+K knows.
  */
-export function Assistant({ server, about, places, onBackup, onJob, onClose, onSetup }) {
+export function Assistant({ server, about, places, onBackup, onJob, onClose, onSetup, onNew }) {
   const [msgs, show] = useState(kept);
   const setMsgs = change => show(kept = typeof change === 'function' ? change(kept) : change);
   const [text, setText] = useState(about === 'crash' && server ? `${server.name} crashed. What went wrong, and how do I fix it?`
@@ -52,6 +53,9 @@ export function Assistant({ server, about, places, onBackup, onJob, onClose, onS
       tell("Here are the backups. Press Restore on the one you want, and I'll ask once more."); onClose(); onBackup?.(hit.file);
       return;
     }
+    // "Make me a hardcore server for 6": the plan is in the New server window, and making it is a button there.
+    const fresh = onNew && newServerFrom(ask, /server|smp/i.test(ask) ? await api('GET', '/games').catch(() => []) : []);
+    if (fresh) { tell("Here's the New server window with your words in it. Nothing is made until you press Create server."); onNew(fresh); return; }
     const place = findPlace(ask, places?.() ?? []);
     if (place) { tell('Here it is.'); onClose(); place.run(); return; }
     stick.current = true; setMsgs(next); setText(''); setErr(null); setBusy(true);
@@ -89,7 +93,7 @@ export function Assistant({ server, about, places, onBackup, onJob, onClose, onS
     } catch (e) { answer(i, { error: e.message, id: null }); }
   };
   const canDo = withServer && server;
-  const off = ready === false && !canDo;
+  const off = ready === false && !canDo && !onNew; // it opens places and New server without the AI
   const needsSetup = ready === false || (err && /Setup page/.test(err));
 
   return html`<${Backdrop} cls="drawer-back" onClose=${onClose}>

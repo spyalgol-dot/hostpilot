@@ -1,7 +1,7 @@
 namespace HostPilot.Core;
 
 public sealed record CreateRequest(string Name, string McVersion, int RamMb, int Port, bool AllowCracked, bool AcceptEula, bool Optimize = true,
-    string Loader = "fabric", string? LoaderVersion = null, string? Template = null, string? Setup = null);
+    string Loader = "fabric", string? LoaderVersion = null, string? Template = null, string? Setup = null, bool Planned = false);
 
 public sealed record GameCreateRequest(string Game, string Name, int Port, string? Password, int MaxPlayers);
 
