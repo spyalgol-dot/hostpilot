@@ -412,3 +412,5 @@ operator log
 hide owners
 jvm flags
 java arguments
+HPSETUP1.…
+share setup friend code file

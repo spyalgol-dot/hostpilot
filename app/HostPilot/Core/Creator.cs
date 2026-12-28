@@ -1,7 +1,7 @@
 namespace HostPilot.Core;
 
 public sealed record CreateRequest(string Name, string McVersion, int RamMb, int Port, bool AllowCracked, bool AcceptEula, bool Optimize = true,
-    string Loader = "fabric", string? LoaderVersion = null, string? Template = null);
+    string Loader = "fabric", string? LoaderVersion = null, string? Template = null, string? Setup = null);
 
 public sealed record GameCreateRequest(string Game, string Name, int Port, string? Password, int MaxPlayers);
 
@@ -44,6 +44,7 @@ public static class Creator
             props.Set("sync-chunk-writes", "false");
             props.Set("network-compression-threshold", "256");
             if (r.Template != null) Templates.Apply(Templates.Get(r.Template), props);
+            if (r.Setup != null) SetupFile.Apply(SetupFile.Read(r.Setup), props);
             props.Save(Path.Combine(dir, "server.properties"));
 
             // The user ticked the EULA box in the panel; that is the acceptance written here.

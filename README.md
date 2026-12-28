@@ -51,6 +51,9 @@ message take over the PC: Paper and Forge 1.12.2 and later (the last patch of ea
 games, a community server and Cobblemon. Each installs what it needs from Modrinth, sets the rules and adds its scripts.
 HostPilot suggests the newest Minecraft version that has every part, and says what is left out on another version.
 
+**New server** → **From a setup** makes a server like a friend's, from the code or file their HostPilot gives them.
+You see every add-on, setting and script in it before anything is made.
+
 **Data packs** (new land, dungeons, recipes) are on the Mods page, called Packs on a Vanilla server: find them on
 Modrinth or add a .zip, switch them off or remove them. They live in the world, so the server has to be stopped. A
 removed pack goes to the server's `removed-packs` backup folder. One **resource pack** can be offered to everyone who
@@ -247,6 +250,8 @@ Settings → **Minecraft version** moves an existing server to a newer version, 
 Worlds only go forward, so versions older than the one the world was last played on aren't offered. To go back later, restore the backup from before the change and then pick the old version. Shared worlds have to stop being shared first, because everyone in the group needs the same version.
 
 Settings → **Copy this server** makes a second one with the same world, mods and settings on its own port, for trying things out. The public address, shared world, schedule, Discord messages and console keys stay with the first.
+
+Settings → **Share this setup** gives you a small file or a code with the server type, Minecraft version, Modrinth add-ons and a fixed list of game settings, so a friend can make a new server like yours. Worlds, players, addresses, ports, passwords and add-ons' own settings are never in it. Scripts go along only when you tick them, one with an address, key or place in it stays here, and they arrive switched off.
 
 ## When the PC restarts or falls asleep
 
