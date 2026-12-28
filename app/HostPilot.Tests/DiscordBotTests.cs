@@ -99,6 +99,15 @@ public sealed class DiscordBotTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task AnswersWhatWasAskedWhileTheLineWasDown()
+    {
+        await OnAsync();
+        _discord.Drop();
+        Assert.Contains("It's on.", await Command("status"));
+        Assert.Equal(1, _discord.Resumed);
+    }
+
+    [Fact]
     public async Task WorksWithoutReadingMessagesWhenDiscordSaysSo()
     {
         _discord.RefuseReading = true;
@@ -224,6 +233,7 @@ public sealed class DiscordBotTests : IAsyncLifetime
         readonly int _port;
         WebSocket? _line;
         int _seq;
+        readonly ConcurrentQueue<(int, string)> _sent = new();
         readonly SemaphoreSlim _one = new(1, 1);
         public readonly ConcurrentQueue<Ask> Log = new();
         public List<Ask> Asked => [.. Log];
@@ -279,7 +289,12 @@ public sealed class DiscordBotTests : IAsyncLifetime
                         Event("READY", $$"""{"session_id":"s1","resume_gateway_url":"{{Socket}}","user":{"username":"HostBot"},"application":{"id":"app1"} }""");
                         Event("GUILD_CREATE", """{"id":"g1","name":"Friends","channels":[{"id":"c2","name":"news","type":5,"position":2},{"id":"v","name":"Talk","type":2,"position":0},{"id":"c1","name":"general","type":0,"position":1}]}""");
                         break;
-                    case 6: Resumed++; Event("RESUMED", "{}"); break;
+                    case 6:
+                        Resumed++;
+                        // like Discord: first what the bot missed while its line was down
+                        foreach (var (n, text) in _sent) if (n > (int)e["d"]!["seq"]!) await Send(ws, text);
+                        Event("RESUMED", "{}");
+                        break;
                 }
             }
         }
@@ -290,7 +305,14 @@ public sealed class DiscordBotTests : IAsyncLifetime
             try { await ws.SendAsync(Encoding.UTF8.GetBytes(text), WebSocketMessageType.Text, true, default); } finally { _one.Release(); }
         }
 
-        public void Event(string type, string data) => Send(_line!, "{\"op\":0,\"s\":" + ++_seq + ",\"t\":\"" + type + "\",\"d\":" + data + "}").GetAwaiter().GetResult();
+        public void Event(string type, string data)
+        {
+            var n = Interlocked.Increment(ref _seq);
+            var text = "{\"op\":0,\"s\":" + n + ",\"t\":\"" + type + "\",\"d\":" + data + "}";
+            _sent.Enqueue((n, text));
+            try { Send(_line!, text).GetAwaiter().GetResult(); }
+            catch (Exception e) when (e is WebSocketException or ObjectDisposedException or HttpListenerException) { /* the line just broke: it comes after the bot is back */ }
+        }
         public void Drop() => _line!.Abort();
 
         public string Press(string user, string button)
