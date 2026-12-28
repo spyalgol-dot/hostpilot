@@ -6,6 +6,7 @@ import { Icon } from './icons.js';
 export function ThisPcCard() {
   const [pc, setPc] = useState(null);
   const [err, setErr] = useState('');
+  const [hook, setHook] = useState(null);
   useEffect(() => { api('GET', '/this-pc').then(setPc).catch(e => setErr(e.message)); }, []);
   const save = async change => {
     setErr('');
@@ -24,6 +25,12 @@ export function ThisPcCard() {
       ${pc.windows && html`<label class="check"><input type="checkbox" checked=${pc.notify} onChange=${e => save({ notify: e.target.checked })} />
         <span>Tell me when something goes wrong
           <small>A Windows notification when a server crashes, a backup fails or a drive is nearly full.</small></span></label>
+      <label class="check"><input type="checkbox" checked=${pc.alerts || hook !== null} onChange=${e => { setHook(e.target.checked ? '' : null); if (!e.target.checked && pc.alerts) save({ alertHook: '' }); }} />
+        <span>Tell me on my phone too
+          <small>Sends the same warnings to a Discord channel of yours, so Discord shows them on your phone. Use a channel only you can see.</small></span></label>
+      ${hook !== null && !pc.alerts && html`<div class="row"><input type="password" class="grow" aria-label="Discord webhook URL" placeholder="https://discord.com/api/webhooks/…" value=${hook} onInput=${e => setHook(e.target.value)} />
+        <button class="btn" disabled=${!hook.trim()} onClick=${() => save({ alertHook: hook })}>Save and send a test</button></div>
+        <p class="sub">In Discord: the channel's settings, Integrations, Webhooks, New webhook, Copy URL.</p>`}
       <label class="field" style="margin-top:14px"><span>Keep this PC awake</span>
         <select value=${pc.keepAwake} onChange=${e => save({ keepAwake: e.target.value })}>
           <option value="players">While someone plays on a Minecraft server</option>

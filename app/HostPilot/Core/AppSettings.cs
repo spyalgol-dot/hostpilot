@@ -10,6 +10,8 @@ public sealed class AppSettings
     public string KeepAwake { get; set; } = "players";
     /// <summary>Show a Windows notification when something goes wrong (Notices).</summary>
     public bool Notify { get; set; } = true;
+    /// <summary>A Discord webhook of the host's own that gets the same warnings, for when they're away. Empty: off.</summary>
+    public string? AlertHook { get; set; }
 
     static readonly object Gate = new();
     static AppSettings? _now;

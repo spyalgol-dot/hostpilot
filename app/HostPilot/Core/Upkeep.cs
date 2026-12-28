@@ -75,11 +75,15 @@ public static class Upkeep
     {
         if (DiscordBot.Takes(s)) { DiscordBot.Tell(s, text); return; }
         var url = s.Config.DiscordWebhook;
-        if (!ValidWebhook(url)) return;
+        if (ValidWebhook(url)) await PostAsync(url!, s.Config.Name, text);
+    }
+
+    internal static async Task PostAsync(string url, string name, string text)
+    {
         await DiscordGate.WaitAsync();
         try
         {
-            var body = new JsonObject { ["username"] = s.Config.Name, ["content"] = text, ["allowed_mentions"] = new JsonObject { ["parse"] = new JsonArray() } }; // a player called @everyone calls nobody
+            var body = new JsonObject { ["username"] = name, ["content"] = text, ["allowed_mentions"] = new JsonObject { ["parse"] = new JsonArray() } }; // a player called @everyone calls nobody
             using var res = await Http.Client.PostAsync(url, new StringContent(body.ToJsonString(), System.Text.Encoding.UTF8, "application/json"));
             await Task.Delay(1000); // stay well inside Discord's rate limit
         }

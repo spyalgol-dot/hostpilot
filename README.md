@@ -232,10 +232,16 @@ Minecraft of every type and the lobby work there; the other games and the Bot ne
 
 **Update all** on the Mods (or Plugins) page downloads every newer version from Modrinth, makes a backup, swaps the files and
 starts the server to see if it works. If it crashes, everything goes back to how it was, by itself. **Undo that update** puts
-the old versions back later too, and leaves the world alone.
+the old versions back later too, and leaves the world alone. While the server is on, a copy of it without the world tries the
+update first (when there's memory for two servers), so friends keep playing and an update that crashes never reaches them.
 
 When a server crashes, its page says which mod is the likely cause and offers a button: switch that mod off and start, or
 download the library it asks for. Blocks and items from a mod that is off disappear from the world, so a backup is made first.
+
+If the report blames nobody, **Find the mod by testing halves** starts a copy with half of the mods, then half of the half
+that crashes, until one is left, or two that only crash together. A hundred mods take about ten starts. A mod is never tested
+without the ones it needs. Your server and its world aren't touched, and the copy is deleted afterwards; you decide what to
+switch off. It finds mods that stop a server from starting, not ones that crash it later while playing.
 
 ## Settings of mods and plugins, and friends' mods
 
@@ -276,7 +282,8 @@ When you shut Windows down, HostPilot saves and stops the servers first. Windows
 HostPilot shows a Windows notification when a server crashes, an automatic backup or its second copy fails, a server doesn't
 come back after a restart, or a drive with your servers has less than 2 GB left. Click it to open HostPilot. The same
 problem isn't repeated for hours. Turn them off under **Setup & extras** > **This PC**. With a Discord channel set for the
-server, failed backups are posted there too.
+server, failed backups are posted there too. **Tell me on my phone too**, in the same place, sends all of these warnings to a
+Discord channel of your own (off until you paste its webhook), so the Discord app shows them on your phone.
 
 ## When it lags
 

@@ -21,8 +21,15 @@ public static class Notices
         if (Told.TryGetValue(key, out var last) && now - last < quiet) return false;
         Told[key] = now;
         if (AppSettings.Now.Notify) Show?.Invoke(title, text);
+        if (AppSettings.Now.AlertHook is { Length: > 0 } hook) _ = Send(hook, $"⚠️ **{Plain(title)}**\n{Plain(text)}");
         return true;
     }
+
+    /// <summary>To the host's own Discord channel, and so to their phone. Tests listen here.</summary>
+    internal static Func<string, string, Task> Send = (hook, text) => Upkeep.PostAsync(hook, "HostPilot", text);
+
+    /// <summary>Names come from others: no formatting, no links that hide where they go.</summary>
+    static string Plain(string s) => System.Text.RegularExpressions.Regex.Replace(s.Length > 500 ? s[..500] : s, @"([\\*_~`|>\[\]()#@<])", @"\$1");
 
     /// <summary>The problem is gone: if it comes back, that is news again.</summary>
     public static void Over(string key) => Told.TryRemove(key, out _);
