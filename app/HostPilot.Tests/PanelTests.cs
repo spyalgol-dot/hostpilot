@@ -193,4 +193,15 @@ public class PanelTests
     [Fact]
     public void TheStoryNeverSaysHeOrShe() =>
         Assert.DoesNotMatch(@"(?i)\b(he|she|him|his|her|hers)\b", string.Join("\n", System.Text.RegularExpressions.Regex.Matches(File.ReadAllText(Path.Combine(Root(), "story.js")), "html`[^`]*`").Select(x => x.Value)));
+
+    [Fact]
+    public void ChaosHasAFaceForEveryMood()
+    {
+        const string code = """
+            const moods = ['calm', 'think', 'glad', 'oops'], ink = moods.map(k => m.face(k).ink);
+            return [new Set(ink).size, m.face('no such mood').ink === ink[0],
+              moods.every(k => Object.values(m.face(k)).every(d => /^(M\d+ \d+h\d+v1h-\d+z)+$/.test(d)))];
+            """;
+        Assert.Equal("[4,true,true]", Run("chaos.js", code));
+    }
 }

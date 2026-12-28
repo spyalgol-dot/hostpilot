@@ -441,3 +441,6 @@ no animals?
 item races?
 welcome messages?
 (vote (for|to skip)|skip) (the )?(day|night)
+Chaos
+story notes
+M{0} {1}h{2}v1h-{3}z

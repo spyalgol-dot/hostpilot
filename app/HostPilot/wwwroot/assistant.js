@@ -4,6 +4,7 @@ import { Icon } from './icons.js';
 import { Backdrop, Switch, getTheme, setTheme } from './ui.js';
 import { backupFrom, findPlace, newServerFrom } from './chaos.js';
 import { atEnd } from './order.js';
+import { Chaos } from './lib.js';
 
 const STARTERS = [
   'Make me a hardcore server with dungeons for 6 friends',
@@ -22,7 +23,7 @@ const ALWAYS = { start: 'Start the server', backup: 'Make a backup', say: 'Say s
 let kept = [], chat = 0;
 
 /**
- * The assistant: answers questions about hosting with the free AI on this PC. With "include this server" on, it
+ * Chaos, the assistant: answers questions about hosting with the free AI on this PC. With "include this server" on, it
  * also sees the server's settings and recent console (and its crash report, when opened from a crash), and can offer to
  * do things on it. An offer is only a button: nothing happens until it's pressed, unless the host switched "always" on
  * for it. Places in the app it opens by itself: `places` gives the ones Ctrl+K knows.
@@ -46,18 +47,18 @@ export function Assistant({ server, about, places, onBackup, onJob, onClose, onS
     if (!ask || busy) return;
     const mine = chat, next = [...msgs, { role: 'user', content: ask }];
     // "Where do I change the difficulty?" needs no AI and no yes: it only opens a page.
-    const tell = content => { setMsgs([...next, { role: 'assistant', content, fixed: true }]); setText(''); setErr(null); };
+    const tell = (content, how = { glad: true }) => { setMsgs([...next, { role: 'assistant', content, fixed: true, ...how }]); setText(''); setErr(null); };
     if (server && backupFrom(ask, [])) {
       const hit = backupFrom(ask, await api('GET', `/servers/${server.id}/backups`).catch(() => []));
-      if (hit.none) { tell("I can't find a backup like that. The Backups page has them all."); return; }
+      if (hit.none) { tell("No backup like that, sadly. The Backups page has them all.", { oops: true }); return; }
       tell("Here are the backups. Press Restore on the one you want, and I'll ask once more."); onClose(); onBackup?.(hit.file);
       return;
     }
     // "Make me a hardcore server for 6": the plan is in the New server window, and making it is a button there.
     const fresh = onNew && newServerFrom(ask, /server|smp/i.test(ask) ? await api('GET', '/games').catch(() => []) : []);
-    if (fresh) { tell("Here's the New server window with your words in it. Nothing is made until you press Create server."); onNew(fresh); return; }
+    if (fresh) { tell("Ooh, a new one. Your words are in the New server window, and nothing is made until you press Create server."); onNew(fresh); return; }
     const place = findPlace(ask, places?.() ?? []);
-    if (place) { tell('Here it is.'); onClose(); place.run(); return; }
+    if (place) { tell("There you go, I opened it for you."); onClose(); place.run(); return; }
     stick.current = true; setMsgs(next); setText(''); setErr(null); setBusy(true);
     try {
       const r = await api('POST', '/assistant', { messages: next.map(({ role, content }) => ({ role, content })), server: withServer && server ? server.id : null, about: withServer ? about : null, theme: getTheme() });
@@ -97,38 +98,40 @@ export function Assistant({ server, about, places, onBackup, onJob, onClose, onS
   const needsSetup = ready === false || (err && /Setup page/.test(err));
 
   return html`<${Backdrop} cls="drawer-back" onClose=${onClose}>
-    <aside class="drawer" role="dialog" aria-label="Assistant">
-      <div class="drawer-head"><${Icon} name="sparkle" size=${18} /><b class="grow">Assistant</b>
+    <aside class="drawer" role="dialog" aria-label="Chaos">
+      <div class="drawer-head"><${Chaos} size=${28} mood=${busy ? 'think' : err ? 'oops' : 'calm'} /><b class="grow">Chaos</b>
         <button class="btn ghost small" aria-pressed=${past} onClick=${() => setPast(!past)}>${past ? 'Back to the chat' : 'What I did'}</button>
         ${msgs.length > 0 && !past && html`<button class="btn ghost small" onClick=${() => { chat++; setMsgs([]); setErr(null); setBusy(false); }}>New chat</button>`}
         <button class="icon-btn" aria-label="Close" onClick=${onClose}><${Icon} name="x" /></button></div>
       ${past ? html`<${Past} />` : html`<div class="drawer-log" ref=${log} onScroll=${e => { stick.current = atEnd(e.target); }}>
-        ${!msgs.length && canDo && html`<div class="drawer-intro"><p class="sub">I can do things on ${server.name}. You always confirm first.</p>
+        ${!msgs.length && canDo && html`<div class="drawer-intro"><p class="sub">I'm Chaos. I can do things on ${server.name}, and I only cause trouble after you say yes.</p>
           <div class="chips">${ACTIONS.filter(a => server.game === 'minecraft' || !/difficulty/.test(a)).map(s => html`<button class="chip" key=${s} onClick=${() => send(s)}>${s}</button>`)}</div></div>`}
         ${needsSetup && html`<div class="card setup-nudge"><h3><${Icon} name="sparkle" /> ${canDo ? 'Set up the free AI for questions' : 'Set up the free AI first'}</h3>
-          <p class="sub">${canDo && `Without it I can still do things on ${server.name}: say it plainly, like “make a backup”. `}The assistant runs on your own PC with Ollama, which is free. It takes one click and a couple of downloads.</p>
+          <p class="sub">${canDo && `Without it I can still do things on ${server.name}: say it plainly, like “make a backup”. `}I run on your own PC with Ollama, which is free. It takes one click and a couple of downloads.</p>
           <button class="btn primary" onClick=${onSetup}><${Icon} name="toolbox" /> Open Setup</button></div>`}
         ${!msgs.length && !needsSetup && html`<div class="drawer-intro">
-          <p class="sub">Ask me anything about hosting: setting up a server for any game, getting friends connected, mods, lag, crashes. I run on this PC, so nothing leaves it.</p>
+          <p class="sub">Ask me anything about hosting: a server for any game, friends who can't get in, mods, lag, crashes. I run on this PC, so nothing leaves it.</p>
           <div class="chips">${STARTERS.map(s => html`<button class="chip" onClick=${() => send(s)}>${s}</button>`)}</div></div>`}
-        ${msgs.map((m, i) => html`<div class=${`turn ${m.role}`}>${m.content && m.fixed ? html`<div class="ask-bubble">${m.content}</div>` : m.content && html`<div class="ask-bubble" translate="no">${m.content}</div>`}</div>
+        ${msgs.map((m, i) => html`<div class=${`turn ${m.role}`}>${m.role === 'assistant' && html`<${Chaos} size=${26} mood=${moodOf(m)} />`}${m.content && m.fixed ? html`<div class="ask-bubble">${m.content}</div>` : m.content && html`<div class="ask-bubble" translate="no">${m.content}</div>`}</div>
           ${m.offer && html`<${OfferCard} o=${m.offer} onYes=${() => run(i, m.offer)} onNo=${() => answer(i, { state: 'no' })} onUndo=${() => undo(i, m.offer)} />`}`)}
-        ${busy && html`<div class="turn assistant"><div class="ask-bubble"><span class="spin"></span> Thinking…</div></div>`}
+        ${busy && html`<div class="turn assistant"><${Chaos} size=${26} mood="think" /><div class="ask-bubble"><span class="spin"></span> Thinking…</div></div>`}
         ${err && !needsSetup && html`<div class="err">${err}</div>`}
       </div>`}
       <div class="drawer-foot">
         ${server && html`<label class="check"><input type="checkbox" checked=${withServer} onChange=${e => setWithServer(e.target.checked)} />
           <span>Include ${server.name}'s settings and console</span></label>`}
         <div class="row tight">
-          <textarea rows="2" class="grow" placeholder=${canDo ? 'Ask, or tell me what to do…' : 'Ask the assistant…'} value=${text} disabled=${off}
+          <textarea rows="2" class="grow" placeholder=${canDo ? 'Ask, or tell me what to do…' : 'Ask Chaos…'} value=${text} disabled=${off}
             onInput=${e => setText(e.target.value)} onKeyDown=${e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); } }}></textarea>
           <button class="btn primary" aria-label="Send" disabled=${!text.trim() || busy || off} onClick=${() => send()}><${Icon} name="send" /></button>
         </div>
-        <small class="sub">AI answers can be wrong. Check anything important, like port numbers, in the game's own guide.</small>
+        <small class="sub">Chaos can be wrong. Check anything important, like port numbers, in the game's own guide.</small>
       </div>
     </aside>
   <//>`;
 }
+
+const moodOf = m => m.oops || m.offer?.error ? 'oops' : m.offer?.state === 'done' || m.glad ? 'glad' : 'calm';
 
 /** What the assistant would do, on which server, with the yes and the no. */
 function OfferCard({ o, onYes, onNo, onUndo }) {
@@ -164,7 +167,7 @@ function Past() {
   };
   return html`<div class="drawer-log">
     ${err && html`<div class="err">${err}</div>`}
-    ${now && html`<div>${now.done.length === 0 && html`<p class="sub">Nothing yet. What I do for you shows up here.</p>`}
+    ${now && html`<div>${now.done.length === 0 && html`<p class="sub">Nothing yet. I've been good. What I do for you shows up here.</p>`}
       ${now.done.map(d => html`<div class="did" key=${d.id}><div class="grow"><b>${d.text}</b><small>${new Date(d.at).toLocaleString(locale, { dateStyle: 'short', timeStyle: 'short' })}${d.on && html` · <span translate="no">${d.on}</span>`}</small></div>
         ${d.undone ? html`<small>Undone</small>` : d.canUndo && html`<button class="btn small" onClick=${() => change('POST', '/assistant/undo', { id: d.id })}>Undo</button>`}</div>`)}
       ${now.done.length > 0 && html`<button class="btn ghost small" onClick=${() => change('DELETE', '/assistant/done')}>Clear this list</button>`}</div>

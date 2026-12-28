@@ -19,7 +19,7 @@ public static partial class LocalAi
     /// <summary>Models offered on the Setup page, with what they're good for.</summary>
     public static readonly (string Name, string Size, string Note)[] Suggested =
     [
-        ("qwen2.5:1.5b", "1 GB", "Quick, fits beside a game. Good for the assistant and scripts."),
+        ("qwen2.5:1.5b", "1 GB", "Quick, fits beside a game. Good for Chaos and scripts."),
         ("qwen2.5:3b", "1.9 GB", "Smarter answers. Wants about 3 GB free."),
         ("qwen2.5:0.5b", "0.4 GB", "Tiny and fast. Scripts' default for chat replies."),
         ("llama3.2:3b", "2 GB", "A good all-rounder from Meta."),

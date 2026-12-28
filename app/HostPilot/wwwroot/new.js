@@ -2,7 +2,7 @@ import { html, useState, useEffect } from './words.js';
 import { api, parse, reach } from './api.js';
 import { Icon } from './icons.js';
 import { Modal, Check } from './ui.js';
-import { RamSlider, askAssistant } from './lib.js';
+import { Chaos, RamSlider, askAssistant } from './lib.js';
 import { ModrinthSearch } from './mods.js';
 import { SetupPick, PlanPick } from './setupfile.js';
 
@@ -81,7 +81,7 @@ function NewCustomServer({ game, picker, onClose, onCreated }) {
   return html`<${Modal} title="New custom server" onClose=${onClose}>
     ${picker}
     <p class="sub" style="margin-top:-4px">For any game with a dedicated server program. HostPilot runs it, shows its console, backs up its saves and helps friends connect.
-      <button class="btn ghost small" onClick=${() => askAssistant('custom')}><${Icon} name="sparkle" size=${13} /> Ask the assistant how</button></p>
+      <button class="btn ghost small" onClick=${() => askAssistant('custom')}><${Chaos} size=${16} /> Ask Chaos how</button></p>
     <div class="grid2">
       <label class="field"><span>Server name</span>
         <input type="text" value=${f.name} placeholder="Friends' server" maxlength="64" onInput=${e => set('name', e.target.value)} autofocus /></label>

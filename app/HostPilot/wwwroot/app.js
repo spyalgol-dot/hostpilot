@@ -349,7 +349,7 @@ function App() {
       { label: 'New server', icon: 'plus', opens: true, run: () => open('new'), keywords: 'create make modpack custom game' },
       { label: 'Move a server in', icon: 'download', opens: true, run: () => open('import'), keywords: 'import transfer migrate aternos realms host auto-mcs world backup zip' },
       { label: "Get a friend's world", icon: 'community', opens: true, run: () => open('shared'), keywords: 'shared world host join code sync drive' },
-      { label: 'Ask the assistant', icon: 'sparkle', run: () => open('assist'), keywords: 'help ai question how why fix chat' },
+      { label: 'Ask Chaos', icon: 'sparkle', run: () => open('assist'), keywords: 'assistant help ai question how why fix chat' },
       ...PAGES.map(([k, label, icon]) => ({ label, icon, opens: true, run: () => toPage(k), keywords: { home: 'servers all start', people: 'mobile remote access admin moderator role share qr', bot: 'ai player',
         setup: 'install free ai ollama bot tailscale java steamcmd missing', look: 'theme colour color dark light', about: 'version upgrade' }[k] })),
       { label: 'Report a problem', icon: 'chat', opens: true, run: () => open('report'), keywords: 'bug error broken feedback github log' },

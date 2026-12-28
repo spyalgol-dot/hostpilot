@@ -1,6 +1,7 @@
 import { html, Component, useState, dec, locale } from './words.js';
 import { Icon } from './icons.js';
 import { island, lookOf } from './islands.js';
+import { face } from './chaos.js';
 
 // Small things several screens share: names, sizes, a server's picture, the memory slider.
 
@@ -11,7 +12,14 @@ export const kindName = s => isMc(s) ? `${loaderName(s.loader)} ${s.mcVersion}` 
 export const STATE_TEXT = { running: 'Online', starting: 'Starting', stopping: 'Stopping', stopped: 'Offline', crashed: 'Crashed', sleeping: 'Sleeping' };
 export const isUp = s => s.state === 'running' || s.state === 'starting';
 
-/** Opens the assistant, on a subject if there is one. */
+const faces = {};
+/** The assistant's face: 'calm', 'think', 'glad' or 'oops'. */
+export function Chaos({ mood = 'calm', size = 24 }) {
+  const f = faces[mood] ??= face(mood);
+  return html`<svg class="chaos" width=${size} height=${size} viewBox="0 0 12 12" aria-hidden="true"><path fill="var(--accent-hi)" d=${f.light} /><path fill="var(--accent)" d=${f.body} /><path fill="var(--accent-ink)" d=${f.ink} /></svg>`;
+}
+
+/** Opens Chaos, the assistant, on a subject if there is one. */
 export const askAssistant = about => dispatchEvent(new CustomEvent('hp-ask', { detail: { about } }));
 
 /** A colour of its own for each server, so a row of servers of the same game is still easy to tell apart. */

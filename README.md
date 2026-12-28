@@ -52,7 +52,7 @@ games, a community server and Cobblemon. Each installs what it needs from Modrin
 HostPilot suggests the newest Minecraft version that has every part, and says what is left out on another version.
 
 **New server** → **Describe it** turns words like "hardcore with dungeons and voice chat for 6 friends" into a plan: the
-type, the Minecraft version, the settings and the mods. Telling the assistant "make me a … server" opens the same
+type, the Minecraft version, the settings and the mods. Telling Chaos "make me a … server" opens the same
 window. Only add-ons that are on Modrinth for that version are in the plan, and what isn't there is named. It works
 without the free AI, which only helps to find mods for words HostPilot doesn't know. Nothing is made before you press
 Create server.
@@ -109,11 +109,11 @@ pick the program (`.exe`, `.bat` or `.cmd`), its command line (`{port}`, `{name}
 are filled in), the ports friends need, an optional log file and "ready" line, and the save folder backups keep.
 Everything stays inside the server's folder.
 
-## Setup & extras and the assistant
+## Setup & extras, and Chaos the assistant
 
 **Setup & extras** in the menu shows what this PC has and sets up what it's missing, all free: the AI (Ollama,
 installed per user from ollama.com, plus a model), Java and SteamCMD (downloaded when needed), Tailscale, and the Bot's
-folder. The **assistant** (the speech bubble bottom left, or Ctrl+K → Ask the assistant) answers hosting questions with that local AI and can
+folder. The assistant is called **Chaos** (the small ember bottom left, or Ctrl+K → Ask Chaos). It answers hosting questions with that local AI and can
 see the selected server's settings, recent console and crash report. Nothing it's asked leaves the PC.
 
 It can also **do things on the open server**: "restart the server", "make a backup", "set the difficulty to hard", "give it
@@ -386,7 +386,7 @@ who fought whom, and what the group did for the first time, in ready-made senten
 - **Fun together** starts a game for everyone online with one press: Mayhem (everyone votes for the next surprise), Secret
   roles, Death swap, Item race, Manhunt, or a vote on which of them to play. Bounties, World quests, Trophies and a weekly
   Vote night are switches. None of them breaks a block. They're ready-made scripts, so you can change every one on the Scripts
-  page, and the Assistant knows them too: "start mayhem".
+  page, and Chaos knows them too: "start mayhem".
 - **Lobby**: New server → Lobby makes one address for several Minecraft servers (it's the Velocity proxy, downloaded from
   PaperMC). Pick the servers on its Overview. Friends join the lobby and type `/server name` to change servers.
   - Paper and Purpur (1.13 and newer) work as they are. Fabric and newer NeoForge and Forge servers get a small mod for it.
