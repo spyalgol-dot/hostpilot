@@ -310,8 +310,9 @@ public sealed class MishapTests : IDisposable
         Assert.Throws<InvalidOperationException>(() => _s.Exclusive("importing a world"));
     }
 
+    // On the pool, not on xUnit's own few threads: busy tests next door can hold those longer than this waits.
     [Fact]
-    public async Task ASleepingServerSurvivesSomeoneWhoHangsUp()
+    public Task ASleepingServerSurvivesSomeoneWhoHangsUp() => Task.Run(async () =>
     {
         var port = Net.FreePort(41000);
         var woken = new TaskCompletionSource();
@@ -327,7 +328,7 @@ public sealed class MishapTests : IDisposable
         await SleepListener.WritePacket(s, 0, [.. SleepListener.VarInt(777), .. SleepListener.String("me"), 0x64, 0xa2, .. SleepListener.VarInt(2)], default);
         await SleepListener.WritePacket(s, 0, SleepListener.String("Steve"), default);
         await woken.Task.WaitAsync(TimeSpan.FromSeconds(10));
-    }
+    });
 
     [Fact]
     public void NumbersAreWrittenTheSameEverywhere()
