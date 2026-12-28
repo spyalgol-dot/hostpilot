@@ -24,6 +24,8 @@ public sealed class StoryNotes(string serverDir)
 
     static readonly JsonSerializerOptions OneLine = new(JsonSerializerDefaults.Web) { DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingDefault };
     readonly string _dir = Path.Combine(serverDir, ".hostpilot", "story");
+    /// <summary>What the storyteller made of the chapters. Goes when the notes go.</summary>
+    internal string ToldFile => Path.Combine(_dir, "told.json");
     readonly object _gate = new();
     Note? _last;
     bool _up;

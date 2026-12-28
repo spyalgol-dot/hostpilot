@@ -332,6 +332,19 @@ public static class WebHost
             return Task.FromResult(Results.Ok(new { count = notes.Count, since = notes.Count == 0 ? (DateTime?)null : notes[0].T }));
         }));
         one.MapDelete("/story-notes", (string id) => Try(() => { mgr.Get(id).Story.Delete(); return Task.FromResult(Results.Ok()); }));
+        // The book made from them: chapters as facts (the panel has the sentences), and what the AI storyteller made of some.
+        one.MapGet("/story", (string id) => Try(() =>
+        {
+            var s = mgr.Get(id);
+            var book = Storyteller.Book(s);
+            return Task.FromResult(Results.Ok(new
+            {
+                on = s.Config.StoryNotes, chapters = book, told = Storyteller.Read(s, book).ToDictionary(t => t.Key, t => new { t.Value.Style, t.Value.Text }),
+                styles = Storyteller.Styles.Keys, teller = s.Config.StoryTeller, leftOut = s.Config.StoryLeftOut,
+                people = book.SelectMany(c => c.Players).Select(p => p.Name).Concat(s.Config.StoryLeftOut).Distinct(StringComparer.OrdinalIgnoreCase),
+            }));
+        }));
+        one.MapPost("/story/tell", (string id, TellRequest r) => Try(async () => Results.Ok(new { text = (await Storyteller.TellAsync(mgr.Get(id), r.Day ?? "", r.Style ?? "")).Text })));
         one.MapGet("/performance", (string id, int? hours) => Try(() =>
         {
             var (minutes, points, summary) = mgr.Get(id).Performance.Read(hours ?? 24, DateTimeOffset.UtcNow);
@@ -447,6 +460,8 @@ public static class WebHost
                 if (u.MineskinKey != null) c.MineskinKey = u.MineskinKey.Trim();
                 if (u.HideOwnerCommands is { } ho) c.HideOwnerCommands = ho;
                 if (u.StoryNotes is { } st) c.StoryNotes = st;
+                if (u.StoryLeftOut != null) c.StoryLeftOut = [.. u.StoryLeftOut.Where(PlayerLines.IsName).Distinct(StringComparer.OrdinalIgnoreCase).Take(200)];
+                if (u.StoryTeller != null) c.StoryTeller = Storyteller.Styles.ContainsKey(u.StoryTeller) ? u.StoryTeller : null; // "" switches it off
                 if (u.AllowFastMovement is { } fm) c.AllowFastMovement = fm;
                 if (u.ResetMapOnStart is { } rm) c.ResetMapOnStart = rm;
                 if (u.Connection != null) c.Connection = u.Connection;
@@ -752,7 +767,7 @@ public sealed record ConfigUpdate(string? Name, int? RamMb, bool? AutoRestart, s
     bool? TailscaleOnly, bool? LockNames, int? SleepAfterMinutes, int? BackupEveryHours, int? BackupKeep, bool? SmallBackups,
     List<ScheduledTask>? Schedule, string? DiscordWebhook, bool? DiscordJoins,
     bool? Skins = null, string? SkinsFirst = null, string? MineskinKey = null, bool? HideOwnerCommands = null,
-    bool? AllowFastMovement = null, bool? ResetMapOnStart = null, bool? StoryNotes = null,
+    bool? AllowFastMovement = null, bool? ResetMapOnStart = null, bool? StoryNotes = null, List<string>? StoryLeftOut = null, string? StoryTeller = null,
     string? Connection = null, string? PublicAddress = null, int? GamePort = null, string? GamePassword = null, int? MaxPlayers = null);
 public sealed record FolderRequest(string? Folder);
 public sealed record ReportRequest(string? What, string? Server);
@@ -760,6 +775,7 @@ public sealed record PasswordRequest(string? Password);
 public sealed record NameRequest(string? Name);
 public sealed record AreaRequest(string Dimension, int X, int Z, int Radius);
 public sealed record FoundRequest(string Dir, string File, string? Password, string? Name, bool Zip);
+public sealed record TellRequest(string? Day, string? Style);
 public sealed record MigrateRequest(bool ToOffline);
 public sealed record BotSwitch(bool On);
 public sealed record GameRule(string Name, string Value);

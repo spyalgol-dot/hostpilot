@@ -61,14 +61,7 @@ public static class Assistant
         var asked = talk[^1].Content;
         if (server != null && AssistantActions.FromWords(asked, server.Config.Name) is { } act) return await OfferAsync(server, act, ct);
 
-        var status = await LocalAi.StatusAsync();
-        if (!status.Installed) throw new InvalidOperationException("The assistant needs the free AI on this PC. Set it up on the Setup page (one click).");
-        if (!status.Running) await LocalAi.StartAsync();
-        var model = Model;
-        if (!LocalAi.Has(status.Running ? status : await LocalAi.StatusAsync(), model))
-            throw new InvalidOperationException($"The assistant's model ({model}) isn't downloaded yet. Download it on the Setup page.");
-        if (await BotPlayer.AiRoomAsync(model) is { } why) throw new InvalidOperationException($"Not enough free memory for the assistant right now: {why}.");
-
+        var model = await ReadyAsync();
         var msgs = new JsonArray { new JsonObject { ["role"] = "system", ["content"] = Guide + (server == null ? "" : "\n\n" + Context(server, crash)) } };
         foreach (var m in talk) msgs.Add(new JsonObject { ["role"] = m.Role, ["content"] = m.Content });
         var body = new JsonObject
@@ -104,6 +97,43 @@ public static class Assistant
                 if (said.Length > 0) return new(said);
                 if (plain) return new("I don't have an answer for that.");
             }
+        }
+        catch (TaskCanceledException) when (!ct.IsCancellationRequested) { throw new InvalidOperationException("The AI took too long. A smaller model answers faster (Setup page)."); }
+        catch (HttpRequestException) { throw new InvalidOperationException("The free AI stopped answering. Open the Setup page to start it again."); }
+        finally { OneAtATime.Release(); }
+    }
+
+    /// <summary>Gets the free AI on this PC going, or says what's missing. Gives back the model to ask.</summary>
+    static async Task<string> ReadyAsync()
+    {
+        var status = await LocalAi.StatusAsync();
+        if (!status.Installed) throw new InvalidOperationException("The assistant needs the free AI on this PC. Set it up on the Setup page (one click).");
+        if (!status.Running) await LocalAi.StartAsync();
+        var model = Model;
+        if (!LocalAi.Has(status.Running ? status : await LocalAi.StatusAsync(), model))
+            throw new InvalidOperationException($"The assistant's model ({model}) isn't downloaded yet. Download it on the Setup page.");
+        if (await BotPlayer.AiRoomAsync(model) is { } why) throw new InvalidOperationException($"Not enough free memory for the assistant right now: {why}.");
+        return model;
+    }
+
+    /// <summary>One piece of writing, with nothing to pick or do. For the storyteller.</summary>
+    internal static async Task<string> WriteAsync(string system, string prompt, CancellationToken ct = default)
+    {
+        var body = new JsonObject
+        {
+            ["model"] = await ReadyAsync(),
+            ["messages"] = new JsonArray { new JsonObject { ["role"] = "system", ["content"] = system }, new JsonObject { ["role"] = "user", ["content"] = prompt } },
+            ["stream"] = false,
+            ["keep_alive"] = "1m",
+            ["options"] = new JsonObject { ["num_ctx"] = 4096, ["temperature"] = 0.8, ["num_predict"] = 500 },
+        };
+        if (!await OneAtATime.WaitAsync(TimeSpan.FromSeconds(30), ct)) throw new InvalidOperationException("The assistant is still answering. Try again in a moment.");
+        try
+        {
+            using var res = await Client.PostAsync($"{ScriptAi.BaseUrl}/api/chat", new StringContent(body.ToJsonString(), Encoding.UTF8, "application/json"), ct);
+            var reply = Json.ParseOrNull(await res.Content.ReadAsStringAsync(ct));
+            if (!res.IsSuccessStatusCode) throw new InvalidOperationException($"The AI couldn't answer: {(string?)reply?["error"] ?? res.ReasonPhrase}.");
+            return ((string?)reply?["message"]?["content"])?.Trim() ?? "";
         }
         catch (TaskCanceledException) when (!ct.IsCancellationRequested) { throw new InvalidOperationException("The AI took too long. A smaller model answers faster (Setup page)."); }
         catch (HttpRequestException) { throw new InvalidOperationException("The free AI stopped answering. Open the Setup page to start it again."); }

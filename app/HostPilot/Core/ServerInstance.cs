@@ -608,6 +608,7 @@ public sealed partial class ServerInstance
             if (crashed && !Trying) Quietly("Telling about the crash", () => Notices.Crashed(this, restart));
         }
         Story.Stopped(crashed, WritesStory);
+        if (WritesStory && !restart && !restarting && Config.StoryTeller != null) _ = Storyteller.AfterStopAsync(this);
         AppendLog([$"[HostPilot] {(State == ServerState.Crashed ? Error : "Server stopped.")}"]);
         if (BotPlayer.ServerId == Id) BotPlayer.Stop(); // it comes back when the server runs again and someone joins
         if (!Trying) _ = Upkeep.DiscordAsync(this, State == ServerState.Crashed ? $"💥 {Error}" : "🔴 The server stopped.");
@@ -827,8 +828,10 @@ public sealed partial class ServerInstance
     /// <summary>For the server's story. The bot HostPilot plays isn't one of the friends.</summary>
     void NoteDown(System.Text.Json.Nodes.JsonObject e)
     {
-        if (WritesStory && !(BotPlayer.ServerId == Id && (string?)e["name"] == BotPlayer.Name())) Story.Heard(e);
+        if (WritesStory && InStory((string?)e["name"]) && InStory((string?)e["killer"])) Story.Heard(e);
     }
+
+    bool InStory(string? name) => name == null || !(BotPlayer.ServerId == Id && name == BotPlayer.Name()) && !Config.StoryLeftOut.Contains(name, StringComparer.OrdinalIgnoreCase);
 
     // ---------- chat ----------
 
@@ -1029,7 +1032,7 @@ public sealed partial class ServerInstance
                 if (IsMinecraft && PlayerLines.Advancement(l) is var (who, what, big))
                 {
                     Scripts.FirePlayer("advancement", who, what);
-                    if (WritesStory) Story.Add(new(DateTime.UtcNow, StoryNotes.Advancement, who, what, Big: big));
+                    if (WritesStory && InStory(who)) Story.Add(new(DateTime.UtcNow, StoryNotes.Advancement, who, what, Big: big));
                 }
             }
             if (IsMinecraft && Asks.Read(l) != null) Push();
