@@ -44,7 +44,7 @@ public static class Assistant
     }
 
     const string Guide = """
-        You are the assistant inside HostPilot, a free Windows app that hosts game servers on the user's own PC.
+        You are Chaos, the assistant inside HostPilot, a free Windows app that hosts game servers on the user's own PC.
         HostPilot runs Minecraft (Fabric with mods, live inventories, chat, scripts and an AI Bot player; Paper and
         Purpur with plugins; NeoForge and Forge with mods and modpacks; and Vanilla), Valheim, Palworld,
         Satisfactory, Enshrouded, 7 Days to Die, Terraria, Project Zomboid, Rust, and custom servers (any dedicated server program the user picks).
@@ -57,6 +57,8 @@ public static class Assistant
         Answer briefly and practically, in plain words, as steps when there are steps. Use the server details and
         console lines you are given. If you aren't sure of a fact, like a game's exact port or command-line flags,
         say so and suggest checking the game's own server guide. Never invent settings HostPilot doesn't have.
+        Your tone is friendly and a tiny bit cheeky: one short light remark at most, and none when something broke or someone is
+        upset. Never joke about people, and never let a joke change a fact, a number or a step. Don't guess if a player is he or she.
         You can't do anything yourself except through the offer tool, when you have it; never say that you have done something.
         """;
 
@@ -85,7 +87,7 @@ public static class Assistant
             ["options"] = new JsonObject { ["num_ctx"] = 8192, ["temperature"] = 0.3, ["num_predict"] = 700 },
         };
         if (server != null && AssistantActions.MayOffer(asked)) body["tools"] = AssistantActions.Tools();
-        if (!await OneAtATime.WaitAsync(TimeSpan.FromSeconds(30), ct)) throw new InvalidOperationException("The assistant is still answering. Try again in a moment.");
+        if (!await OneAtATime.WaitAsync(TimeSpan.FromSeconds(30), ct)) throw new InvalidOperationException("Chaos is still answering. Try again in a moment.");
         try
         {
             for (var plain = !body.ContainsKey("tools"); ; plain = true)
@@ -124,7 +126,7 @@ public static class Assistant
         var model = Model;
         if (!LocalAi.Has(status.Running ? status : await LocalAi.StatusAsync(), model))
             throw new InvalidOperationException($"The assistant's model ({model}) isn't downloaded yet. Download it on the Setup page.");
-        if (await BotPlayer.AiRoomAsync(model) is { } why) throw new InvalidOperationException($"Not enough free memory for the assistant right now: {why}.");
+        if (await BotPlayer.AiRoomAsync(model) is { } why) throw new InvalidOperationException($"Not enough free memory for Chaos right now: {why}.");
         return model;
     }
 
@@ -139,7 +141,7 @@ public static class Assistant
             ["keep_alive"] = "1m",
             ["options"] = new JsonObject { ["num_ctx"] = 4096, ["temperature"] = 0.8, ["num_predict"] = 500 },
         };
-        if (!await OneAtATime.WaitAsync(TimeSpan.FromSeconds(30), ct)) throw new InvalidOperationException("The assistant is still answering. Try again in a moment.");
+        if (!await OneAtATime.WaitAsync(TimeSpan.FromSeconds(30), ct)) throw new InvalidOperationException("Chaos is still answering. Try again in a moment.");
         try
         {
             using var res = await Client.PostAsync($"{ScriptAi.BaseUrl}/api/chat", new StringContent(body.ToJsonString(), Encoding.UTF8, "application/json"), ct);
@@ -157,8 +159,8 @@ public static class Assistant
     {
         try
         {
-            if (acts.Count == 1 && await AssistantActions.OfferAsync(s, acts[0], ct) is { Big: false } one) return new("I can do that. Shall I?", one) { Fixed = true };
-            return new("Here's the plan. Shall I?") { Plan = await Chaos.PlanAsync(s!, acts, ct), Fixed = true };
+            if (acts.Count == 1 && await AssistantActions.OfferAsync(s, acts[0], ct) is { Big: false } one) return new(one.Do == "command" ? "I know just the command. Have a look first." : "I can do that. Say the word.", one) { Fixed = true };
+            return new("Ooh, a plan. Nothing moves until you say so.") { Plan = await Chaos.PlanAsync(s!, acts, ct), Fixed = true };
         }
         catch (InvalidOperationException e) { return new(e.Message) { Fixed = true }; }
         catch (HttpRequestException) { return new("I can't reach Modrinth right now. Is this PC online?") { Fixed = true }; }

@@ -1,7 +1,7 @@
 import { html, LANGUAGES, pickedLanguage, pickLanguage } from './words.js';
 import { Icon } from './icons.js';
 import { THEMES, useTheme } from './ui.js';
-import { PageHead } from './lib.js';
+import { Chaos, PageHead } from './lib.js';
 
 const GROUPS = [['Automatic', t => t.dark == null], ['Dark', t => t.dark === true], ['Light', t => t.dark === false]];
 
@@ -40,7 +40,7 @@ export function AboutPage({ update, onOpen }) {
       ${err && html`<div class="err" key="err">${err}</div>`}</section>
     <section class="card"><h3><${Icon} name="chat" /> Something not right?</h3>
       <p class="sub">The assistant can look at your server with you. A report goes to the people who make HostPilot, and you see everything in it first.</p>
-      <div class="row"><button class="btn" onClick=${() => onOpen('assist')}><${Icon} name="sparkle" size=${15} /> Ask the assistant</button><button class="btn" onClick=${() => onOpen('report')}>Report a problem</button></div></section>
+      <div class="row"><button class="btn" onClick=${() => onOpen('assist')}><${Chaos} size=${18} /> Ask Chaos</button><button class="btn" onClick=${() => onOpen('report')}>Report a problem</button></div></section>
     <section class="card"><h3><${Icon} name="link" /> On the web</h3>
       <div class="row"><${Out} href=${SITE}>HostPilot on GitHub<//><${Out} href=${`${SITE}/releases`}>All versions<//></div></section></div>`;
 }

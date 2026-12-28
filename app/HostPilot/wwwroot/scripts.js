@@ -178,7 +178,7 @@ function Gallery({ onPick, onClose }) {
       ${err && html`<div class="err" key="err">${err}</div>`}
       ${!list && !err && html`<div class="skeleton"></div>`}
       <input type="text" placeholder="Search: games, rewards, homes…" aria-label="Search the scripts" value=${q} onInput=${e => setQ(e.target.value)} />
-      ${list && !hits.length && html`<p class="sub">Nothing fits that. Start from the blank script, or ask the Assistant to write it.</p>`}
+      ${list && !hits.length && html`<p class="sub">Nothing fits that. Start from the blank script, or ask Chaos to write it.</p>`}
       ${kinds.map(k => html`<div class="side-label" style="padding:14px 0 6px">${k}</div>
         <div class="gallery">${hits.filter(t => t.kind === k).map(t => html`<button class="gallery-card" onClick=${() => onPick(t)}>
           <b>${t.title}</b><span class="sub">${t.description}</span></button>`)}</div>`)}

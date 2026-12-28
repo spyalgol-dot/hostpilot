@@ -3,7 +3,7 @@ import { api, reach } from './api.js';
 import { asIcon, pc } from './pc.js';
 import { Icon } from './icons.js';
 import { Row, SaveBar, Switch, DangerConfirm, ask, say, useUnsaved } from './ui.js';
-import { RamSlider, SECTIONS, SrvIcon, askAssistant, isUp, want, Loading } from './lib.js';
+import { Chaos, RamSlider, SECTIONS, SrvIcon, askAssistant, isUp, want, Loading } from './lib.js';
 import { configOf, saveConfig } from './live.js';
 import { PortList } from './ports.js';
 import { VersionCard, CopyCard } from './version.js';
@@ -54,7 +54,7 @@ function CustomCard({ server, custom, onSaved }) {
     ${err && html`<div class="err" key="err">${err}</div>`}
     <div class="row">
       <button class="btn primary" disabled=${up} title=${up ? 'Stop the server first' : ''} onClick=${save}>Save how it starts</button>
-      <button class="btn ghost" onClick=${() => askAssistant('custom')}><${Icon} name="sparkle" size=${14} /> Help me fill this in</button>
+      <button class="btn ghost" onClick=${() => askAssistant('custom')}><${Chaos} size=${16} /> Help me fill this in</button>
       <span class="sub">${msg}</span>
     </div>
   </div>`;

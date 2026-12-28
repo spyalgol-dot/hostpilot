@@ -2,7 +2,7 @@ import { html, useState, useEffect, useRef, useCallback } from './words.js';
 import { api } from './api.js';
 import { Icon } from './icons.js';
 import { memo, say, copy } from './ui.js';
-import { SrvIcon, iconOf, SrvMarks, StateText, STATE_TEXT, copyText, health, isMc, kindName, isUp } from './lib.js';
+import { Chaos, SrvIcon, iconOf, SrvMarks, StateText, STATE_TEXT, copyText, health, isMc, kindName, isUp } from './lib.js';
 import { every } from './live.js';
 
 // The frame around every page: a rail with the servers, a side menu for what is open, and the page itself.
@@ -80,7 +80,7 @@ const Rail = memo(function Rail({ servers, selected, page, unread, onPage, onPic
       <button class="rail-btn rail-add" aria-label="New server" data-tip="New server" onClick=${() => onOpen('new')}><${Icon} name="plus" size=${20} /></button>
     </div>
     <button class="rail-btn rail-tool" aria-label="Search" data-tip="Search (Ctrl K)" onClick=${onPalette}><${Icon} name="search" size=${19} /></button>
-    <button class="rail-btn rail-tool" aria-label="Assistant" data-tip="Ask the assistant" onClick=${() => onOpen('assist')}><${Icon} name="sparkle" size=${19} /></button>
+    <button class="rail-btn rail-tool" aria-label="Chaos" data-tip="Ask Chaos" onClick=${() => onOpen('assist')}><${Chaos} /></button>
     ${tip && html`<span class="rail-tip" role="presentation" style=${`top:${tip.y}px;left:${tip.x}px`}>${tip.text}</span>`}
   </nav>`;
 });

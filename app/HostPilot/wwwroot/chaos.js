@@ -1,4 +1,4 @@
-// What the assistant understands by itself about places in the app. Plain word work with nothing of the window in it, so
+// What Chaos, the assistant, understands by itself about places in the app. Plain word work with nothing of the window in it, so
 // the tests can run it too.
 
 /** Single settings: what they're called, other words for them, their section, and a piece of the words settings.js finds the row by. */
@@ -119,4 +119,19 @@ export function newServerFrom(text, games) {
   if (/\b(?:server|smp)(?:'s)? (?:backup|copy|bot|icon|name|message|list|link|map|settings?|address)\b/i.test(t)) return null;
   const other = games.find(g => g.id !== 'minecraft' && g.id !== 'custom' && g.id !== 'lobby' && t.toLowerCase().includes(g.name.toLowerCase()));
   return other ? { game: other.id } : { words: t.slice(0, 600) };
+}
+
+// ---------- the face ----------
+// A small ember on a 12 by 12 grid. It only changes with what happens; nothing in it moves.
+
+const EMBER = ['.....h......', '....hh...h..', '...hoh..hh..', '..hooohhoh..', '.hooooooooh.', '.oooooooooo.', '.oooooooooo.', '.oooooooooo.', '.oooooooooo.', '.oooooooooo.', '..oooooooo..', '...oo..oo...'];
+const FACES = {
+  calm: '36 37 86 87 49 59 69 78', think: '45 46 95 96 59 69', glad: '27 36 47 77 86 97 49 5a 6a 79', oops: '36 37 86 87 24 94 59 69 5a 6a',
+};
+const pixel = (x, y, w = 1) => `M${x} ${y}h${w}v1h-${w}z`;
+
+/** The face in one mood, as three paths: the light, the body and what's drawn on it. */
+export function face(mood) {
+  const part = c => EMBER.map((row, y) => [...row.matchAll(new RegExp(`${c}+`, 'g'))].map(m => pixel(m.index, y, m[0].length)).join('')).join('');
+  return { light: part('h'), body: part('o'), ink: (FACES[mood] ?? FACES.calm).split(' ').map(p => pixel(parseInt(p[0], 16), parseInt(p[1], 16))).join('') };
 }
