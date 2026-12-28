@@ -33,3 +33,31 @@
 .grow3 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; } .grow3 div { text-align: center; color: var(--muted); } .grow3 .island { width: 100%; } .grow3 b { display: block; color: var(--text); }
 .main .body { overflow: auto; padding: 28px 36px 40px; flex: 1; }
 .isle .island { width: 100%; display: block; }
+/* Play together */
+.linkish { border: 0; background: none; color: var(--accent); font: 600 13px var(--font); cursor: pointer; }
+.num { font-variant-numeric: tabular-nums; color: var(--text-2); }
+.fp { height: 100%; overflow: auto; background: var(--bg); }
+.fp-in { max-width: 1080px; margin: 0 auto; padding: 56px 32px 40px; }
+.fp-head .cover { margin: 0 0 20px; grid-template-columns: minmax(0, 1fr) 300px; padding: 28px 16px 26px 32px; }
+.fp-head .cover .island { margin: 0; } .fp-head .cover > .isle { margin: -70px 0 -16px; }
+.fp-head h1 { margin: 4px 0 6px; font: 650 38px/1.1 var(--display); letter-spacing: -.02em; }
+.fp-now { margin-bottom: 18px !important; color: var(--text-2) !important; } .fp-now b { margin-right: 6px; }
+.fp-cols { display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr); gap: 20px; }
+.fp-story small { color: var(--muted); } .fp-story h2 { margin: 2px 0 8px; font: 650 24px/1.2 var(--book); } .fp-story p { margin: 0; font: 16px/1.65 var(--book); }
+.fp-you { margin: 0; display: grid; gap: 10px; } .fp-you div { display: flex; justify-content: space-between; } .fp-you dt { color: var(--muted); } .fp-you dd { margin: 0; font: 650 16px var(--display); }
+.fp-board { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; } .fp-board li { display: flex; align-items: center; gap: 10px; padding: 6px 8px; border-radius: var(--r-sm); } .fp-board .me { background: var(--accent-soft); }
+.night { display: flex; align-items: center; gap: 18px; flex-wrap: wrap; }
+.night h3 { margin: 0 0 2px; } .night .sub { margin: 0; } .night .row { margin-top: 14px; } .night .grow { flex: 1 1 260px; }
+.night-when { flex: none; width: 76px; padding: 10px 0; display: grid; justify-items: center; border-radius: var(--radius); background: var(--accent-soft); color: var(--accent); }
+.night-when b { font: 650 20px/1.2 var(--display); } .night-when span { font-size: 13px; font-variant-numeric: tabular-nums; }
+.picks { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 18px; } .picks button { padding: 10px 10px 12px; border: 1px solid var(--line-2); border-radius: var(--radius); background: none; color: var(--text-2); font: inherit; } .picks .on { border-color: var(--accent); background: var(--accent-soft); color: var(--text); }
+.modal .field { margin-bottom: 8px; }
+.ready { list-style: none; margin: 18px 0 12px; padding: 0; display: grid; gap: 8px; } .ready li { display: grid; grid-template-columns: 56px 1fr; }
+.seasons { list-style: none; margin: 0; padding: 0; } .seasons li { display: flex; align-items: center; gap: 18px; padding: 14px 0; border-top: 1px solid var(--line); } .seasons li:first-child { border: 0; padding-top: 0; }
+.seasons .isle { width: 104px; flex: none; } .seasons h3 { margin: 0 0 2px; font: 650 17px var(--display); } .seasons small { color: var(--muted); } .seasons p { margin: 0; }
+.keeps { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin: 16px 0 6px; } .keeps div { display: grid; gap: 4px; align-content: start; color: var(--text-2); } .keeps b { color: var(--text); }
+.spot { position: fixed; z-index: 20; left: 88px; top: 118px; width: 1px; height: 1px; } 
+.tour { position: fixed; z-index: 21; right: 48px; bottom: 44px; width: 460px; display: flex; gap: 18px; padding: 22px 24px; background: var(--surface); border: 1px solid var(--line-2); border-radius: var(--r-lg); box-shadow: 0 18px 50px #0008; }
+.tour h2 { margin: 0 0 6px; font: 650 20px var(--display); } .tour p { margin: 0 0 18px; color: var(--text-2); }
+.tour > div:last-child { flex: 1; } .dots { display: flex; gap: 6px; } .dots i { width: 7px; height: 7px; border-radius: 50%; background: var(--line-2); } .dots .on { background: var(--accent); }
+@media (max-width: 700px) { .fp-in { padding: 48px 16px 32px; } .fp-cols { grid-template-columns: 1fr; gap: 0; } .fp-head .cover { grid-template-columns: 1fr; padding: 0 20px 22px; } .fp-head .cover > .isle { grid-row: 1; width: 230px; margin: -44px auto 0; } .fp-head h1 { font-size: 32px; } }
