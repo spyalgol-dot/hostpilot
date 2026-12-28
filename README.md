@@ -362,6 +362,16 @@ On a server's **Overview**:
 
 Each has a port of its own that HostPilot picks and keeps in the add-on's settings. The invite gets the matching steps.
 
+## The story of your server
+
+Every Minecraft server has a **Story** page: one chapter for each day somebody played. It says who was there, how people died,
+who fought whom, and what the group did for the first time, in ready-made sentences and without any AI.
+
+- **Who's in it** leaves players out. Nothing new is written down about them either.
+- **Storyteller** (off until you pick one) lets the free AI on this PC retell a day like an old saga, a funny friend, a pirate or
+  the news, once, after the server stops. It only gets what's in the chapter, and names or numbers that aren't in it are thrown out.
+- The notes stay on this PC. **Settings → Privacy** turns them off or deletes them.
+
 ## Bigger groups: the Community page, and one address for several servers
 
 - **Who broke it** remembers every block broken or placed and everything taken from a chest (CoreProtect on Paper and Purpur,

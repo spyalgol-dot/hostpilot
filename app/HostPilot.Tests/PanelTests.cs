@@ -166,4 +166,31 @@ public class PanelTests
     [Fact]
     public void AServersNameOrFolderNeverEndsUpInTheDrawing() =>
         Assert.Equal("false", Run("islands.js", "return /img|onerror/.test(m.island({ id: '\"><img onerror=x>', look: 'meadow' }));"));
+
+    [Fact]
+    public void AChapterIsNamedAfterItsBiggestMoment()
+    {
+        const string code = """
+            const t = (title, a, b) => m.titleOf({ title, a, b });
+            return [t('goal', 'Mia', 'Free the End'), t('goal', 'Mia', 'Stone Age'), t('new', 'Mia'), t('rivals', 'Mia', 'Rob'), t('alone', 'Mia'), t('quiet'), t('something newer')];
+            """;
+        Assert.Equal("""["The dragon falls","Stone Age","Mia arrives","Mia against Rob","Mia, all alone","A quiet day","A quiet day"]""", Run("chapters.js", code));
+    }
+
+    [Fact]
+    public void AQuietWhileOrABigMomentStartsANewParagraph()
+    {
+        const string code = """
+            const at = (time, k) => ({ t: `2026-12-27T${time}:00Z`, k });
+            const cut = beats => m.paragraphs(beats).map(p => p.length);
+            return [cut([]), cut([at('10:00', 'arrive'), at('10:10', 'death'), at('11:30', 'death'), at('11:31', 'goal'), at('11:40', 'goals'), at('11:50', 'end')]),
+              cut(Array.from({ length: 12 }, () => at('10:00', 'death')))];
+            """;
+        Assert.Equal("[[],[2,1,2,1],[5,5,2]]", Run("chapters.js", code));
+    }
+
+    /// <summary>A name doesn't say who somebody is, so no sentence of the story may guess it.</summary>
+    [Fact]
+    public void TheStoryNeverSaysHeOrShe() =>
+        Assert.DoesNotMatch(@"(?i)\b(he|she|him|his|her|hers)\b", string.Join("\n", System.Text.RegularExpressions.Regex.Matches(File.ReadAllText(Path.Combine(Root(), "story.js")), "html`[^`]*`").Select(x => x.Value)));
 }

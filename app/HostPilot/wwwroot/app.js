@@ -33,6 +33,7 @@ const BackupsPage = part(() => import('./backuppage.js'), 'BackupsPage');
 const FilesTab = part(() => import('./files.js'), 'FilesTab');
 const ModsTab = part(() => import('./mods.js'), 'ModsTab');
 const ScriptsTab = part(() => import('./scripts.js'), 'ScriptsTab');
+const StoryTab = part(() => import('./story.js'), 'StoryTab');
 const CommunityTab = part(() => import('./community.js'), 'CommunityTab');
 const Settings = part(() => import('./settings.js'), 'Settings');
 const GameSettings = part(() => import('./settings.js'), 'GameSettings');
@@ -177,7 +178,7 @@ function ServerPage({ server, tab, setTab, system, live, hist, chat, pcmds, unre
   const mc = isMc(server);
   const [, title, , text] = pagesOf(server).find(([k]) => k === tab);
   return html`<main class="main"><div class=${`body ${FILL.includes(tab) ? 'fill' : ''}`} key=${tab}>
-    ${tab === 'overview' ? html`<${ServerHead} server=${server} perf=${live.perf} onSetUp=${() => setTab('friends')} />` : html`<${PageHead} title=${title} text=${text} />`}
+    ${tab === 'overview' ? html`<${ServerHead} server=${server} perf=${live.perf} onSetUp=${() => setTab('friends')} />` : tab !== 'story' && html`<${PageHead} title=${title} text=${text} />`}
     <div class="alerts">
       ${server.needs && html`<div class="alert soft"><span class="grow">${server.needs.why}</span>
         <a class="btn" href=${server.needs.url} target="_blank" rel="noopener">Get ${server.needs.name}</a></div>`}
@@ -198,6 +199,7 @@ function ServerPage({ server, tab, setTab, system, live, hist, chat, pcmds, unre
       ${tab === 'files' && html`<${FilesTab} server=${server} />`}
       ${tab === 'mods' && html`<${ModsTab} server=${server} onJob=${onJob} />`}
       ${tab === 'scripts' && html`<${ScriptsTab} server=${server} />`}
+      ${tab === 'story' && html`<${StoryTab} server=${server} goto=${setTab} />`}
       ${tab === 'community' && html`<${CommunityTab} server=${server} onJob=${onJob} />`}
       ${tab === 'settings' && (mc ? html`<${Settings} server=${server} system=${system} onJob=${onJob} />` : html`<${GameSettings} server=${server} onJob=${onJob} />`)}
     <//></div></main>`;
