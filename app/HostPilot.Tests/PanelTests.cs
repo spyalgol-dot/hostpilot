@@ -1,4 +1,6 @@
 using System.Runtime.CompilerServices;
+using System.Text.Json;
+using System.Text.Json.Nodes;
 using HostPilot.Core;
 using Jint;
 using Xunit;
@@ -61,6 +63,63 @@ public class PanelTests
     [InlineData(0, "false")]
     public void OnlyAReaderAtTheEndIsTakenToWhatsNew(int top, string follows) =>
         Assert.Equal(follows, Run("order.js", $"return m.atEnd({{ scrollHeight: 1986, clientHeight: 800, scrollTop: {top} }});"));
+
+    /// <summary>"Where do I …?" opens a page of the Ctrl+K list or a single setting, and leaves every other question alone.</summary>
+    [Theory]
+    [InlineData("where do I change the difficulty?", "Difficulty")]
+    [InlineData("Where can I turn off PvP", "Players can hurt each other")]
+    [InlineData("where's the world seed", "World seed")]
+    [InlineData("how do I change the view distance", "View distance")]
+    [InlineData("where do I give it more RAM", null)] // "give it more" fits nothing: that's for the AI
+    [InlineData("where do I set the memory", "Memory")]
+    [InlineData("where are my backups?", "Backups")]
+    [InlineData("open the console", "Console")]
+    [InlineData("take me to the settings", "Settings")]
+    [InlineData("please show me the players page", "Players")]
+    [InlineData("where do I change the theme?", "Appearance")]
+    [InlineData("where is the port", "Port")]
+    [InlineData("how do I set up a custom server", null)]
+    [InlineData("where do diamonds spawn in 1.21", null)]
+    [InlineData("open the pod bay doors", null)]
+    [InlineData("Set the difficulty to hard", null)]
+    [InlineData("why is my server lagging?", null)]
+    public void AskingWhereOpensTheRightPlace(string asked, string? label)
+    {
+        const string places = """
+            [{ label: 'Console', keywords: 'open What the server prints, and a place to type commands' }, { label: 'Players', keywords: 'open Everyone who has been on, and what they may do' },
+             { label: 'Backups', keywords: 'open World Copies of the world, and what happens every day' }, { label: 'World', keywords: 'open World Share it, send it, or play on another one' },
+             { label: 'Settings', keywords: 'open More How the game plays, looks and runs' }, { label: 'Settings: Performance', keywords: 'change option' },
+             ...m.SPOTS.minecraft.map(([label, keywords]) => ({ label, keywords })), { label: 'Appearance', keywords: 'theme colour color dark light' }]
+            """;
+        Assert.Equal(JsonSerializer.Serialize(label), Run("chaos.js", $"return m.findPlace({JsonSerializer.Serialize(asked)}, {places})?.label ?? null;"));
+    }
+
+    [Theory]
+    [InlineData("restore yesterday's backup", """{"file":"b"}""")]
+    [InlineData("Go back to the latest backup", """{"file":"d"}""")] // the newest one has a problem
+    [InlineData("restore the backup from friday", """{"file":"a"}""")]
+    [InlineData("I want to restore a backup", """{"file":null}""")]
+    [InlineData("restore the backup from monday", """{"none":true}""")]
+    [InlineData("make a backup", "null")]
+    [InlineData("back up every 6 hours", "null")]
+    [InlineData("restore the backup of my essay", "null")]
+    public void AskingForABackupFindsIt(string asked, string found) => Assert.Equal(found, Run("chaos.js", $$"""
+        const at = (d, h) => new Date(2026, 11, d, h).toISOString();
+        return m.backupFrom({{JsonSerializer.Serialize(asked)}}, [{ file: 'a', time: at(25, 9) }, { file: 'b', time: at(27, 20) }, { file: 'c', time: at(27, 8) },
+          { file: 'd', time: at(28, 6) }, { file: 'e', time: at(28, 9), problem: 'damaged' }], new Date(2026, 11, 28, 12)); /* a Monday */
+        """));
+
+    /// <summary>A setting that gets another name or other words has to change in both places.</summary>
+    [Fact]
+    public void EverySettingItPointsAtIsThere()
+    {
+        var settings = File.ReadAllText(Path.Combine(Root(), "settings.js"));
+        foreach (var spot in JsonNode.Parse(Run("chaos.js", "return [...m.SPOTS.minecraft, ...m.SPOTS.other];"))!.AsArray())
+        {
+            Assert.Contains((string)spot![3]!, settings);
+            Assert.Contains($"id: '{(string)spot[2]!}'", settings);
+        }
+    }
 
     [Fact]
     public void AnIslandIsTheSameEveryTimeAndDrawsInEveryState()

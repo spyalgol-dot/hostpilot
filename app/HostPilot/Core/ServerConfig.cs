@@ -103,6 +103,10 @@ public sealed class ServerConfig
     public bool HideOwnerCommands { get; set; } = true;
     /// <summary>Write down starts, stops, joins, leaves, deaths and advancements for the server's story (see <see cref="Core.StoryNotes"/>).</summary>
     public bool StoryNotes { get; set; } = true;
+    /// <summary>Players who don't want to be in the story: nothing about them is written down, and what was isn't shown.</summary>
+    public List<string> StoryLeftOut { get; set; } = [];
+    /// <summary>How the AI on this PC tells each chapter once the server has stopped (see <see cref="Storyteller.Styles"/>). Null: it doesn't.</summary>
+    public string? StoryTeller { get; set; }
     /// <summary>No speed checks: fast boats (ice roads), elytra and laggy friends aren't snapped back ("moved too quickly!").</summary>
     public bool AllowFastMovement { get; set; }
     /// <summary>The AI Bot player plays here whenever the server runs (one server at a time, see BotPlayer).</summary>

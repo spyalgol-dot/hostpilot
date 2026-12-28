@@ -186,7 +186,7 @@ public sealed class AssistantTests : IDisposable
     }
 
     /// <summary>Ollama's three answers HostPilot looks at.</summary>
-    sealed class FakeAi : IDisposable
+    internal sealed class FakeAi : IDisposable
     {
         readonly HttpListener _l;
         public string Url { get; }
