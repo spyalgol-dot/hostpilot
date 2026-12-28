@@ -20,8 +20,11 @@ public static class InviteApi
         }));
         one.MapGet("/invite/link", (string id, CancellationToken ct) => Try(async () =>
         {
-            var f = await Invite.FactsAsync(mgr.Get(id), ct);
-            return Results.Ok(new { link = Invite.Missing(f) == null && await Invite.SiteUpAsync(ct) ? Invite.Link(f) : null });
+            var s = mgr.Get(id);
+            var f = await Invite.FactsAsync(s, ct);
+            if (Invite.Missing(f) != null || !await Invite.SiteUpAsync(ct)) return Results.Ok(new { link = (string?)null, file = false });
+            f = await Invite.WithFileAsync(s, f, ct);
+            return Results.Ok(new { link = Invite.Link(f), file = f.File != null });
         }));
         one.MapPut("/invite", (string id, KeyRequest r) => Try(() =>
         {

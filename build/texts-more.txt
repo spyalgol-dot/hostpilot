@@ -96,3 +96,7 @@ I can't reach Modrinth right now. Is this PC online?
 Pick one of the storytellers.
 That chapter isn't in the book any more.
 The AI made too much up this time, so the chapter stays as it is. Try again, or pick a bigger model on the Setup page.
+Send your friend this page. It has everything in it.
+Send your friend this page: the mods are in it. mods.zip is only for TLauncher.
+Send your friend the page and the .mrpack file. mods.zip is only for TLauncher.
+Send your friend this page.
