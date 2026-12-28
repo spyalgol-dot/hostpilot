@@ -2,6 +2,6 @@
   "before": "92ef5d0",
   "after": "claude/three-small-fixes",
   "what": "drawer",
-  "items": "claude/item-pictures",
+  "items": "claude/step-2-story-notes",
   "run": 12
 }

@@ -29,7 +29,7 @@ export function lookOf(id, game) {
   return MINECRAFT[Math.floor(rng('look' + id)() * MINECRAFT.length)];
 }
 
-function build(id, look, R) {
+function build(id, look, R, grown = 0, who = []) {
   const r = rng(id), at = new Map(), k = (x, y, z) => `${x},${y},${z}`;
   const put = (x, y, z, c, own) => at.set(k(x, y, z), { x, y, z, c, own });
   const L = LOOKS[look], small = R < 4;
@@ -74,27 +74,44 @@ function build(id, look, R) {
   else if (look === 'cave') { round(-2, -2, 5, 3); round(3, -4, 1, 1.4); box(1, 2, 1, 3, 3, 1, 'roof'); box(2, 3, 2, 1, 1, 2, 'light'); }
   else if (look === 'works') { box(-4, -4, 1, 6, 5, 3, 'wall'); box(-4, -4, 4, 6, 5, 1, 'roof'); box(-3, -3, 5, 2, 2, 5, 'rock'); box(-3, -3, 9, 2, 2, 1, 'roof'); box(3, 1, 1, 2, 2, 4, 'roof'); for (const x of [-3, -1, 1]) put(x, 0, 2, 'light'); put(1, -2, 2, 'light'); box(-3, 3, 1, 2, 2, 1, 'wood'); }
   else { box(-4, -4, 1, 4, 4, 7, 'wall'); box(-4, -4, 8, 4, 4, 1, 'roof'); for (const z of [2, 4, 6]) { put(-3, -1, z, 'light'); put(-1, -3, z, 'light'); } house(1, 0, 4, 4, 2); round(-3, 3, 1, 1.4); }
+  // What the days played have added. Everything stands on free ground, and what was there stays.
+  const r2 = rng('grown' + id), free = (x, y, w, d) => { for (let a = -1; a <= w; a++) for (let b = -1; b <= d; b++) { const g = at.get(k(x + a, y + b, 0)); if ((a < 0 || b < 0 || a === w || b === d) ? at.has(k(x + a, y + b, 1)) : !g || g.c === 'water' || at.has(k(x + a, y + b, 1))) return false; } return true; };
+  const spot = (w, d) => { const all = []; for (let x = -N; x < N; x++) for (let y = -N; y < N; y++) if (free(x, y, w, d)) all.push([x, y]); return all[Math.floor(r2() * all.length)]; };
+  const add = (w, d, make) => { const p = spot(w, d); if (p) make(...p); };
+  const lamp = (x, y) => { put(x, y, 1, 'wood'); put(x, y, 2, 'light'); };
+  const field = (x, y) => { for (let a = 0; a < 2; a++) for (let b = 0; b < 2; b++) put(x + a, y + b, 1, (a + b) % 2 ? 'crop' : 'leaf'); };
+  const tower = (x, y) => { box(x, y, 1, 2, 2, 7, 'wall'); box(x, y, 8, 2, 2, 1, 'roof'); put(x + 1, y + 1, 9, 'roof'); put(x + 1, y + 1, 4, 'light'); put(x + 1, y, 6, 'light'); put(x, y + 1, 6, 'light'); };
+  const hut = (x, y) => { box(x, y, 1, 2, 2, 2, 'wall'); box(x, y, 3, 2, 2, 1, 'roof'); put(x + 1, y + 1, 1, 'wood'); put(x + 1, y, 2, 'light'); };
+  const flag = (x, y) => { box(x, y, 1, 1, 1, 5, 'wood'); put(x + 1, y, 5, 'flag'); put(x + 1, y, 4, 'flag'); };
+  if (grown >= 2) add(2, 2, tower);
+  if (grown >= 1) { add(2, 2, hut); add(1, 1, lamp); }
+  if (grown >= 2) { add(2, 2, field); add(1, 1, lamp); }
+  if (grown >= 3) { add(2, 2, hut); add(1, 1, flag); add(1, 1, lamp); }
+  if (grown >= 3) for (let x = -1; x <= 1; x++) for (let y = -1; y <= 1; y++) { put(x + 11, y - 1, 3, 'top'); if (!x || !y) put(x + 11, y - 1, 2, 'soil'); if (!x && !y) { put(11, -1, 1, 'rock'); put(11, -1, 4, 'wood'); put(11, -1, 5, 'leaf'); } }
+  // One small figure for each friend who's on.
+  who.slice(0, 5).forEach((h, i) => add(1, 1, (x, y) => { put(x, y, 1, 'body' + i); put(x, y, 2, 'skin'); }));
   return at;
 }
 
+const MORE = { crop: '#e3c04f', flag: '#e8604c', skin: '#e9b98f' };
 /** Colours a block's three sides. `state` dims a stopped server and dirties a crashed one. */
-function paint(L, c, v, state, ground) {
-  let col = rgb(L[c]);
+function paint(L, c, v, state) {
+  let col = rgb(L[c] || MORE[c] || '#888888');
   const off = state !== 'running';
   if (c === 'light' && off) col = mix(rgb(L.wall), [20, 20, 30], .55);
   const shade = (n, t) => mix(col, t < 0 ? [24, 22, 48] : [255, 250, 230], Math.abs(t) + v * .035);
   let sides = [shade(0, .07), shade(1, -.13), shade(2, -.3)];
   if (c === 'light' && !off) sides = [col, col, mix(col, [255, 140, 40], .25)];
-  if (off) sides = sides.map(s => { const g = s[0] * .3 + s[1] * .59 + s[2] * .11; return mix(mix(s, [g, g, g], state === 'crashed' ? .45 : .72), ground, state === 'crashed' ? .22 : .36); });
+  if (off) sides = sides.map(s => { const g = s[0] * .3 + s[1] * .59 + s[2] * .11; return mix(s, [g, g, g], state === 'crashed' ? .45 : .72); });
   return sides.map(hex);
 }
 
 /** From blocks to shapes: [colour, path]. */
-function shapes(blocks, L, state, ground, seed) {
+function shapes(blocks, L, state, seed) {
   const near = new Map(), r = rng('tint' + seed);
   for (const b of blocks) {
     const X = b.x - b.y, Y = (b.x + b.y) / 2 - (b.z + 1), sum = b.x + b.y + b.z;
-    b.c3 ||= paint(L, b.c, b.c === 'light' ? 0 : Math.floor(r() * 3), state, ground);
+    b.c3 ||= paint(L, b.c, b.c === 'light' ? 0 : Math.floor(r() * 3), state);
     const set = (c, side, y, f) => { const key = `${c}|${side}|${y}`, o = near.get(key); if (!o || o.sum < sum) near.set(key, { sum, col: b.c3[f], c, side, y }); };
     set(X - 1, 1, Y, 0); set(X, 0, Y, 0);
     set(X - 1, 0, Y + .5, 1); set(X - 1, 1, Y + 1, 1);
@@ -119,23 +136,33 @@ function shapes(blocks, L, state, ground, seed) {
   });
 }
 
+const hsl = h => { const f = n => { const q = (n + h / 30) % 12; return .55 - .3 * Math.max(-1, Math.min(q - 3, 9 - q, 1)); }; return hex([f(0), f(8), f(4)].map(v => v * 255)); };
+const block = (x, y, s, c) => `<path fill="${c}" d="M${x} ${y}h${s}v${s}h${-s}z"/>`;
+const SKY = {
+  // A blocky cloud with rain: the server is lagging.
+  storm: id => { const r = rng('sky' + id); let d = ''; for (const [x, y, w, h] of [[-9, -13, 14, 3], [-6, -15, 8, 2], [-11, -12, 18, 2.4]]) d += `<path fill="#77809a" d="M${x} ${y}h${w}v${h}h${-w}z"/>`; d += '<path fill="#5b637c" d="M-11 -10.4h18v.8h-18z"/><path fill="#ffd257" d="M-1 -9.6h2l-1 2.4h1.6l-3.6 4.4 1-3.2h-1.4z"/>'; for (let i = 0; i < 14; i++) d += `<path fill="#8fb4e8" d="M${(-10.5 + i * 1.25).toFixed(1)} ${(-8.6 + r() * 6).toFixed(1)}h.3v1.6h-.3z"/>`; return d; },
+  // Two bursts of blocks: something big just happened.
+  fireworks: () => [[-11, -10, '#ffd257'], [9.5, -11.5, '#ff8f6b'], [-3, -14, '#a9c7ff']].map(([x, y, c], i) => { let d = ''; const n = i === 2 ? 8 : 10; for (let a = 0; a < n; a++) for (const q of [1.5, 2.6, 3.5]) { const t = a / n * 6.283 + q * .1, s = .75 - q * .13; d += block((x + Math.cos(t) * q * (i === 2 ? .8 : 1)).toFixed(2), (y + Math.sin(t) * q * (i === 2 ? .8 : 1)).toFixed(2), s.toFixed(2), c); } return d; }).join(''),
+};
+
 const kept = new Map();
 /**
- * One island as SVG text. `size` is 'big' (Home and empty pages) or 'small' (menus and lists);
- * `ground` is the page's own colour, which a stopped island fades towards.
+ * One island as SVG text. `size` is 'big' (Home and empty pages) or 'small' (menus and lists).
+ * A stopped one is paler and lets the page through, so it fits every theme.
  */
-export function island({ id, look, state = 'running', size = 'big', ground = '#221d19', ring = 'var(--accent)', bad = 'var(--danger)', label = '' }) {
-  const key = [id, look, state, size, ground, ring].join('|');
+export function island({ id, look, state = 'running', size = 'big', grown = 0, who = [], sky = '' }) {
+  const key = [id, look, state, size, grown, who.join(), sky].join('|');
   if (kept.has(key)) return kept.get(key);
-  const R = size === 'small' ? 2.6 : 6.3, L = LOOKS[look], all = [...build(id, look, R).values()], g = rgb(ground);
-  const draw = (list, s = state) => shapes(list, L, s, g, id).map(([c, d]) => `<path fill="${c}" stroke="${c}" d="${d}"/>`).join('');
+  const R = size === 'small' ? 2.6 : 6.3, L = { ...LOOKS[look] }, all = [...build(id, look, R, grown, who).values()];
+  who.forEach((h, i) => { L['body' + i] = hsl(h); });
+  const draw = (list, s = state) => shapes(list, L, s, id).map(([c, d]) => `<path fill="${c}" stroke="${c}" d="${d}"/>`).join('');
   const W = size === 'small' ? 5.5 : 18.5, H = size === 'small' ? 5.5 : 15.5, cy = size === 'small' ? -.6 : -.8;
   const rx = size === 'small' ? 0 : 16.6, ry = 4.9, oy = size === 'small' ? 0 : 2.6;
   let back = '', front = '', body;
   if (size !== 'small' && state === 'running') {
-    const arc = up => `<path d="M${-rx} ${oy}A${rx} ${ry} 0 0 ${up ? 1 : 0} ${rx} ${oy}" fill="none" stroke="${ring}" stroke-width=".5" stroke-linecap="round"${up ? ' opacity=".45"' : ''}/>`;
+    const arc = up => `<path d="M${-rx} ${oy}A${rx} ${ry} 0 0 ${up ? 1 : 0} ${rx} ${oy}" fill="none" stroke="var(--accent)" stroke-width=".5" stroke-linecap="round"${up ? ' opacity=".45"' : ''}/>`;
     back = arc(true); front = arc(false);
-    const moon = shapes([0, 1].flatMap(x => [0, 1].flatMap(y => [0, 1].map(z => ({ x, y, z, c: 'light' })))), { ...L, light: '#ffffff' }, 'running', g, 'm').map(([, d], i) => `<path d="${d}" fill="${ring}"${i ? ` style="fill:color-mix(in srgb, ${ring} ${i === 1 ? 82 : 62}%, #18122a)"` : ''}/>`).join('');
+    const moon = shapes([0, 1].flatMap(x => [0, 1].flatMap(y => [0, 1].map(z => ({ x, y, z, c: 'light' })))), { ...L, light: '#ffffff' }, 'running', 'm').map(([, d], i) => `<path d="${d}" fill="var(--accent)"${i ? ` style="fill:color-mix(in srgb, var(--accent) ${i === 1 ? 82 : 62}%, #18122a)"` : ''}/>`).join('');
     front += `<g transform="translate(${rx * .72} ${oy + ry * .69}) scale(.72)">${moon}</g>`;
   }
   if (state === 'crashed' && size !== 'small') {
@@ -143,11 +170,12 @@ export function island({ id, look, state = 'running', size = 'big', ground = '#2
     const off = b => b.x - b.y > 3 + (((b.x * 7 + b.y * 3 + b.z * 5) % 3) + 3) % 3 - 1;
     const loose = [{ x: 9, y: 0, z: 4, c: 'rock' }, { x: 6, y: -5, z: 8, c: 'wall' }, { x: 5, y: 1, z: -9, c: 'soil' }];
     body = `<g transform="translate(-1.2 0)">${draw(all.filter(b => !off(b)))}</g><g transform="translate(2.6 3.2) rotate(7)">${draw(all.filter(off))}</g>${draw(loose)}`;
-    back = `<path d="M${-rx} ${oy}A${rx} ${ry} 0 0 1 ${rx} ${oy}" fill="none" stroke="${bad}" stroke-width=".5" stroke-dasharray="2.4 2.2" opacity=".5"/>`;
-    front = `<path d="M${-rx} ${oy}A${rx} ${ry} 0 0 0 ${-rx * .2} ${oy + ry * .98}" fill="none" stroke="${bad}" stroke-width=".5" stroke-dasharray="2.4 2.2"/>`;
+    back = `<path d="M${-rx} ${oy}A${rx} ${ry} 0 0 1 ${rx} ${oy}" fill="none" stroke="var(--danger)" stroke-width=".5" stroke-dasharray="2.4 2.2" opacity=".5"/>`;
+    front = `<path d="M${-rx} ${oy}A${rx} ${ry} 0 0 0 ${-rx * .2} ${oy + ry * .98}" fill="none" stroke="var(--danger)" stroke-width=".5" stroke-dasharray="2.4 2.2"/>`;
   } else body = draw(all);
-  const out = `<svg class="island ${state}" viewBox="${-W} ${cy - H} ${2 * W} ${2 * H}" ${label ? `role="img" aria-label="${label}"` : 'aria-hidden="true"'}>${back}<g stroke-width=".06" stroke-linejoin="round">${body}</g>${front}</svg>`;
+  if (sky) front += SKY[sky](id);
+  const out = `<svg class="island ${state}" viewBox="${-W} ${cy - H} ${2 * W} ${2 * H}" aria-hidden="true">${back}<g stroke-width=".06" stroke-linejoin="round"${state === 'running' ? '' : ` opacity="${state === 'crashed' ? .8 : .64}"`}>${body}</g>${front}</svg>`;
   kept.set(key, out);
   return out;
 }
-export { LOOKS, shapes };
+export const looks = Object.keys(LOOKS);

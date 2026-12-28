@@ -1,126 +1,52 @@
-import { island, lookOf, shapes } from './islands.js';
+import { island } from './islands.js';
 import { P } from './icondata.js';
-const $ = (s, e = document) => e.querySelector(s);
-const ic = (n, s = 16) => `<svg class="ic" width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${P[n]}</svg>`;
-const tok = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const ic = (n, s = 16) => `<svg class="ic" width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${P[n]}</svg>`;
+// Chaos: a small ember with a face, on a 12 by 12 grid. o = body, h = hot, . = nothing
+const BODY = ['.....h......', '....hh...h..', '...hoh..hh..', '..hooohhoh..', '.hooooooooh.', '.oooooooooo.', '.oooooooooo.', '.oooooooooo.', '.oooooooooo.', '.oooooooooo.', '..oooooooo..', '...oo..oo...'];
+const FACE = { calm: { k: [[3, 6], [3, 7], [8, 6], [8, 7], [4, 9], [5, 9], [6, 9], [7, 8]], w: [] }, think: { k: [[4, 5], [4, 6], [9, 5], [9, 6], [5, 9], [6, 9]], w: [] }, glad: { k: [[2, 7], [3, 6], [4, 7], [7, 7], [8, 6], [9, 7], [4, 9], [5, 10], [6, 10], [7, 9]], w: [] }, oops: { k: [[3, 6], [3, 7], [8, 6], [8, 7], [2, 4], [9, 4], [5, 9], [6, 9], [5, 10], [6, 10]], w: [] } };
+const chaos = (mood = 'calm', s = 24) => { const px = (x, y, c) => `<path fill="${c}" d="M${x} ${y}h1v1h-1z"/>`; let d = ''; BODY.forEach((r, y) => [...r].forEach((c, x) => { if (c !== '.') d += px(x, y, c === 'h' ? 'var(--accent-hi)' : 'var(--accent)'); })); for (const [x, y] of FACE[mood].k) d += px(x, y, 'var(--accent-ink)'); return `<svg class="chaos" width="${s}" height="${s}" viewBox="0 0 12 12" aria-hidden="true">${d}</svg>`; };
+const HUE = { Mia: 330, Rob: 14, Tom: 205, Lina: 140 };
+const av = (n, c = '') => `<i class="avatar ${c}" style="--h:${HUE[n]}">${n[0]}</i>`;
+const isl = (id, look, o = {}) => `<div class="isle">${island({ id, look, ...o })}</div>`;
+const rail = `<nav class="rail"><button class="rail-btn"><img src="icon.png" width="30" height="30"></button><div class="rail-line"></div><div class="rail-list">${[['survival', 'meadow', 1], ['cobble', 'blossom'], ['smp', 'snow']].map(([i, l, on]) => `<button class="rail-btn rail-server"><span class="srv-icon">${island({ id: i, look: l, size: 'small' })}</span></button>`).join('')}</div><button class="rail-btn rail-tool">${ic('search', 19)}</button><button class="rail-btn rail-tool">${chaos('calm', 24)}</button></nav>`;
+const nav = on => `<aside class="side"><div class="side-top"><div class="brand">Survival</div></div><nav class="nav">${[['', [['overview', 'Overview'], ['console', 'Console'], ['chat', 'Chat'], ['book', 'Story']]], ['Friends', [['players', 'Players'], ['link', 'Friends joining']]], ['Server', [['mods', 'Plugins'], ['world', 'World'], ['backup', 'Backups'], ['settings', 'Settings']]]].map(([l, a]) => `<div class="nav-group">${l ? `<div class="nav-label">${l}</div>` : ''}${a.map(([i, t]) => `<button class="nav-item ${t === on ? 'on' : ''}">${ic(i, 17)}<span class="grow">${t}</span></button>`).join('')}</div>`).join('')}</nav></aside>`;
+const shell = (on, body, over = '') => `<div class="shell"><div class="sides">${rail}${nav(on)}</div><main class="main"><div class="body">${body}</div></main></div>${over}`;
 
-const S = [
-  { id: 'survival', name: 'Survival', kind: 'Paper 1.21.8', look: 'meadow', state: 'running', players: ['Mia_Builds', 'RedstoneRob', 'Tom'], max: 20, mem: 1.1, cap: 2, addr: 'survival.playit.gg', speed: 'Smooth' },
-  { id: 'cobble-club', name: 'Cobble Club', kind: 'NeoForge 1.21.1, 84 mods', look: 'blossom', state: 'running', players: ['Lina'], max: 10, mem: 4.8, cap: 6, addr: '100.88.14.3:25573', speed: 'Smooth' },
-  { id: 'smp', name: 'SMP', kind: 'Fabric 1.21.8', look: 'snow', state: 'crashed', note: 'Stopped by itself 12 minutes ago', mark: 'smp' },
-  { id: 'smp-2', name: 'SMP', kind: 'Paper 1.21.8', look: 'desert', state: 'stopped', note: 'Last played yesterday', mark: 'smp-2' },
-  { id: 'smp-backup', name: 'SMP', kind: 'Fabric 1.21.8', look: 'autumn', state: 'stopped', note: 'Never started', mark: 'smp-backup', copy: true },
-  { id: 'valheim', name: 'Viking nights', kind: 'Valheim', look: 'fjord', state: 'stopped', note: 'Last played on Friday' },
-  { id: 'mine', name: 'Deep dig', kind: 'Terraria', look: 'cave', state: 'stopped', note: 'Last played on 14 December' },
-];
-const isl = (s, size = 'big') => island({ id: s.id, look: s.look, state: s.state, size, ground: tok(size === 'big' && s.state === 'running' ? '--surface' : '--bg') });
-const WORD = { running: 'Online', stopped: 'Offline', crashed: 'Crashed' };
-const face = n => { let h = 0; for (const c of n) h = (h * 31 + c.charCodeAt(0)) % 360; return `<span class="face" title="${n}" style="background:hsl(${h} 38% var(--av-bg));color:hsl(${h} 70% var(--av-fg))">${n[0]}</span>`; };
-const state = s => `<span class="state ${s.state}"><i class="dot ${s.state}"></i>${WORD[s.state]}</span>`;
+const story = shell('Story', `<header class="page-head"><div class="grow"><h1>Story</h1><p>12 chapters since 3 December</p></div><div class="page-actions"><button class="btn">${ic('user', 15)} Who's in it</button><button class="btn">${chaos('glad', 18)} Tell it as a pirate</button></div></header>
+<div class="book"><div class="book-list">${[['The night of the dragon', 'Sunday 27 December', 1], ['Rob, twice', 'Saturday 26 December'], ['A quiet Christmas', 'Friday 25 December'], ['Lina arrives', 'Wednesday 23 December'], ['Into the Nether', 'Monday 21 December'], ['Diamonds!', 'Saturday 19 December'], ['One long night', 'Friday 18 December']].map(([a, b, on]) => `<button class="${on ? 'on' : ''}"><b>${a}</b><small>${b}</small></button>`).join('')}</div>
+<article class="chapter"><div class="cover"><div><p>Chapter 12, Sunday 27 December</p><h2>The night of the dragon</h2><p>3 friends, 4 hours and 10 minutes</p></div>${isl('survival', 'meadow', { grown: 2, who: [330, 14, 205], sky: 'fireworks' })}</div>
+<div class="prose"><p><b>Mia</b> opened the world at 18:40, and <b>Rob</b> and <b>Tom</b> were there within ten minutes.</p><p>It didn't start well. Rob fell from a high place, and then did it again. At 20:15 Tom was slain by an Enderman, his first death in nine days.</p><p>Then, at 21:52, came the moment everyone had waited for: <span class="first">Mia freed the End, the first of the group to do it.</span> Tom followed four minutes later.</p><p>They played on until 22:50. Mia was the last to leave.</p></div>
+<div class="evening"><h3>Who was on</h3>${[['Mia', 0, 100, [[76, 1]]], ['Rob', 3, 84, [[18], [27]]], ['Tom', 5, 93, [[38], [78, 1]]]].map(([n, a, b, m]) => `<span class="who">${av(n, 'small')} ${n}</span><span class="bar" style="--h:${HUE[n]}"><i style="left:${a}%;right:${100 - b}%"></i>${m.map(([x, s]) => `<u class="${s ? 'star' : ''}" style="left:${x}%">${ic(s ? 'star' : 'skull', 12)}</u>`).join('')}</span>`).join('')}<span class="hours"><span>18:40</span><span>20:00</span><span>21:30</span><span>22:50</span></span></div></article></div>`);
 
-const rail = on => `<nav class="rail" aria-label="Servers"><button class="${on ? '' : 'on'}" title="Home" data-go="home">${ic('home', 22)}</button><hr>
-  ${S.map(s => `<button class="${s.id === on ? 'on' : ''}" title="${s.name}" data-go="overview">${isl(s, 'small')}<i class="dot ${s.state}"></i></button>`).join('')}
-  <button title="New server">${ic('plus', 20)}</button><button class="last" title="Search">${ic('search', 20)}</button><button title="Helper">${ic('sparkle', 20)}</button></nav>`;
-const nav = (list, on) => `<div class="nav">${list.map(x => x ? `<button class="${x[1] === on ? 'on' : ''}">${ic(x[0], 17)}${x[1]}${x[2] ? `<span class="count">${x[2]}</span>` : ''}</button>` : '<hr>').join('')}</div>`;
-const sideHome = `<aside class="side"><div class="name">HostPilot</div><button class="btn" style="justify-content:flex-start;color:var(--muted);font-weight:400">${ic('search')} Search or jump…</button>
-  ${nav([['home', 'Home'], ['phone', 'Phone and helpers'], ['bot', 'Bot player'], ['toolbox', 'Setup & extras', 2], ['palette', 'Appearance'], ['info', 'About & updates'], 0, ['plus', 'New server'], ['download', 'Move a server in'], ['community', "Get a friend's world"]], 'Home')}</aside>`;
-const sideServer = on => `<aside class="side"><div class="name">${isl(S[0], 'small')}<span>Survival<small>Paper 1.21.8</small></span></div>
-  <div class="row" style="justify-content:space-between">${state(S[0])}<small>3 of 20 playing</small></div>
-  <div class="row"><button class="btn grow">${ic('restart')} Restart</button><button class="btn stop grow">${ic('stop')} Stop</button></div>
-  <button class="btn main-btn">${ic('user')} Invite a friend</button>
-  ${nav([['overview', 'Overview'], ['console', 'Console'], ['chat', 'Chat', 4], ['players', 'Players'], ['link', 'Friends'], 0, ['world', 'World'], ['backup', 'Backups'], ['files', 'Files'], 0, ['mods', 'Plugins'], ['code', 'Scripts'], 0, ['community', 'Community'], ['settings', 'Settings']], on)}</aside>`;
+const turn = (who, t, mood) => `<div class="turn ${who}">${who === 'assistant' ? chaos(mood, 26) : ''}<div class="ask-bubble">${t}</div></div>`;
+const talk = shell('Overview', `<header class="page-head"><div class="grow"><h1>Survival</h1><p>Online, 3 of 20 playing</p></div></header><div style="width:330px">${isl('survival', 'meadow', { grown: 2, who: [330, 14, 205] })}</div><div class="faces4">${[['calm', 'Ready'], ['think', 'Thinking'], ['glad', 'Done'], ['oops', 'Went wrong']].map(([m, t]) => `<span>${chaos(m, 72)}${t}</span>`).join('')}</div>`,
+`<div class="backdrop drawer-back" style="position:fixed;inset:0;display:grid;background:#0007"><aside class="drawer"><div class="drawer-head">${chaos('calm', 28)}<b class="grow">Chaos</b><button class="btn ghost small">What I did</button><button class="icon-btn">${ic('x')}</button></div><div class="drawer-log">
+${turn('user', 'where do I change the difficulty?')}${turn('assistant', "Opened it for you. It's the one glowing at you in Settings.", 'glad')}
+${turn('user', 'get ready for game night')}${turn('assistant', "Ooh, finally. Here's the plan. Nothing moves until you say so.", 'calm')}
+<div class="offer"><b>Get ready for game night</b><ol class="plan"><li>Make a backup</li><li>Restart Survival</li><li>Set the difficulty to hard</li><li>Tell everyone in chat: "Game night starts now!"</li></ol><small>Stops at the first step that goes wrong.</small><div class="row tight"><button class="btn primary small">Do all 4</button><button class="btn ghost small">Not now</button></div></div>
+${turn('user', 'make it rain')}${turn('assistant', 'Bringing an umbrella. This needs one command:', 'calm')}
+<div class="offer"><b>Run one command</b><code class="cmd">weather rain 6000</code><small>Makes it rain for 5 minutes.</small><div class="row tight"><button class="btn primary small">Run it</button><button class="btn ghost small">Not now</button></div></div>
+</div><div class="drawer-foot"><div class="row tight"><textarea rows="2" class="grow" placeholder="Ask, or tell me what to do…"></textarea><button class="btn primary">${ic('send')}</button></div><small class="sub">Chaos can be wrong. Check anything important.</small></div></aside></div>`);
 
-const upCard = s => `<article class="up">${isl(s)}<div><h2>${s.name} ${state(s)}</h2><small>${s.kind}</small>
-  <dl><dt>Playing</dt><dt>Memory</dt><dd>${s.players.length} of ${s.max}<span class="faces">${s.players.map(face).join('')}</span></dd><dd>${s.mem} of ${s.cap} GB<span class="meter" style="margin-top:11px"><i style="width:${s.mem / s.cap * 100}%"></i></span></dd></dl>
-  <div class="row"><button class="btn" data-go="overview">Open</button><button class="btn stop">${ic('stop')} Stop</button><span class="grow"></span><button class="btn quiet" title="Invite a friend">${ic('user')}</button><button class="btn quiet" title="Console">${ic('console')}</button><button class="btn quiet" title="Chat">${ic('chat')}</button></div></div></article>`;
-const marks = s => (s.copy ? '<span class="mark copy">Backup copy</span> ' : '') + (s.mark ? `<span class="mark">${s.mark}</span>` : '');
-const downCard = s => `<article class="down ${s.state}">${isl(s)}<div><h3>${s.name} ${marks(s)}</h3><small>${s.kind}</small></div>
-  <div><small ${s.state === 'crashed' ? 'style="color:var(--danger);font-weight:600"' : ''}>${s.note}</small><div class="row"><button class="btn">${ic('play')} Start</button>${s.state === 'crashed' ? '<button class="btn quiet">See why</button>' : ''}</div></div></article>`;
-const toggle = v => `<span class="seg" role="group" aria-label="How to show them"><button aria-pressed="${v === 'cards'}" data-go="home">${ic('mods', 15)} Islands</button><button aria-pressed="${v === 'list'}" data-go="list">${ic('menu', 15)} List</button></span>`;
+const up = (name, kind, id, look, o, playing, max, note, names) => `<article class="home-server home-up running">${isl(id, look, o)}<div class="home-body"><h3><button class="home-open">${name}</button> <span class="hp-text ${note[1]}">${note[0]}</span></h3><small>${kind}</small><dl class="up-facts"><div><dt>Playing</dt><dd>${playing} <small>of ${max}</small></dd><span class="faces">${names.map(n => av(n)).join('')}</span></div></dl><div class="home-actions"><button class="btn">Open</button><button class="btn">Stop</button></div></div></article>`;
+const home = shell('', `<header class="page-head"><div class="grow"><h1>Good evening</h1><p>2 servers are online, with 4 people playing.</p></div></header><div class="title"><h2>Running</h2></div><div class="live">
+${up('Survival', 'Paper 1.21.8', 'survival', 'meadow', { grown: 2, who: [330, 14, 205], sky: 'fireworks' }, 3, 20, ['Mia freed the End', 'good'], ['Mia', 'Rob', 'Tom'])}
+${up('Cobble Club', 'NeoForge 1.21.1, 84 mods', 'cobble', 'blossom', { grown: 1, who: [140], sky: 'storm' }, 1, 10, ['Lagging', 'warn'], ['Lina'])}</div>
+<div class="title"><h2>How an island grows</h2></div><div class="grow3">${[['Day 1', 0], ['5 days played', 1], ['15 days played', 2], ['40 days played', 3]].map(([t, g]) => `<div>${isl('survival', 'meadow', { grown: g, who: g > 1 ? [330, 205] : [330] })}<b>${t}</b></div>`).join('')}</div>`);
 
-function home(v) {
-  const on = S.filter(s => s.state === 'running'), off = S.filter(s => s.state !== 'running');
-  return `${rail('')}${sideHome}<main class="main"><div class="page">
-    <header class="head"><div class="grow"><h1>Good morning</h1><p class="sub">Two servers are online, with 4 people playing.</p></div>
-      <button class="btn">${ic('download')} Move a server in</button><button class="btn main-btn">${ic('plus')} New server</button></header>
-    <div class="need">${ic('alert', 18)}<span class="grow"><b>SMP</b> stopped by itself 12 minutes ago. A mod is missing something it needs.</span><button class="btn">See what happened</button></div>
-    ${v === 'cards' ? `<section><div class="title"><h2>Running</h2><small>2 of 7</small><span class="grow"></span>${toggle(v)}</div><div class="live">${on.map(upCard).join('')}</div></section>
-    <section><div class="title"><h2>Not running</h2></div><div class="off">${off.map(downCard).join('')}</div></section>`
-    : `<section><div class="title"><h2>Your servers</h2><small>7</small><span class="grow"></span>${toggle(v)}</div>
-      <table class="list"><thead><tr><th colspan="2">Server</th><th>State</th><th class="hide">Playing</th><th class="hide">Memory</th><th></th></tr></thead><tbody>
-      ${S.map(s => `<tr><td style="width:56px">${isl(s, 'small')}</td><td><b>${s.name}</b> ${marks(s)}<br><small>${s.kind}</small></td><td>${state(s)}</td><td class="hide">${s.players ? `${s.players.length} of ${s.max}` : ''}</td>
-        <td class="hide">${s.mem ? `${s.mem} of ${s.cap} GB` : `<small>${s.note}</small>`}</td><td>${s.mem ? `<button class="btn stop">${ic('stop')} Stop</button>` : `<button class="btn">${ic('play')} Start</button>`}</td></tr>`).join('')}</tbody></table></section>`}
-    <p class="sub row" style="gap:12px">${ic('memory')} This computer has 10.8 of 16 GB of memory free. <span class="meter" style="width:160px"><i style="width:33%"></i></span></p>
-  </div></main>`;
-}
-
-const line = (pts, h, fill, col) => { const n = pts.length - 1, d = pts.map((v, i) => `${(i / n * 100).toFixed(2)} ${(h - 2 - v * (h - 4)).toFixed(2)}`); return `<svg viewBox="0 0 100 ${h}" preserveAspectRatio="none" aria-hidden="true">${fill ? `<path d="M0 ${h}L${d.join('L')}L100 ${h}z" fill="${col}" opacity=".14"/>` : ''}<path d="M${d.join('L')}" fill="none" stroke="${col}" stroke-width="2" vector-effect="non-scaling-stroke" stroke-linejoin="round"/></svg>`; };
-const wave = (n, f) => Array.from({ length: n }, (_, i) => Math.max(0, Math.min(1, f(i))));
-const overview = () => `${rail('survival')}${sideServer('Overview')}<main class="main"><div class="page">
-  <header class="head calm"><i class="dot running"></i><div class="grow"><h1>Running smoothly</h1><p class="sub">The world runs at full speed. On for 3 hours, last backup 40 minutes ago.</p></div>
-    <button class="btn">${ic('copy')} <span class="addr">survival.playit.gg</span></button></header>
-  <section class="panel strip">
-    <div><span class="lab">Playing <em>Most today 5</em></span><b>3 <small>of 20</small></b>${line(wave(40, i => [0, .2, .2, .4, .4, .6, 1, 1, .8, .6][Math.floor(i / 4)]), 40, 1, 'var(--info)')}</div>
-    <div><span class="lab">Speed <em>Smooth</em></span><b>20 <small>a second</small></b>${line(wave(40, i => i === 17 ? .75 : .97), 40, 1, 'var(--good)')}</div>
-    <div><span class="lab">Memory</span><b>1.1 <small>of 2 GB</small></b>${line(wave(40, i => .3 + .25 * i / 40 + .06 * Math.sin(i)), 40, 1, 'var(--violet)')}</div>
-    <div><span class="lab">Processor</span><b>6 <small>% of this PC</small></b>${line(wave(40, i => .22 + .14 * Math.sin(i * 1.7) + .1 * Math.sin(i * .6)), 40, 1, 'var(--warn)')}</div></section>
-  <div class="two"><div class="stack">
-    <section><div class="title"><h2>Online now</h2></div><ul class="rows">${[['Mia_Builds', 'Overworld', '20', 'here for 2 hours'], ['RedstoneRob', 'The Nether', '14', 'here for 50 minutes'], ['Tom', 'Overworld', '20', 'here for 5 minutes']].map(p => `<li>${face(p[0])}<span><b>${p[0]}</b><br><small>${p[1]}, ${p[3]}</small></span><span class="grow"></span><span class="hearts">${p[2]} of 20 health</span><button class="btn" data-go="give">Give items</button></li>`).join('')}</ul></section>
-    <section><div class="title"><h2>What happened</h2></div><ul class="rows">${[['enter', 'Tom joined', '5 min ago'], ['skull', 'RedstoneRob was slain by a Blaze', '22 min ago'], ['backup', 'Backup made, 214 MB', '40 min ago'], ['chat', 'Mia_Builds: who wants to raid the fortress?', '48 min ago']].map(x => `<li>${ic(x[0], 17)}<span>${x[1]}</span><time>${x[2]}</time></li>`).join('')}</ul>
-      <div class="say"><input class="field" placeholder="Say something to everyone online…" aria-label="Say something"><button class="btn">${ic('send')} Send</button></div></section></div>
-    <div class="stack"><section><div class="title"><h2>Do something</h2></div><div class="acts">${[['backup', 'Back up now', ''], ['clock', 'Bring back a backup', '12 kept'], ['mods', 'Add plugins', '9 installed'], ['world', 'Play another world', '2 worlds'], ['settings', 'Change the settings', '']].map(a => `<button>${ic(a[0], 18)}${a[1]}<small>${a[2]}</small></button>`).join('')}</div></section>
-      <section><div class="title"><h2>Performance check</h2></div><p style="color:var(--text-2)">Nothing heavy found. View distance, memory and plugins all look right for a friends' server.</p></section></div></div>
-  <section><div class="title"><h2>Over time</h2><span class="grow"></span><span class="seg">${['Hour', 'Day', 'Week', 'Month'].map((d, i) => `<button aria-pressed="${i === 1}">${d}</button>`).join('')}</span></div>
-    <div class="panel chart"><div class="row" style="gap:20px;margin-bottom:8px"><small class="row"><i class="dot" style="background:var(--info)"></i>Players, most 5</small><small class="row"><i class="dot" style="background:var(--good)"></i>Speed, never slow for a whole minute</small></div>
-      <div style="position:relative">${line(wave(96, i => .16 * Math.max(0, Math.round(3.4 * Math.sin((i - 20) / 14) + 1.6))), 170, 1, 'var(--info)')}<div style="position:absolute;inset:0">${line(wave(96, i => i === 61 ? .88 : .965), 170, 0, 'var(--good)')}</div></div>
-      <div class="row" style="justify-content:space-between;margin-top:6px">${['12 PM', '4 PM', '8 PM', 'Midnight', '4 AM', '8 AM', 'Now'].map(t => `<small>${t}</small>`).join('')}</div></div></section>
-</div></main>`;
-
-/* Stand-ins drawn for this mock-up. In HostPilot these are the pictures from your own game and mods. */
-const COL = { a: '#8f8a94', b: '#7b5a41', c: '#79b86a', d: '#c98a4b', e: '#5cc3d6', f: '#d2694c', g: '#e9cb8b', h: '#6d5cae', i: '#eaf1f6', j: '#f0a3bf', k: '#4f9a5c', l: '#ffd36e', m: '#3f4a5c', n: '#a8415a' };
-const cube = (c, form = 'full', top) => { const b = [], n = 4; for (let x = 0; x < n; x++) for (let y = 0; y < n; y++) for (let z = 0; z < n; z++) { const on = form === 'full' || form === 'slab' && z < 2 || form === 'stairs' && (z < 2 || x < 2) || form === 'pillar' && x > 0 && x < 3 && y > 0 && y < 3 || form === 'lamp' && (z === 3 ? x > 0 && x < 3 && y > 0 && y < 3 : true) || form === 'chest' && z < 3; if (on) b.push({ x: x - 2, y: y - 2, z: z - 2, c: top && z >= (form === 'chest' ? 2 : 3) ? 't' : 'm' }); }
-  return `<svg viewBox="-4.6 -4.6 9.2 9.2" aria-hidden="true"><g stroke-width=".05">${shapes(b, { m: COL[c], t: COL[top || c] }, 'running', [0, 0, 0], c + form).map(([f, d]) => `<path fill="${f}" stroke="${f}" d="${d}"/>`).join('')}</g></svg>`; };
-const ART = {
-  sword: ['.......ee', '......eie', '.....eie.', '.m..eie..', '.mmeie...', '..mme....', '..bmm....', '.b..mm...', 'b........'], pick: ['..aaaa...', '.a...maa.', '......baa', '.....b.ma', '....b...a', '...b....a', '..b.....a', '.b.......', 'b........'],
-  apple: ['....b....', '....bkk..', '.ffffff..', 'ffffffff.', 'fifffffff', 'ffffffff.', 'ffffffff.', '.ffffff..', '..ff.ff..'], potion: ['...bbb...', '...iii...', '...i.i...', '..ii.ii..', '.ihhhhhi.', '.ihhhhhi.', '.ihjhhhi.', '.ihhhhhi.', '..iiiii..'],
-  gem: ['.........', '..eeeee..', '.eiieeee.', 'eieeeeeee', '.eieeeee.', '..eeeee..', '...eee...', '....e....', '.........'], bow: ['..bbbb...', '.b...ib..', 'b...i.b..', '...i..b..', '..i...b..', '.i....b..', 'i....b...', 'bb..b....', '..bb.....'],
-  book: ['.........', '.nnnnnnn.', '.nlllnnn.', '.nnnnnnn.', '.nnlnnnn.', '.nnnnnnn.', '.iiiiiin.', '.nnnnnnn.', '.........'], helm: ['.........', '..aaaaa..', '.aaaaaaa.', 'aaaiaaaaa', 'aaaaaaaaa', 'aam...maa', 'aa.....aa', 'aa.....aa', '.........'],
-};
-const flat = n => `<svg viewBox="0 0 9 9" shape-rendering="crispEdges" aria-hidden="true">${ART[n].flatMap((r, y) => [...r].map((c, x) => c === '.' ? '' : `<path fill="${COL[c]}" d="M${x} ${y}h1v1h-1z"/>`)).join('')}</svg>`;
-const ITEMS = [['Diamond sword', flat('sword')], ['Oak planks', cube('d')], ['Golden apple', flat('apple')], ['Lantern', cube('m', 'lamp', 'l')], ['Iron pickaxe', flat('pick')], ['Storage crate', cube('b', 'chest', 'd'), 'Cobble Extras'], ['Grass block', cube('b', 'full', 'c')], ['Potion of speed', flat('potion')], ['Diamond', flat('gem')], ['Stone stairs', cube('a', 'stairs')], ['Brick slab', cube('f', 'slab')], ['Bow', flat('bow')], ['Cherry planks', cube('j')], ['Iron helmet', flat('helm')], ['Ice', cube('e')], ['Enchanted book', flat('book')], ['Marble pillar', cube('i', 'pillar'), 'Cobble Extras'], ['Sandstone', cube('g')], ['Amethyst stairs', cube('h', 'stairs'), 'Cobble Extras'], ['Moss block', cube('k')], ['Snow slab', cube('i', 'slab')], ['Crimson chest', cube('n', 'chest', 'f'), 'Cobble Extras'], ['Gold block', cube('l')], ['Stone', cube('a')], ['Dark oak stairs', cube('b', 'stairs')], ['Sea lamp', cube('e', 'lamp', 'i')], ['Pink slab', cube('j', 'slab')], ['Slate', cube('m')], ['Clay', cube('a', 'slab')], ['Copper pillar', cube('f', 'pillar')]];
-const picked = new Map([[0, 1], [2, 16], [5, 8]]);
-let given = false;
-const giveBox = () => `<div class="veil"><section class="give" role="dialog" aria-label="Give items"><header><h2>Give items</h2><span class="grow"></span><button class="btn quiet" title="Close" data-go="overview">${ic('x', 18)}</button></header>
-  <div class="pickside"><div class="finds"><input class="field" placeholder="Search by name, id or mod" aria-label="Search items"><select class="field" aria-label="Kind"><option>Every kind</option><option>Blocks</option><option>Tools</option><option>Combat</option></select><select class="field" aria-label="Mod"><option>Every mod</option><option>Minecraft</option><option>Cobble Extras</option></select></div>
-    <div class="tabs"><button aria-pressed="true">All 2,039</button><button>Recent</button><button>Favourites</button></div>
-    <div class="items">${ITEMS.map((x, i) => `<button class="item ${picked.has(i) ? 'on' : ''}" data-pick="${i}" title="${x[2] || 'Minecraft'}">${x[1]}<span>${x[0]}</span>${picked.has(i) ? `<i class="tick">${ic('check', 12)}</i>` : ''}</button>`).join('')}</div></div>
-  <div class="cart"><div class="scroll">${picked.size ? [...picked].map(([i, n]) => { const x = ITEMS[i], one = /sword|pickaxe|Bow|helmet|Potion|book/.test(x[0]); return `<div class="line">${x[1]}<span><b>${x[0]}</b><br><small>${x[2] || 'Minecraft'}</small></span><button class="btn quiet" title="Remove" data-pick="${i}">${ic('x', 15)}</button>
-      <div class="wide">${one ? `<input class="chip num" value="1" aria-label="Amount"><button class="chip">${ic('plus', 12)} Enchantment</button><button class="chip">Name</button>` : [1, 16, 32, 64].map(a => `<button class="chip" aria-pressed="${a === n}" data-amount="${i},${a}">${a}</button>`).join('') + `<input class="chip num" value="${n}" aria-label="Amount">`}</div></div>`; }).join('') : `<p class="sub">Pick one or more items. They line up here.</p>`}</div>
-    <footer><label><small>Who gets it</small><select class="field"><option>Mia_Builds</option><option>RedstoneRob</option><option>Tom</option><option>Everyone online (3)</option></select></label>
-      ${given ? `<span class="done">${ic('check', 18)} Gave ${picked.size} different items to Mia_Builds.</span>` : ''}
-      <button class="btn main-btn" ${picked.size ? '' : 'disabled'} data-give>${picked.size > 1 ? `Give ${picked.size} items` : 'Give'}</button></footer></div></section></div>`;
-
-const other = () => `${rail('')}${sideHome}<main class="main"><div class="page">
-  <section class="empty">${island({ id: 'first', look: 'meadow', ground: tok('--bg') })}<h1>Host your first server</h1><p class="sub">It runs on this computer, it's free, and friends can be playing in a few minutes.</p>
-    <div class="ways">${[['plus', 'New server', 'Minecraft with or without mods, Valheim, Terraria, Rust and more.'], ['download', 'Move a server in', 'From Aternos, Realms, another host or a folder.'], ['community', "Get a friend's world", 'With the code or invite they sent you.']].map(w => `<button class="way">${ic(w[0], 20)}<b>${w[1]}</b><small>${w[2]}</small></button>`).join('')}</div></section>
-  <section class="states"><div><div class="title"><h3>Loading</h3></div><div class="down" style="border-color:var(--line)"><span class="bone" style="height:76px;border-radius:12px;margin:4px;grid-row:span 2"></span><span class="bone" style="width:60%"></span><span class="bone" style="width:40%"></span></div></div>
-    <div><div class="title"><h3>Something went wrong</h3></div><div class="need">${ic('alert', 18)}<span class="grow">HostPilot couldn't read this folder.</span><button class="btn">Try again</button></div></div>
-    <div><div class="title"><h3>Buttons</h3></div><div class="row" style="flex-wrap:wrap"><button class="btn main-btn">Main</button><button class="btn">Normal</button><button class="btn is-hover">Hover</button><button class="btn is-focus">Focus</button><button class="btn" disabled>Not now</button></div></div></section>
-</div></main>`;
-
-const VIEWS = { home: () => home('cards'), list: () => home('list'), overview, give: () => overview() + giveBox(), states: other };
-const go = (v, keep) => {
-  const at = keep && $('.items')?.scrollTop; $('.app').innerHTML = (VIEWS[v] || VIEWS.home)(); $('.app').dataset.view = v;
-  if (at) $('.items').scrollTop = at;
-  document.querySelectorAll('.show button').forEach(b => b.setAttribute('aria-pressed', b.dataset.go === v));
-};
-document.addEventListener('click', e => {
-  const b = e.target.closest('button'); if (!b) return;
-  if (b.dataset.go) { given = false; go(b.dataset.go); }
-  else if (b.dataset.pick) { const i = +b.dataset.pick; given = false; picked.has(i) ? picked.delete(i) : picked.set(i, 1); go('give', 1); }
-  else if (b.dataset.amount) { const [i, a] = b.dataset.amount.split(',').map(Number); picked.set(i, a); go('give', 1); }
-  else if ('give' in b.dataset) { given = true; go('give', 1); }
-});
-$('#theme').addEventListener('change', e => { document.documentElement.dataset.look = e.target.value; go($('.app').dataset.view, 1); });
-window.mock = (v, theme) => { if (theme) { document.documentElement.dataset.look = theme; $('#theme').value = theme; } go(v); };
-go('home');
+// Pictures to share: their own colours, so they look the same everywhere.
+const F = "font-family=\"'Segoe UI Variable Display','Segoe UI',sans-serif\"", B = "font-family=\"'Sitka Text',Constantia,Georgia,serif\"";
+const put = (o, x, y, w) => island(o).replace('<svg class="island running"', `<svg x="${x}" y="${y}" width="${w}" height="${w * .84}"`);
+const T = (x, y, s, t, c = '#f4ede5', w = 650, f = F, a = 'start') => `<text x="${x}" y="${y}" font-size="${s}" fill="${c}" font-weight="${w}" ${f} text-anchor="${a}">${t}</text>`;
+const pic = (w, h, bg, b) => `<svg class="pic" viewBox="0 0 ${w} ${h}"><path fill="${bg}" d="M0 0h${w}v${h}H0z"/>${b}</svg>`;
+const mark = (y, w, c) => T(w - 48, y, 20, 'Made with HostPilot', c, 500, F, 'end');
+const recap = pic(1200, 675, '#22304a', `${put({ id: 'survival', look: 'meadow', grown: 2, who: [330, 14, 205] }, 640, 60, 560)}${T(64, 96, 28, 'Survival', '#a9c1ea', 600)}${T(64, 168, 60, 'This week')}${[['14 h', 'played together'], ['4', 'friends'], ['23', 'deaths, 9 of them Rob'], ['6', 'new advancements']].map(([n, t], i) => T(64, 270 + i * 92, 56, n, '#ffd257') + T(220, 262 + i * 92, 28, t, '#e8edf6', 500)).join('')}${mark(640, 1200, '#8ea3c8')}`);
+const clip = pic(1200, 675, '#3a1f33', `${put({ id: 'survival', look: 'meadow', grown: 2, who: [330], sky: 'fireworks' }, 330, 10, 540)}${T(600, 530, 64, 'Mia freed the End', '#fff2e6', 650, B, 'middle')}${T(600, 580, 28, 'First of the group, on day 12', '#e9a9c4', 500, F, 'middle')}${mark(645, 1200, '#b98aa4')}`);
+const year = pic(1200, 675, '#e8955a', `${put({ id: 'survival', look: 'meadow', grown: 3, who: [330, 14, 205, 140] }, 600, 90, 600)}${T(64, 150, 110, '2026', '#2a1406', 700)}${T(64, 206, 34, 'Your year on Survival', '#5a2c10', 600)}${T(64, 330, 72, '212 hours', '#2a1406')}${T(64, 372, 28, 'and 41 evenings together', '#5a2c10', 500)}${T(64, 474, 44, 'Most likely to fall: Rob', '#2a1406')}${T(64, 530, 44, 'Night owl: Tom', '#2a1406')}${mark(640, 1200, '#5a2c10')}`);
+const share = shell('Story', `<header class="page-head"><div class="grow"><h1>Pictures to share</h1><p>Only names and numbers from the story. Nothing is posted until you press the button.</p></div></header><div class="cards">
+<figure>${recap}<figcaption><b>Weekly recap</b><span class="grow"></span><button class="btn small">${ic('copy', 14)} Copy</button><button class="btn small">${ic('download', 14)} Save</button><button class="btn small">${ic('send', 14)} Discord</button></figcaption></figure>
+<figure>${clip}<figcaption><b>Big moment</b><span class="grow"></span><button class="btn small">${ic('copy', 14)} Copy</button><button class="btn small">${ic('download', 14)} Save</button></figcaption></figure>
+<figure>${year}<figcaption><b>Your year</b><span class="grow"></span><button class="btn small">${ic('copy', 14)} Copy</button><button class="btn small">${ic('download', 14)} Save</button></figcaption></figure></div>`);
+const VIEWS = { story, chaos: talk, home, share };
+window.mock = (v, t) => { document.documentElement.dataset.theme = t; document.getElementById('app').innerHTML = VIEWS[v]; };
+window.mock((location.hash || '#story').slice(1), 'ember');
