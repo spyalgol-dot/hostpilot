@@ -31,6 +31,11 @@ public class WindowLookTests
     public void TheFirstWindowMatchesThePanelsFirstTheme() =>
         Assert.Contains($"--side: {WindowLook.Default.Side};", Css().Split('}')[0]);
 
+    /// <summary>The Assistant's drawer is as tall as the window, however long the chat is, so the chat scrolls inside it.</summary>
+    [Fact]
+    public void ALongChatNeverMakesTheAssistantTallerThanTheWindow() =>
+        Assert.Matches(@"\.drawer-back \{[^}]*grid-template-rows: minmax\(0, 1fr\);", Css());
+
     /// <summary>Text on every theme's surfaces has the contrast people need to read it (WCAG AA, 4.5 to 1).</summary>
     [Fact]
     public void EveryThemeCanBeRead()

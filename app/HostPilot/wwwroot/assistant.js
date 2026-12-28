@@ -2,6 +2,7 @@ import { html, useState, useEffect, useRef } from './words.js';
 import { api } from './api.js';
 import { Icon } from './icons.js';
 import { Backdrop } from './ui.js';
+import { atEnd } from './order.js';
 
 const STARTERS = [
   'Why won\'t my friends connect?',
@@ -29,15 +30,15 @@ export function Assistant({ server, about, onJob, onClose, onSetup }) {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState(null);
   const [ready, setReady] = useState(null);
-  const log = useRef();
+  const log = useRef(), stick = useRef(true); // follows the newest message until the reader scrolls up
   useEffect(() => { api('GET', '/setup').then(i => setReady(i.ai.assistantReady)).catch(() => setReady(false)); }, []);
-  useEffect(() => { log.current?.scrollTo(0, log.current.scrollHeight); }, [msgs, busy]);
+  useEffect(() => { if (stick.current) log.current?.scrollTo(0, log.current.scrollHeight); }, [msgs, busy, err]);
 
   const send = async q => {
     const ask = (q ?? text).trim();
     if (!ask || busy) return;
     const mine = chat, next = [...msgs, { role: 'user', content: ask }];
-    setMsgs(next); setText(''); setErr(null); setBusy(true);
+    stick.current = true; setMsgs(next); setText(''); setErr(null); setBusy(true);
     try {
       const r = await api('POST', '/assistant', { messages: next.map(({ role, content }) => ({ role, content })), server: withServer && server ? server.id : null, about: withServer ? about : null });
       if (mine === chat) setMsgs(m => [...m, { role: 'assistant', content: r.reply, offer: r.offer && { ...r.offer, server: server.id, on: server.name } }]);
@@ -63,7 +64,7 @@ export function Assistant({ server, about, onJob, onClose, onSetup }) {
       <div class="drawer-head"><${Icon} name="sparkle" size=${18} /><b class="grow">Assistant</b>
         ${msgs.length > 0 && html`<button class="btn ghost small" onClick=${() => { chat++; setMsgs([]); setErr(null); setBusy(false); }}>New chat</button>`}
         <button class="icon-btn" aria-label="Close" onClick=${onClose}><${Icon} name="x" /></button></div>
-      <div class="drawer-log" ref=${log}>
+      <div class="drawer-log" ref=${log} onScroll=${e => { stick.current = atEnd(e.target); }}>
         ${!msgs.length && canDo && html`<div class="drawer-intro"><p class="sub">I can do things on ${server.name}. You always confirm first.</p>
           <div class="chips">${ACTIONS.filter(a => server.game === 'minecraft' || !/difficulty/.test(a)).map(s => html`<button class="chip" key=${s} onClick=${() => send(s)}>${s}</button>`)}</div></div>`}
         ${needsSetup && html`<div class="card setup-nudge"><h3><${Icon} name="sparkle" /> ${canDo ? 'Set up the free AI for questions' : 'Set up the free AI first'}</h3>

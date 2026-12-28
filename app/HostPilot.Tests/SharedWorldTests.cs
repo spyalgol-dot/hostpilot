@@ -432,6 +432,21 @@ public sealed class SharedWorldTests : IDisposable
         SharedKeys.Forget(ben.Id);
     }
 
+    [Fact]
+    public void AServerCanBeDeletedOnAPcThatNeverSharedAWorld()
+    {
+        var keys = Path.Combine(Paths.Root, "shared"); // the tests' own home: only this class puts keys there
+        if (Directory.Exists(keys)) Directory.Delete(keys, true);
+        var id = "gone-" + Guid.NewGuid().ToString("n")[..6];
+        var dir = Directory.CreateDirectory(Path.Combine(Paths.Servers, id)).FullName;
+        new ServerConfig { Name = id }.Save(dir);
+        var mgr = new ServerManager(new Hub());
+        Assert.Equal(id, mgr.Get(id).Config.Name);
+        mgr.Delete(id);
+        Assert.False(Directory.Exists(dir));
+        Assert.DoesNotContain(id, mgr.All.Select(s => s.Id));
+    }
+
     [Fact] // a file that isn't there is an empty answer; a bucket that isn't there must never look like one
     public async Task ABucketThatWasDeletedIsntAnEmptyWorld()
     {
