@@ -321,9 +321,13 @@ one file you send in any chat app, with copy buttons and what to do when joining
 
 - With Tailscale, paste your share link once and every invite has it. With ZeroTier or Radmin VPN it's the network's ID or name.
 - A game's join password and the share link are in the invite, so send it only to people you want on the server.
-- If the address changes, make a new invite.
+- Friends need mods? The page has one file in it that the free [Modrinth App](https://modrinth.com/app) opens: the right
+  Minecraft, the loader, the mods, and your server already in the list. It shows what's in it first. A pack over 7 MB (mods
+  Modrinth doesn't have) stays a file next to the page. TLauncher can't open it, so those friends get `mods.zip`.
+- If the address or the mods change, make a new invite.
 - Once HostPilot's website is online there's also **Copy a link**. The whole invite sits in the link itself, after the `#`,
-  which browsers never send to a website, so nobody keeps a copy of it. A page is still needed when friends need a file from you.
+  which browsers never send to a website, so nobody keeps a copy of it. The link brings the mods too when Modrinth has them all: the
+  friend's browser gets them listed by Modrinth and makes the same file. A page is still needed when some come only from you.
 
 ## Who can join, phones, voice chat and a live map
 

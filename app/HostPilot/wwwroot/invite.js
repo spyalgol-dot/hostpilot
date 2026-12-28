@@ -19,9 +19,9 @@ export function InviteDialog({ server, onClose, onJob }) {
   const [key, setKey] = useState('');
   const [err, setErr] = useState('');
   const [note, setNote] = useState('');
-  const [link, setLink] = useState(null); // null while the project's website isn't there: then nobody hears about links
+  const [link, setLink] = useState(null), [file, setFile] = useState(false); // null while the project's website isn't there: then nobody hears about links
   const load = () => {
-    api('GET', `/servers/${server.id}/invite/link`).then(r => setLink(r.link)).catch(() => setLink(null));
+    api('GET', `/servers/${server.id}/invite/link`).then(r => { setLink(r.link); setFile(r.file); }).catch(() => setLink(null));
     return api('GET', `/servers/${server.id}/invite`).then(r => { setInv(r); setKey(r.key || ''); }).catch(e => setErr(e.message));
   };
   useEffect(() => { load(); }, [server.id, server.connection]);
@@ -30,7 +30,7 @@ export function InviteDialog({ server, onClose, onJob }) {
   const copy = () => run(async () => { await copyText(inv.message); setNote('Copied. Paste it to your friend in any chat app.'); });
   const copyLink = () => run(async () => {
     await copyText(link);
-    setNote(inv.needsMods ? 'Link copied. Friends also need the mod file: Make the page gives you that one.' : 'Link copied. Paste it to your friend in any chat app.');
+    setNote(inv.needsMods && !file ? 'Link copied. Friends also need the mod file: Make the page gives you that one.' : 'Link copied. Paste it to your friend in any chat app.');
   });
   const page = () => run(async () => { onJob(await api('POST', `/servers/${server.id}/invite`), null, dir => openResult(dir)); onClose(); });
   const ask = inv && KEYS[inv.connection];
@@ -49,7 +49,7 @@ export function InviteDialog({ server, onClose, onJob }) {
       ${inv.phone.length > 0 && html`<p class="sub" style="margin-bottom:6px">On a phone, tablet or console instead:</p>
         <ol class="conn-steps invite-steps">${inv.phone.map(s => html`<li><b>${s.title}</b><div class="sub">${s.text}</div>${s.copy && html`<code>${s.copy}</code>`}</li>`)}</ol>`}
       ${(inv.hasPassword || inv.key) && html`<p class="sub">Whoever has this invite can get in, so send it only to people you want on the server.</p>`}
-      ${inv.needsMods && html`<p class="sub">Friends need the server's mods. The page comes with the file for them.</p>`}`}
+      ${inv.needsMods && (link && file ? html`<p class="sub">Friends need the server's mods. The link and the page both bring them.</p>` : html`<p class="sub">Friends need the server's mods. The page brings them.</p>`)}`}
     ${err && html`<div class="err" key="err">${err}</div>`}
     ${note && html`<div class="ok" role="status">${note}</div>`}
     <div class="foot"><button class="btn ghost" onClick=${onClose}>Close</button>

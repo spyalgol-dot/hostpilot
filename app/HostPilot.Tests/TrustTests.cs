@@ -102,6 +102,8 @@ public sealed class TrustTests
                 yield return f;
                 yield return f with { Loader = "Fabric", NeedsMods = true, Cracked = on, Voice = true, Whitelist = !on, Sleeps = on };
                 yield return f with { Loader = "Fabric", NeedsMods = true, SyncAddress = "pc.tail1.ts.net:25570#amp2=ab12CD34ef", Cracked = on };
+                yield return f with { Loader = "Fabric", NeedsMods = true, File = new("fabric-loader", "0.16.9", ["AANobbMI", "P7dR8mSH"]), Cracked = on, Voice = on };
+                yield return f with { Loader = "NeoForge", NeedsMods = true, SyncAddress = "pc.tail1.ts.net:25570#amp2=ab12CD34ef", File = new("neoforge", "21.4.1", ["AANobbMI"]), Cracked = on };
                 yield return f with { Voice = true, Whitelist = on, BedrockPort = 19132, HomeAddress = on ? "192.168.1.20" : null, Map = "http://pc.tail1.ts.net:8100/", Others = [("Creative & co", "creative"), ("Été", "ete")] };
             }
         foreach (var g in Games.All.Where(g => g.Id != Games.Minecraft && g.Id != Games.Lobby))

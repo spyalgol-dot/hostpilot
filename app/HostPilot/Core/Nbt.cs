@@ -326,12 +326,17 @@ public sealed class Nbt
     public byte[] ToFile()
     {
         using var all = new MemoryStream();
-        using (var gz = new GZipStream(all, CompressionLevel.Optimal, true))
-        {
-            gz.WriteByte(10);
-            WriteText(gz, "");
-            Write(gz);
-        }
+        using (var gz = new GZipStream(all, CompressionLevel.Optimal, true)) gz.Write(ToPlain());
+        return all.ToArray();
+    }
+
+    /// <summary>The same without gzip, which is how Minecraft keeps its list of servers.</summary>
+    public byte[] ToPlain()
+    {
+        using var all = new MemoryStream();
+        all.WriteByte(10);
+        WriteText(all, "");
+        Write(all);
         return all.ToArray();
     }
 
