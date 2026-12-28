@@ -80,7 +80,7 @@ const js = file => read(acorn.parse(fs.readFileSync(path.join(panel, file), 'utf
 
 // ---- what the program behind it says: errors, progress, warnings ----
 // Left out: texts that go to Discord, to a friend's invite, to the AI, to a log or to a terminal.
-const ELSEWHERE = /DiscordBot|Discord\.cs|Invite|Assistant\.cs|ScriptAi|Linux|Program|Templates?Data|BotPlayer|ServerPack|Site|Rcon|NbtFile|Protocol/;
+const ELSEWHERE = /DiscordBot|Discord\.cs|Invite|Assistant\.cs|ScriptAi|Storyteller|Linux|Program|Templates?Data|BotPlayer|ServerPack|Site|Rcon|NbtFile|Protocol/;
 function csharp(file) {
   const s = fs.readFileSync(path.join(root, 'app/HostPilot', file), 'utf8'), name = path.basename(file), found = [];
   const string = at => { // returns [text, end], reading the values in it on the way

@@ -90,3 +90,6 @@ Add mods
 Add plugins
 + Add mods
 + Add plugins
+Pick one of the storytellers.
+That chapter isn't in the book any more.
+The AI made too much up this time, so the chapter stays as it is. Try again, or pick a bigger model on the Setup page.
