@@ -183,14 +183,24 @@ never programs, scripts, plugins or passwords, and refuses files that point outs
 
 ## Sending a world straight to a friend
 
-**World** page > **Send a copy to a friend** gives you a code. Your friend pastes it under **Get a friend's world**, you
+**World** page > **Send this world to a friend** gives you a code. Your friend pastes it under **Get a friend's world**, you
 press **Yes, send it**, and the world goes from your PC to theirs: free, no account, no size limit, nothing stored in
 between. Both PCs need HostPilot and one network they share: Tailscale, ZeroTier, Radmin VPN or the same Wi-Fi.
 
 - The connection is encrypted, and the code names your PC's certificate, so nobody in between can read or change it.
 - HostPilot listens only while the code is showing, and never on an address the internet can reach.
 - Every file is checked against its fingerprint. After a drop it goes on with what's missing.
-- Your friend's copy is their own. To keep playing the same world together, share it instead (above).
+
+You pick what your friend gets:
+
+- **Take turns.** Your friend hosts the world next and your PC waits: the server doesn't start there, and says whose turn it
+  is. When your friend presses **Send it back** and you paste their code, your own server gets what was built. Your world is
+  backed up first, only changed files travel, and nothing is replaced until all of it has arrived and been checked.
+- **Give a copy.** Your friend gets a world of their own, and yours goes on.
+
+HostPilot can only hold back the PCs that took part. If a friend's PC breaks down on their turn, **Go on without them** lets
+you go on from the world as it was when it left. If theirs comes back later after all, you're asked which one to keep.
+To let a whole group take turns without passing codes around, share the world instead (above).
 
 ## Your phone, and helpers
 

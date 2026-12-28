@@ -14,7 +14,9 @@ const when = t => new Date(t).toLocaleString(locale);
 export function SharedAlert({ server, goto }) {
   const w = server.shared;
   const [err, setErr] = useState('');
-  if (server.sending?.state === 'asking') return html`<div class="alert"><b translate="no">${server.sending.who}</b> wants a copy of this world. <button class="btn small" onClick=${() => goto('world')}>Answer</button></div>`;
+  if (server.sending?.state === 'asking') return html`<div class="alert">${server.sending.turns ? html`<span><b translate="no">${server.sending.who}</b> wants to host this world next.</span>` : html`<span><b translate="no">${server.sending.who}</b> wants a copy of this world.</span>`} <button class="btn small" onClick=${() => goto('world')}>Answer</button></div>`;
+  if (server.turn?.mine === false) return html`<div class="alert info-alert"><span class="grow">It's ${server.turn.friend}'s turn with this world, so it doesn't start here until it comes back.</span>
+    <button class="btn small" onClick=${() => goto('world')}>Get it back</button></div>`;
   if (!w) return null;
   const stopped = server.state === 'stopped' || server.state === 'crashed' || server.state === 'sleeping';
   const anyway = () => { setErr(''); api('POST', `/servers/${server.id}/shared/start`, { allow: w.ask }).catch(e => setErr(e.message)); };
@@ -114,23 +116,49 @@ export function SharedCard({ server, stopped, onJob }) {
   </div>`;
 }
 
-/** World page: send a copy straight to a friend's PC, with nothing in between. */
+/** World page: send the world straight to a friend's PC, as a copy or as their turn to host it, and get it back. */
 export function SendCard({ server, stopped, onJob }) {
   const [name, setName] = useState('');
   const [err, setErr] = useState('');
   const [working, setWorking] = useState(false);
-  const s = server.sending;
+  const [turns, setTurns] = useState(true);
+  const [code, setCode] = useState('');
+  const s = server.sending, t = server.turn, away = t?.mine === false;
+  useEffect(() => { setErr(''); setCode(''); setTurns(true); }, [server.id]);
   useEffect(() => { api('GET', '/shared').then(r => setName(n => n || r.myName)).catch(() => {}); }, []);
   const go = async (method, path, body) => { setErr(''); try { return await api(method, `/servers/${server.id}${path}`, body); } catch (e) { setErr(e.message); } };
-  const start = async () => { const j = await go('POST', '/send', { myName: name }); if (j) { setWorking(true); onJob(j, () => setWorking(false)); } };
+  const start = async () => { const j = await go('POST', '/send', { myName: name, turns: give }); if (j) { setWorking(true); onJob(j, () => setWorking(false)); } };
+  const give = turns && !away && !server.shared; // a turn to host, not a copy
+  const back = async () => {
+    setErr('');
+    try {
+      const [w] = await api('POST', '/shared/look', { code });
+      if (w.here !== server.name) { setErr("That code isn't for this world. A new world goes in with Get a friend's world."); return; }
+      if (w.both && !await ask({ title: `Take ${w.by}'s version?`, body: 'You both may have played on. Theirs takes the place of the world on this PC, which is backed up first.', yes: 'Take theirs' })) return;
+      const j = await api('POST', '/shared/join', { code, myName: name, ramMb: 0, port: 0, allowCracked: false, acceptEula: false, replace: w.both });
+      setWorking(true); onJob(j, () => { setWorking(false); setCode(''); });
+    } catch (e) { setErr(e.message); }
+  };
+  const take = async () => await ask({ title: `Go on without ${t.friend}?`, body: `Only do this if ${t.friend} can't send it back. You go on from the world as it was when it left, without what was built since. If it's sent back later, you can still pick that one.`, yes: 'Take it back' }) && go('POST', '/turn/take');
+  const stop = async () => await ask({ title: 'Stop taking turns?', body: 'This world stays on this PC, as your own. Nothing is deleted.', yes: 'Stop taking turns' }) && go('DELETE', '/turn');
   if (server.game && server.game !== 'minecraft') return null;
   const part = s?.total ? Math.floor(s.done / s.total * 100) : 100;
-  return html`<div class="card"><h3>Send a copy to a friend</h3>
+  return html`<div class="card"><h3>${t ? `Taking turns with ${t.friend}` : 'Send this world to a friend'}</h3>
+    ${t && !s && html`<p role="status" style="margin:0 0 10px"><b>${away ? `It's ${t.friend}'s turn` : "It's your turn"}.</b> <span class="sub">${away
+        ? `Since ${when(t.since)}. This PC keeps the world as it was then, and doesn't start it.` : t.taken ? `You took it back on ${when(t.since)}. ${t.friend} may still be playing the other one.` : 'Only you start it now. Send it back when you are done.'}</span></p>`}
+    ${t && !s && (away || t.taken) && html`<label class="field"><span>When it comes back, paste the code you get</span><div class="row">
+        <input type="text" class="grow" value=${code} placeholder="HPSEND2-…" onInput=${e => setCode(e.target.value)} />
+        <button class="btn primary" disabled=${!stopped || working || !code.trim()} onClick=${back}>${working ? 'Getting it…' : 'Get it back'}</button></div></label>`}
     ${!s ? html`<p class="sub" style="margin:0 0 10px">Straight from this PC to theirs: free, no account, no size limit. You both need HostPilot and the same network: Tailscale, ZeroTier, Radmin VPN or the same Wi-Fi.</p>
+        ${!away && !server.shared && html`<div class="row" role="radiogroup" aria-label="What your friend gets" style="margin-bottom:10px">
+          ${[[true, 'Take turns', 'Your friend hosts it next, then sends it back. Never on two PCs at once.'], [false, 'Give a copy', 'Your friend gets a world of their own. Yours goes on here.']].map(([v, label, text]) => html`<label class="check" style="flex:1">
+            <input type="radio" name="send-kind" checked=${turns === v} onChange=${() => setTurns(v)} /><span>${label}<small>${text}</small></span></label>`)}</div>`}
         <div class="row"><input type="text" class="grow" maxlength="30" aria-label="Your name, as your friend will see it" placeholder="Your name" value=${name} onInput=${e => setName(e.target.value)} />
-          <button class="btn" disabled=${!stopped || working || !name.trim()} title=${stopped ? '' : 'Stop the server first'} onClick=${start}>${working ? 'Reading the world…' : 'Make a code'}</button></div>`
+          <button class="btn" disabled=${!stopped || working || !name.trim()} title=${stopped ? '' : 'Stop the server first'} onClick=${start}>${working && !away ? 'Reading the world…' : give && t ? 'Send it back' : away ? 'Make a code for a copy' : 'Make a code'}</button></div>
+        ${t && html`<div class="row" style="margin-top:10px"><span class="spacer"></span>${away ? html`<button class="btn ghost" disabled=${working} onClick=${take}>Go on without them</button>` : html`<button class="btn ghost" onClick=${stop}>Stop taking turns</button>`}</div>`}`
       : html`
-        ${s.state === 'asking' ? html`<div class="alert" role="alert" style="margin:0 0 12px"><b translate="no">${s.who}</b> wants a copy of this world (from ${s.from}). Is that your friend?
+        ${s.state === 'asking' ? html`<div class="alert" role="alert" style="margin:0 0 12px">${s.turns ? html`<span><b translate="no">${s.who}</b> wants to host this world next (from ${s.from}). Is that your friend? This PC then waits until it comes back.</span>`
+              : html`<span><b translate="no">${s.who}</b> wants a copy of this world (from ${s.from}). Is that your friend?</span>`}
             <button class="btn primary small" onClick=${() => go('POST', '/send/answer', { yes: true })}>Yes, send it</button>
             <button class="btn ghost small" onClick=${() => go('POST', '/send/answer', { yes: false })}>No</button></div>`
           : html`<p role="status" style="margin:0 0 10px">${{
@@ -198,10 +226,10 @@ export function GetSharedWorld({ onClose, onStarted, system }) {
   const [going, setGoing] = useState(false);
   const go = async () => {
     setErr(''); setGoing(true);
-    try { onStarted(await api('POST', '/shared/join', { ...f, folder: pick.code ? null : pick.folder, code: pick.code })); } catch (e) { setErr(e.message); } finally { setGoing(false); }
+    try { onStarted(await api('POST', '/shared/join', { ...f, folder: pick.code ? null : pick.folder, code: pick.code, replace: f.replace === pick.code })); } catch (e) { setErr(e.message); } finally { setGoing(false); }
   };
   return html`<${Backdrop} onClose=${onClose}><div class="modal" role="dialog" aria-label="Get a friend's world"><h2>Get a friend's world</h2>
-    <p class="sub">${pick?.copy ? 'You get your own copy of this world. Your friend has to say yes on their PC, so tell them you\'re there.' : 'Host a world your friend shares, on this PC. You take turns: HostPilot always starts from the newest version.'}</p>
+    <p class="sub">${pick?.copy && !pick.turns ? 'You get your own copy of this world. Your friend has to say yes on their PC, so tell them you\'re there.' : pick?.turns ? 'You host this world next. Your friend has to say yes on their PC, and can\'t start it there until you send it back.' : 'Host a world your friend shares, on this PC. You take turns: HostPilot always starts from the newest version.'}</p>
     ${busy ? html`<p class="sub" role="status">Looking for shared worlds…</p>` : html`
       ${(found || []).map(w => html`<div class="list-item"><div class="grow"><b translate="no">${w.name}</b><div class="sub">${w.copy ? `From ${w.by}` : `Saved by ${w.by}, ${when(w.at)}`} · ${typeName(w.type)} ${w.mc} · ${fmtSize(w.size)}${w.mods ? ` · ${w.mods} mods` : ''}</div></div>
         <button class=${`btn ${pick === w ? 'primary' : ''}`} onClick=${() => setPick(w)}>${pick === w ? 'Picked' : 'Pick'}</button></div>`)}
@@ -211,15 +239,18 @@ export function GetSharedWorld({ onClose, onStarted, system }) {
         <button class="btn" disabled=${!t} onClick=${() => look(/^HP(WORLD|SEND)/.test(t) ? { code: t } : { folder: t })}>Find</button></div></label>`}
     ${pick && html`
       <label class="field"><span>Your name, as your friends will see it</span><input type="text" maxlength="30" value=${f.myName} onInput=${e => set('myName', e.target.value)} /></label>
+      ${pick.here ? html`<p class="sub" style="margin:0 0 10px">This world comes back to <b translate="no">${pick.here}</b> on this PC. The world that's there now is backed up first.</p>
+        ${pick.both && html`<label class="check"><input type="checkbox" checked=${f.replace === pick.code} onChange=${e => set('replace', e.target.checked ? pick.code : null)} />
+          <span>Take ${pick.by}'s version<small>You both may have played on. Theirs takes the place of the world on this PC.</small></span></label>`}` : html`
       <div class="row"><label class="field" style="flex:1"><span>Memory</span><select value=${f.ramMb} onChange=${e => set('ramMb', +e.target.value)}>
           ${[2048, 3072, 4096, 6144, 8192].map(m => html`<option value=${m}>${m / 1024} GB</option>`)}</select></label>
         <label class="field" style="flex:1"><span>Port</span><input type="number" min="1024" max="65535" value=${f.port} onInput=${e => set('port', +e.target.value)} /></label></div>
       ${pick.cracked && html`<label class="check"><input type="checkbox" checked=${f.allowCracked} onChange=${e => set('allowCracked', e.target.checked)} />
         <span>Let TLauncher players in, like the group does<small>Anyone who can reach this server can join under any name.</small></span></label>`}
       <label class="check"><input type="checkbox" checked=${f.acceptEula} onChange=${e => set('acceptEula', e.target.checked)} />
-        <span>I accept the <a href="https://aka.ms/MinecraftEULA" target="_blank" rel="noreferrer">Minecraft EULA</a></span></label>
+        <span>I accept the <a href="https://aka.ms/MinecraftEULA" target="_blank" rel="noreferrer">Minecraft EULA</a></span></label>`}
       ${err && html`<div class="err" key="err">${err}</div>`}`}
     <div class="foot"><button class="btn ghost" onClick=${onClose}>Cancel</button>
-      <button class="btn primary" disabled=${going || !pick || !f.acceptEula || !f.myName.trim() || (pick.cracked && !f.allowCracked)} onClick=${go}>Get it</button></div>
+      <button class="btn primary" disabled=${going || !pick || !f.myName.trim() || (pick.here ? pick.both && f.replace !== pick.code : !f.acceptEula || pick.cracked && !f.allowCracked)} onClick=${go}>Get it</button></div>
   </div><//>`;
 }

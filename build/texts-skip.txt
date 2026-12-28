@@ -444,3 +444,6 @@ welcome messages?
 Chaos
 story notes
 M{0} {1}h{2}v1h-{3}z
+HPSEND2-…
+the friend may not know it's their turn
+the friend's PC didn't give the turn

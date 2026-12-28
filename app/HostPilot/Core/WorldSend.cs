@@ -20,18 +20,27 @@ namespace HostPilot.Core;
 /// </list>
 /// On the wire, after TLS: the friend's hello, one line of JSON per answer, then the world's list, the hashes the friend
 /// still needs, and those files one after another. A dropped connection goes on with the files that are still missing.
+/// The world can also go over as a turn (<see cref="WorldTurn"/>): then this server doesn't start until it comes back, and
+/// a world that comes back goes into the server it left, with only the changed files sent. After "done" the sender first
+/// notes that the turn is gone, then says "yours", and the friend answers "got".
 /// </summary>
 public sealed class WorldSend : IDisposable
 {
     internal sealed record Hello(string Secret, string Id, string Name);
     internal sealed record Answer(string State);
     /// <param name="A">Where this PC is, as ip:port. K: the secret. F: the certificate's SHA-256. The rest is only for showing.</param>
-    internal sealed record CodeText(List<string> A, string K, string F, string N, string By, string M, string T, bool C, long S, int Mods);
+    internal sealed record CodeText(List<string> A, string K, string F, string N, string By, string M, string T, bool C, long S, int Mods)
+    {
+        /// <summary>Taking turns: which world this is, and the round the friend's turn will be.</summary>
+        public string? W { get; init; }
+        public int R { get; init; }
+    }
 
     /// <summary>What the panel shows: "waiting", "asking", "sending", "dropped" or "sent".</summary>
-    public sealed record View(string Code, string State, string? Who, string? From, long Done, long Total);
+    public sealed record View(string Code, string State, string? Who, string? From, long Done, long Total, bool Turns = false);
 
-    const string CodeStart = "HPSEND1-";
+    // A turn has its own start: a HostPilot from before turns would take it for a copy to keep, and says it can't read it instead.
+    const string CodeStart = "HPSEND1-", TurnStart = "HPSEND2-";
     static readonly TimeSpan Answering = TimeSpan.FromMinutes(10), Forget = TimeSpan.FromHours(2);
     internal static TimeSpan Quiet = TimeSpan.FromSeconds(45), Beat = TimeSpan.FromSeconds(5);
     /// <summary>Tests only: both ends are this PC.</summary>
@@ -53,12 +62,14 @@ public sealed class WorldSend : IDisposable
     int _turn;            // which connection may say how it's going: the friend's newest
     TaskCompletionSource<bool>? _ask;
     DateTime _last = DateTime.UtcNow, _shown;
+    readonly WorldTurn? _gives;  // the friend's turn, when that's what goes over
+    string? _gave;               // who has it by now
 
     public View Now { get; private set; }
 
-    WorldSend(ServerInstance s, IDisposable hold, SharedWorld.Version world, Dictionary<string, FileInfo> files, List<IPAddress> on)
+    WorldSend(ServerInstance s, IDisposable hold, SharedWorld.Version world, Dictionary<string, FileInfo> files, List<IPAddress> on, WorldTurn? gives)
     {
-        (_s, _hold, _world, _cert) = (s, hold, world, NewCertificate());
+        (_s, _hold, _world, _cert, _gives) = (s, hold, world, NewCertificate(), gives);
         _list = JsonSerializer.SerializeToUtf8Bytes(world, new JsonSerializerOptions(JsonSerializerDefaults.Web));
         _files = world.Files.GroupBy(f => f.Value.Hash).ToDictionary(g => g.Key, g => (files[g.First().Key].FullName, g.First().Value.Size));
         foreach (var ip in on)
@@ -71,8 +82,8 @@ public sealed class WorldSend : IDisposable
             catch (SocketException) { /* that network just went away: the others may do */ }
         if (_listeners.Count == 0) throw new InvalidOperationException("Windows didn't let HostPilot open a connection for your friend. Check that Tailscale (or the network you share) is on, then try again.");
         var code = new CodeText(_listeners.Select(l => l.LocalEndpoint.ToString()!).ToList(), Convert.ToBase64String(_secret), Convert.ToBase64String(SHA256.HashData(_cert.RawData)),
-            s.Config.Name, world.By, world.Mc, world.Type, world.Cracked, world.Size, world.Mods.Count);
-        Now = new View(CodeStart + Url(JsonSerializer.SerializeToUtf8Bytes(code)), "waiting", null, null, 0, 0);
+            s.Config.Name, world.By, world.Mc, world.Type, world.Cracked, world.Size, world.Mods.Count) { W = gives?.World, R = gives?.Round ?? 0 };
+        Now = new View((gives != null ? TurnStart : CodeStart) + Url(JsonSerializer.SerializeToUtf8Bytes(code)), "waiting", null, null, 0, 0, gives != null);
     }
 
     static string Url(byte[] b) => Convert.ToBase64String(b).TrimEnd('=').Replace('+', '-').Replace('/', '_');
@@ -87,8 +98,11 @@ public sealed class WorldSend : IDisposable
     // ---------- the sending side ----------
 
     /// <summary>Reads the world, then waits for a friend with the code. The server can't start until this is stopped.</summary>
-    public static async Task StartAsync(ServerInstance s, string? myName, IProgress<string> log)
+    /// <param name="turns">The friend gets the turn to host with it, and this server waits until the world comes back.</param>
+    public static async Task StartAsync(ServerInstance s, string? myName, IProgress<string> log, bool turns = false)
     {
+        if (turns && s.Shared != null) throw new InvalidOperationException("This world is shared already, and everyone in the group takes turns with it. To pass it on without the storage, stop sharing it first.");
+        if (turns && s.Turn is { Mine: false } theirs) throw new InvalidOperationException($"It's {theirs.Friend}'s turn with this world. Get it back first, or give away a copy.");
         if (!s.IsMinecraft) throw new InvalidOperationException("Only Minecraft worlds can be sent for now.");
         if (!File.Exists(Path.Combine(s.WorldDir, "level.dat"))) throw new InvalidOperationException("This server has no world yet. Start it once, then send it.");
         var on = AllowThisPc ? [IPAddress.Loopback] : Connections.FriendAddresses();
@@ -99,7 +113,8 @@ public sealed class WorldSend : IDisposable
             log.Report("Reading the world…");
             var files = await Task.Run(() => WorldFiles.Scan(s));
             var read = await Task.Run(() => WorldFiles.Read(files, null));
-            var send = new WorldSend(s, hold, SharedWorld.Describe(s, read, SharedWorld.Remember(myName), ""), files, on);
+            var send = new WorldSend(s, hold, SharedWorld.Describe(s, read, SharedWorld.Remember(myName), ""), files, on,
+                !turns ? null : new WorldTurn(s.Turn?.World ?? Convert.ToHexString(RandomNumberGenerator.GetBytes(16)).ToLowerInvariant(), false, "", DateTime.UtcNow, (s.Turn?.Round ?? 0) + 1));
             s.Sending = send;
             foreach (var l in send._listeners) _ = send.AcceptAsync(l);
             _ = send.ForgetAsync();
@@ -126,7 +141,7 @@ public sealed class WorldSend : IDisposable
         lock (_gate)
         {
             _last = DateTime.UtcNow;
-            Now = new View(Now.Code, state, who, from, done, total);
+            Now = new View(Now.Code, state, who, from, done, total, _gives != null);
         }
         _s.Push();
     }
@@ -177,7 +192,8 @@ public sealed class WorldSend : IDisposable
             if (_friend != hello.Id && Now.State == "dropped" && DateTime.UtcNow - _last > Answering) _friend = null; // isn't coming back
             if (_friend != hello.Id)
             {
-                if (_friend == null)
+                if (_gave != null && _gave != who) { } // the turn is gone: only that friend can come back for the last word
+                else if (_friend == null || _gave == who)
                 {
                     _friend = hello.Id;
                     _allowed = false;
@@ -247,11 +263,23 @@ public sealed class WorldSend : IDisposable
             }
             using (var t = Limit(Quiet, _stop.Token)) await tls.FlushAsync(t.Token);
             if (JsonSerializer.Deserialize<Answer>(await ReadBlockAsync(tls, 4096, _stop.Token, Answering))?.State != "done") throw new IOException("the friend didn't get everything");
+            if (_gives != null)
+            {
+                if (_gave == null) _s.SetTurn(_gives with { Friend = who, Since = DateTime.UtcNow });
+                lock (_gate) _gave = who;
+                await SayAsync(tls, "yours");
+                if (JsonSerializer.Deserialize<Answer>(await ReadBlockAsync(tls, 4096, _stop.Token))?.State != "got") throw new IOException("the friend may not know it's their turn");
+            }
         }
         catch (Exception e) when (!_stop.IsCancellationRequested && (Dropped(e) || e is JsonException or InvalidOperationException))
         {
             if (turn == _turn) Show("dropped", who, from, done, total); // the same friend may come back without asking again
             throw;
+        }
+        if (_gives != null)
+        {
+            Dispose(); // one turn, so one friend: the code is used up
+            return;
         }
         LetGo(hello.Id, tell: false);
         Show("sent", who, from, total, total); // the code stays good for the next friend, who asks again
@@ -279,6 +307,24 @@ public sealed class WorldSend : IDisposable
         if (_s.Sending == this) _s.Sending = null;
         _hold.Dispose();
         _s.Push();
+    }
+
+    // ---------- taking turns ----------
+
+    /// <summary>The way out when the friend's PC is gone: this PC goes on from the world as it was when it left.</summary>
+    public static void TakeBack(ServerInstance s)
+    {
+        if (s.Turn is not { Mine: false }) throw new InvalidOperationException("It's this PC's turn already.");
+        s.Sending?.Dispose();
+        using (s.Exclusive("taking the world back")) s.SetTurn(s.Turn with { Mine = true, Taken = true, Since = DateTime.UtcNow });
+    }
+
+    /// <summary>From now on it's this PC's own world, like any other.</summary>
+    public static void StopTurns(ServerInstance s)
+    {
+        if (s.Turn is { Mine: false } t) throw new InvalidOperationException($"It's {t.Friend}'s turn. Take the world back first.");
+        s.Sending?.Dispose();
+        s.SetTurn(null);
     }
 
     // ---------- the wire ----------
@@ -323,50 +369,68 @@ public sealed class WorldSend : IDisposable
 
     // ---------- the receiving side ----------
 
-    public static bool IsCode(string? code) => code?.Trim().StartsWith(CodeStart, StringComparison.Ordinal) == true;
+    public static bool IsCode(string? code) => code?.Trim() is { } c && (c.StartsWith(CodeStart, StringComparison.Ordinal) || c.StartsWith(TurnStart, StringComparison.Ordinal));
 
     internal static CodeText ReadCode(string code)
     {
-        var bad = new InvalidOperationException("That isn't a complete code. Copy all of it, from HPSEND1- to the end.");
+        var bad = new InvalidOperationException("That isn't a complete code. Copy all of it, from HPSEND to the end.");
         var t = Regex.Replace(code, @"\s", "");
-        if (!t.StartsWith(CodeStart) || t.Length > 4000) throw bad;
+        if (!IsCode(t) || t.Length > 4000) throw bad;
+        var turns = t.StartsWith(TurnStart, StringComparison.Ordinal);
         t = t[CodeStart.Length..].Replace('-', '+').Replace('_', '/');
         try
         {
             var c = JsonSerializer.Deserialize<CodeText>(Convert.FromBase64String(t.PadRight((t.Length + 3) / 4 * 4, '=')));
-            return c is { A.Count: > 0 and <= 16, K: not null, F: not null, M: not null, T: not null } && Convert.FromBase64String(c.F).Length == 32 && ServerTypes.Find(c.T) != null ? c : throw bad;
+            return c is { A.Count: > 0 and <= 16, K: not null, F: not null, M: not null, T: not null } && Convert.FromBase64String(c.F).Length == 32 && ServerTypes.Find(c.T) != null
+                && (turns ? WorldTurn.IsWorld(c.W) && c.R is > 0 and < 1_000_000 : c.W == null) ? c : throw bad;
         }
         catch (Exception e) when (e is FormatException or JsonException) { throw bad; }
     }
 
     /// <summary>What a code says about the world, before anything is asked or downloaded.</summary>
-    public static SharedWorld.Found Look(string code)
+    public static SharedWorld.Found Look(string code, ServerManager? mgr = null)
     {
         var c = ReadCode(code);
-        return new(null, code.Trim(), Named(c.N), SharedWorld.Clean(c.By, 30) is { Length: > 0 } by ? by : "Someone", DateTime.UtcNow, SharedWorld.Clean(c.M, 30), c.T, c.C, Math.Max(0, c.S), Math.Max(0, c.Mods), Copy: true);
+        var here = Home(mgr, c);
+        return new(null, code.Trim(), Named(c.N), SharedWorld.Clean(c.By, 30) is { Length: > 0 } by ? by : "Someone", DateTime.UtcNow, SharedWorld.Clean(c.M, 30), c.T, c.C, Math.Max(0, c.S), Math.Max(0, c.Mods), Copy: true)
+            { Turns = c.W != null, Here = here?.Config.Name, Both = here != null && Both(here, c) };
     }
+
+    /// <summary>The server on this PC a turn comes back to.</summary>
+    static ServerInstance? Home(ServerManager? mgr, CodeText c) => c.W == null ? null : mgr?.All.FirstOrDefault(s => s.Turn?.World == c.W);
+    /// <summary>What's here isn't simply the older one: this PC took the world back, or got it from someone else since.</summary>
+    static bool Both(ServerInstance s, CodeText c) => s.Turn is { } t && (t.Mine || c.R <= t.Round);
 
     static string Named(string? n) => SharedWorld.Clean(n, 60) is { Length: > 0 } clean ? clean : "A friend's world";
     static string Receiving => Path.Combine(Paths.Root, "receiving");
+    internal static string Into(CodeText c) => Path.Combine(Receiving, Convert.ToHexString(Convert.FromBase64String(c.F))[..24].ToLowerInvariant());
+    static string Receipt(string dir) => Path.Combine(dir, "arrived.json");
 
-    /// <summary>Gets the world a friend sends into a new server of the same kind. The copy is this PC's own from then on.</summary>
+    /// <summary>
+    /// Gets the world a friend sends into a new server of the same kind. A copy is this PC's own from then on. A turn that
+    /// comes back goes into the server it left.
+    /// </summary>
     public static async Task<string> ReceiveAsync(ServerManager mgr, SharedWorld.JoinRequest r, IProgress<string> log)
     {
         var code = ReadCode(r.Code!);
+        if (Home(mgr, code) is { } here) return await BackAsync(here, code, r, log);
         if (code.C && !r.AllowCracked) throw new InvalidOperationException("This world's server lets TLauncher players in without a Minecraft account. Tick the box to say that's fine.");
         if (!r.AcceptEula) throw new InvalidOperationException("Accept the Minecraft EULA first.");
-        var dir = Path.Combine(Receiving, Convert.ToHexString(Convert.FromBase64String(code.F))[..24].ToLowerInvariant());
+        var dir = Into(code);
         var world = await DownloadAsync(code, SharedWorld.Remember(r.MyName), dir, log);
-        if (world.Cracked && !r.AllowCracked) throw new InvalidOperationException("This world's server lets TLauncher players in without a Minecraft account, and the code didn't say so. Nothing was made.");
 
         var made = await Creator.CreateMinecraftAsync(new CreateRequest(Named(code.N), world.Mc, r.RamMb, r.Port, world.Cracked, true, Optimize: false, world.Type), log);
         var s = mgr.Add(made);
+        // Not to be started before the world is in it. If that fails, the same code finds this server and goes on.
+        if (code.W != null) s.SetTurn(new WorldTurn(code.W, false, world.By, DateTime.UtcNow, code.R - 1));
         log.Report("Putting the world in place…");
         await Task.Run(() => Place(s, world, dir));
+        if (code.W != null) s.SetTurn(s.Turn! with { Mine = true, Round = code.R });
         var gone = await Mods.InstallExactAsync(s, world.Mods.Select(m => m.Sha1).ToList(), log);
         if (gone.Count > 0) log.Report($"Not on Modrinth, so ask your friend for the file and add it on the Mods page before you start: {string.Join(", ", world.Mods.Where(m => gone.Contains(m.Sha1)).Select(m => m.Name))}.");
         s.Push();
-        log.Report("Ready. This copy is yours: what you build here stays on this PC.");
+        log.Report(code.W != null ? $"Ready, and it's your turn. When you're done, send it back from the World page, so {world.By} can go on."
+            : "Ready. This copy is yours: what you build here stays on this PC.");
         return s.Id;
     }
 
@@ -380,19 +444,67 @@ public sealed class WorldSend : IDisposable
         Files.TryDeleteFolder(dir);
     }
 
+    /// <summary>The world comes back: the server it left gets the friend's version, after a backup, and it's this PC's turn again.</summary>
+    internal static async Task<string> BackAsync(ServerInstance s, CodeText code, SharedWorld.JoinRequest r, IProgress<string> log)
+    {
+        var from = SharedWorld.Clean(code.By, 30) is { Length: > 0 } n ? n : "Your friend";
+        if (Both(s, code) && !r.Replace) throw new InvalidOperationException($"{s.Config.Name} was played on from this PC too, so there are two versions of this world. Say that {from}'s should take the place of the one here first.");
+        if (code.M != s.Config.McVersion || code.T != s.Config.Loader)
+            throw new InvalidOperationException($"{from} plays this world on {ServerTypes.Get(code.T).Name} {SharedWorld.Clean(code.M, 30)}, and {s.Config.Name} is {ServerTypes.Find(s.Config.Loader)?.Name ?? s.Config.Loader} {s.Config.McVersion}. Change its version in Settings first, then get the world again.");
+        if (code.C != s.Cracked)
+            throw new InvalidOperationException($"Only one of the two servers lets TLauncher players in, so everyone would lose their items here. Set {s.Config.Name} the same as {from}'s on the Friends page first.");
+        var dir = Into(code);
+        SharedWorld.Version world;
+        using (s.Exclusive("getting this world back"))
+        {
+            log.Report("Reading the world that's here…");
+            var have = await Task.Run(() => WorldFiles.Read(WorldFiles.Scan(s), null));
+            // Backed up while the friend still has the turn: if there's no room for it, nothing has changed for anyone.
+            world = await DownloadAsync(code, SharedWorld.Remember(string.IsNullOrWhiteSpace(r.MyName) ? SharedWorld.MyName : r.MyName), dir, log, have: have, before: async () =>
+            {
+                if (have.Count == 0) return;
+                log.Report("Backing up the world that's here first…");
+                await Backups.CreateAsync(s, "before-shared", null, default);
+            });
+            log.Report("Putting the world in place…");
+            await Task.Run(() => WorldFiles.Swap(s, world.Files, have, dir));
+            SharedWorld.UseSettings(s, world);
+            s.SetTurn(new WorldTurn(code.W!, true, world.By, DateTime.UtcNow, Math.Max(code.R, s.Turn?.Round ?? 0)));
+        }
+        Files.TryDeleteFolder(dir);
+        var mods = Mods.List(s).Where(m => m.Enabled).Select(m => m.Sha1).ToHashSet();
+        var missing = world.Mods.Where(m => !mods.Contains(m.Sha1)).ToList();
+        var gone = missing.Count == 0 ? [] : await Mods.InstallExactAsync(s, missing.Select(m => m.Sha1).ToList(), log);
+        if (gone.Count > 0) log.Report($"Not on Modrinth, so ask your friend for the file and add it on the Mods page before you start: {string.Join(", ", missing.Where(m => gone.Contains(m.Sha1)).Select(m => m.Name))}.");
+        s.Push();
+        log.Report($"{s.Config.Name} has what {world.By} built, and it's your turn again.");
+        return s.Id;
+    }
+
     /// <summary>
     /// Asks, waits for the friend's yes and downloads into dir until every file is there and matches its checksum. What
     /// arrived stays, so after a drop (or a new try with the same code) only the rest is sent.
     /// </summary>
-    internal static async Task<SharedWorld.Version> DownloadAsync(CodeText code, string myName, string dir, IProgress<string> log, TimeSpan? retryFor = null)
+    internal static async Task<SharedWorld.Version> DownloadAsync(CodeText code, string myName, string dir, IProgress<string> log, TimeSpan? retryFor = null,
+        IReadOnlyDictionary<string, WorldFiles.Seen>? have = null, Func<Task>? before = null)
     {
-        if (Directory.Exists(Receiving)) // half a world nobody came back for
-            foreach (var old in Directory.GetDirectories(Receiving).Where(d => d != dir && Directory.GetLastWriteTimeUtc(d) < DateTime.UtcNow.AddDays(-3))) Files.TryDeleteFolder(old);
+        if (Directory.Exists(Receiving)) // half a world nobody came back for. One that came with the turn is the newest there is, so it stays longer
+            foreach (var old in Directory.GetDirectories(Receiving).Where(d => d != dir && Directory.GetLastWriteTimeUtc(d) < DateTime.UtcNow.AddDays(File.Exists(Receipt(d)) ? -60 : -3))) Files.TryDeleteFolder(old);
+        if (File.Exists(Receipt(dir))) // it all came last time, and putting it in place went wrong
+        {
+            if (before != null) await before();
+            return Parse(await File.ReadAllBytesAsync(Receipt(dir)));
+        }
         Directory.CreateDirectory(dir);
         var id = Convert.ToHexString(RandomNumberGenerator.GetBytes(16)).ToLowerInvariant();
         var (moved, tries) = (DateTime.UtcNow, 0);
+        async Task Ready()
+        {
+            if (before != null) await before();
+            (before, moved) = (null, DateTime.UtcNow); // once is enough, also after a drop
+        }
         while (true)
-            try { return await OnceAsync(code, new Hello(code.K, id, myName), dir, log, () => (moved, tries) = (DateTime.UtcNow, 1)); }
+            try { return await OnceAsync(code, new Hello(code.K, id, myName), dir, log, () => (moved, tries) = (DateTime.UtcNow, 1), have, Ready); }
             catch (Exception e) when (Dropped(e) || e is AuthenticationException)
             {
                 if (tries == 0 || DateTime.UtcNow - moved > (retryFor ?? TimeSpan.FromMinutes(10))) // never got through, or not any more
@@ -450,7 +562,9 @@ public sealed class WorldSend : IDisposable
         return first ?? throw new IOException("No answer.", why);
     }
 
-    static async Task<SharedWorld.Version> OnceAsync(CodeText code, Hello hello, string dir, IProgress<string> log, Action moved)
+    static SharedWorld.Version Parse(byte[] list) => SharedWorld.ParseVersion(list, JsonDocument.Parse(list).RootElement.GetProperty("id").GetString() ?? "");
+
+    static async Task<SharedWorld.Version> OnceAsync(CodeText code, Hello hello, string dir, IProgress<string> log, Action moved, IReadOnlyDictionary<string, WorldFiles.Seen>? have, Func<Task> ready)
     {
         await using var tls = await ConnectAsync(code);
         await WriteBlockAsync(tls, JsonSerializer.SerializeToUtf8Bytes(hello), default);
@@ -465,19 +579,19 @@ public sealed class WorldSend : IDisposable
             told = true;
         }
         SharedWorld.Version world;
-        try
-        {
-            var list = await ReadBlockAsync(tls, SharedWorld.MaxList, default);
-            world = SharedWorld.ParseVersion(list, JsonDocument.Parse(list).RootElement.GetProperty("id").GetString() ?? "");
-        }
+        var list = await ReadBlockAsync(tls, SharedWorld.MaxList, default);
+        try { world = Parse(list); }
         catch (Exception e) when (e is JsonException or KeyNotFoundException) { throw new InvalidOperationException("That PC sent a list HostPilot can't read. Nothing was changed."); }
         if (world.Mc != code.M || world.Type != code.T) throw new InvalidOperationException("That PC sent another world than the code names. Nothing was changed.");
+        if (world.Cracked && !code.C) throw new InvalidOperationException("This world's server lets TLauncher players in without a Minecraft account, and the code didn't say so. Nothing was changed.");
 
-        var want = world.Files.Values.DistinctBy(f => f.Hash).Where(f => !File.Exists(Path.Combine(dir, f.Hash))).ToList();
+        var changed = world.Files.Where(f => have?.GetValueOrDefault(f.Key)?.Hash != f.Value.Hash).Select(f => f.Value).ToList(); // the rest is here already
+        var want = changed.DistinctBy(f => f.Hash).Where(f => !File.Exists(Path.Combine(dir, f.Hash))).ToList();
         var total = want.Sum(f => f.Size);
         var room = new DriveInfo(Path.GetFullPath(dir)).AvailableFreeSpace;
-        if (room < total + world.Size + (1L << 30)) // the files, then the world made of them, then Minecraft
-            throw new InvalidOperationException($"This PC's drive has {room >> 30} GB free, and getting this world needs about {(total + world.Size >> 30) + 2} GB.");
+        var grown = changed.Sum(f => f.Size);
+        if (room < total + grown + (1L << 30)) // the files, then the world made of them, then Minecraft
+            throw new InvalidOperationException($"This PC's drive has {room >> 30} GB free, and getting this world needs about {(total + grown >> 30) + 2} GB.");
         await WriteBlockAsync(tls, JsonSerializer.SerializeToUtf8Bytes(want.Select(f => f.Hash)), default);
         long done = 0;
         var said = DateTime.UtcNow;
@@ -509,7 +623,15 @@ public sealed class WorldSend : IDisposable
             }
             Files.MoveOver(part, Path.Combine(dir, f.Hash));
         }
+        await ready();
         await SayAsync(tls, "done");
+        if (code.W == null) return world;
+
+        if (JsonSerializer.Deserialize<Answer>(await ReadBlockAsync(tls, 4096, default))?.State != "yours") throw new IOException("the friend's PC didn't give the turn");
+        await File.WriteAllBytesAsync(Receipt(dir) + ".part", list); // from here on the turn is this PC's, whatever happens next
+        Files.MoveOver(Receipt(dir) + ".part", Receipt(dir));
+        try { await SayAsync(tls, "got"); }
+        catch (Exception e) when (Dropped(e)) { } // the friend's PC gave it away already, and says so there
         return world;
     }
 }
