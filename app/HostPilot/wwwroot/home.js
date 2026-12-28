@@ -14,7 +14,7 @@ function todo(servers) {
   for (const s of servers) {
     if (s.state === 'crashed') out.push({ s, icon: 'alert', bad: true, text: s.error || 'It stopped unexpectedly.', tab: 'overview', label: 'See what happened' });
     for (const a of s.asks || []) out.push({ s, icon: 'user', text: `${a.name} would like to join.`, tab: 'friends', label: 'Answer' });
-    if (s.sending?.state === 'asking') out.push({ s, icon: 'link', text: `${s.sending.who || 'A friend'} wants to get this world.`, tab: 'world', label: 'Answer' });
+    if (s.sending?.state === 'asking') out.push({ s, icon: 'link', text: s.sending.turns ? `${s.sending.who || 'A friend'} wants to host this world next.` : `${s.sending.who || 'A friend'} wants to get this world.`, tab: 'world', label: 'Answer' });
     if (s.shared && !s.shared.busy && (s.shared.conflict || s.shared.problem)) out.push({ s, icon: 'community', text: s.shared.problem || 'The shared world was played in two places.', tab: 'world', label: 'Sort it out' });
     if (s.needs) out.push({ s, icon: 'download', text: s.needs.why, tab: 'overview', label: 'Have a look' });
   }
@@ -22,7 +22,7 @@ function todo(servers) {
 }
 
 /** What to know about a server that's off. */
-const Note = ({ s }) => s.state === 'crashed' ? 'Stopped unexpectedly' : s.state === 'sleeping' ? 'Starts by itself when a friend joins' : s.takesRam === false ? 'Not running' : `Uses up to ${fmtGb(s.ramLimitMb)} when it runs`;
+const Note = ({ s }) => s.state === 'crashed' ? 'Stopped unexpectedly' : s.turn?.mine === false ? `It's ${s.turn.friend}'s turn to host it` : s.state === 'sleeping' ? 'Starts by itself when a friend joins' : s.takesRam === false ? 'Not running' : `Uses up to ${fmtGb(s.ramLimitMb)} when it runs`;
 
 /** Who is on, as small faces; the names are in the tooltip and read out. */
 const Faces = ({ names }) => names.length > 0 && html`<span class="faces" role="img" aria-label=${names.join(', ')} title=${names.join(', ')} translate="no">

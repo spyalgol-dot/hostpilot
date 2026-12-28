@@ -2,8 +2,12 @@
 
 Goal: make HostPilot the best way to play with friends. "Your world, your friends, your story."
 
-Step 1 (fix the basics and save this plan) is done with the pull request that added this file. The other steps follow in
-this order.
+## Where it stands
+
+- **Built:** steps 1 to 5 and 9 to 12, and from step 13 passing the host to a friend's PC. For 11 and 12, the parts their
+  pull requests name.
+- **Waitlisted, until the owner picks one:** step 6 (living island), step 7 (story extras), step 8 (share the fun) and the
+  rest of step 13 (player page, game night button, seasons, welcome tour).
 
 ## How we work
 

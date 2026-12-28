@@ -184,7 +184,7 @@ function ServerPage({ server, tab, setTab, system, live, hist, chat, pcmds, unre
         <a class="btn" href=${server.needs.url} target="_blank" rel="noopener">Get ${server.needs.name}</a></div>`}
       ${server.error && server.error !== server.needs?.why && html`<div class="alert"><${Icon} name="alert" size=${17} /><span class="grow">${server.error}</span>${server.state === 'crashed' && tab !== 'console' && html`<button class="btn" onClick=${() => setTab('console')}>Console</button>`}</div>`}
       ${server.asks?.length > 0 && html`<${JoinAsks} server=${server} />`}
-      ${(server.shared || server.sending?.state === 'asking') && html`<${SharedAlert} server=${server} goto=${setTab} />`}
+      ${(server.shared || server.turn?.mine === false || server.sending?.state === 'asking') && html`<${SharedAlert} server=${server} goto=${setTab} />`}
       ${server.state === 'crashed' && html`<${CrashBox} server=${server} onJob=${onJob} />`}
     </div>
     <${PageGuard}>

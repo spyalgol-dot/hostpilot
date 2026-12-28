@@ -9,7 +9,7 @@ namespace HostPilot;
 /// <summary>Shared worlds: one world that several friends host in turn, each on their own PC.</summary>
 public static class SharedApi
 {
-    sealed record ShareRequest(string? MyName, string? Folder, string? Endpoint, string? Bucket, string? KeyId, string? Secret);
+    sealed record ShareRequest(string? MyName, string? Folder, string? Endpoint, string? Bucket, string? KeyId, string? Secret, bool Turns = false);
     sealed record WhichRequest(string Which);
     sealed record AnswerRequest(bool Yes);
     sealed record AllowRequest(string Allow);
@@ -82,7 +82,7 @@ public static class SharedApi
             var s = mgr.Get(id);
             return Ok(mgr.RunJob($"Send {s.Config.Name}'s world to a friend", async log =>
             {
-                await WorldSend.StartAsync(s, r.MyName, log);
+                await WorldSend.StartAsync(s, r.MyName, log, r.Turns);
                 return s.Id;
             }));
         }));
@@ -96,6 +96,16 @@ public static class SharedApi
             mgr.Get(id).Sending?.Dispose();
             return Ok(null);
         }));
+        one.MapPost("/turn/take", (string id) => Try(() =>
+        {
+            WorldSend.TakeBack(mgr.Get(id));
+            return Ok(null);
+        }));
+        one.MapDelete("/turn", (string id) => Try(() =>
+        {
+            WorldSend.StopTurns(mgr.Get(id));
+            return Ok(null);
+        }));
 
         // Names and places to fill the forms with.
         app.MapGet("/api/shared", () => Try(async () => Results.Ok(new
@@ -103,7 +113,7 @@ public static class SharedApi
             MyName = SharedWorld.MyName ?? "",
             Places = (await OtherPlaces.FindAsync()).Where(p => p.Kind == "cloud"),
         })));
-        app.MapPost("/api/shared/look", (LookRequest r, CancellationToken ct) => Try(async () => Results.Ok(await SharedWorld.LookAsync(r.Folder, r.Code, ct))));
+        app.MapPost("/api/shared/look", (LookRequest r, CancellationToken ct) => Try(async () => Results.Ok(WorldSend.IsCode(r.Code) ? [WorldSend.Look(r.Code!, mgr)] : await SharedWorld.LookAsync(r.Folder, r.Code, ct))));
         app.MapPost("/api/shared/join", (SharedWorld.JoinRequest r) => Try(() =>
             Ok(mgr.RunJob("Get a shared world", log => SharedWorld.JoinAsync(mgr, r, log)!))));
     }

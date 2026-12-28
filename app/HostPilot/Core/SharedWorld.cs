@@ -887,7 +887,15 @@ public sealed partial class SharedWorld
         await s.Shared.SendNowAsync(log, alone: true); // if this fails the server stays linked, and the host can press Send again
     }
 
-    public sealed record Found(string? Folder, string? Code, string Name, string By, DateTime At, string Mc, string Type, bool Cracked, long Size, int Mods, bool Copy = false);
+    public sealed record Found(string? Folder, string? Code, string Name, string By, DateTime At, string Mc, string Type, bool Cracked, long Size, int Mods, bool Copy = false)
+    {
+        /// <summary>Straight from a friend's PC, and the turn to host comes with it (see <see cref="WorldTurn"/>).</summary>
+        public bool Turns { get; init; }
+        /// <summary>The server on this PC that has this world already, and gets it back.</summary>
+        public string? Here { get; init; }
+        /// <summary>This PC may have played on too, so taking the friend's world has to be asked first.</summary>
+        public bool Both { get; init; }
+    }
 
     /// <summary>The shared worlds in a folder, the one an invite code opens, or with neither every one in this PC's cloud folders.</summary>
     public static async Task<List<Found>> LookAsync(string? folder, string? code, CancellationToken ct = default)
@@ -926,7 +934,7 @@ public sealed partial class SharedWorld
         return new Found(folder, code, Clean(name, 60) is { Length: > 0 } n ? n : "Shared world", v.By, v.At, v.Mc, v.Type, v.Cracked, v.Size, v.Mods.Count);
     }
 
-    public sealed record JoinRequest(string? Folder, string? Code, string? MyName, int RamMb, int Port, bool AllowCracked, bool AcceptEula);
+    public sealed record JoinRequest(string? Folder, string? Code, string? MyName, int RamMb, int Port, bool AllowCracked, bool AcceptEula, bool Replace = false);
 
     /// <summary>Makes a server on this PC for a shared world: the same type and version, the mods from Modrinth, then the world.</summary>
     public static async Task<string> JoinAsync(ServerManager mgr, JoinRequest r, IProgress<string> log)

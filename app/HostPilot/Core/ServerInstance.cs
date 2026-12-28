@@ -33,6 +33,17 @@ public sealed partial class ServerInstance
     public SharedWorld? Shared { get; internal set; }
     /// <summary>Set while this server's world can be sent straight to a friend.</summary>
     public WorldSend? Sending { get; internal set; }
+    /// <summary>Whose turn it is, for a world that goes back and forth with a friend; null for most servers.</summary>
+    public WorldTurn? Turn { get; private set; }
+
+    /// <summary>On disk first: a PC that's switched off right after still knows whose turn it is.</summary>
+    internal void SetTurn(WorldTurn? turn)
+    {
+        WorldTurn.Save(Dir, turn);
+        if (Error != null && Error == Turn?.NotNow) Error = null; // it was about the turn before
+        Turn = turn;
+        Push();
+    }
     public long RamMb { get; private set; }
 
     readonly Hub _hub;
@@ -67,6 +78,7 @@ public sealed partial class ServerInstance
         try { Recover(); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidOperationException) { Error = e.Message; } // tried again before it starts
         Shared = SharedWorld.Load(this);
+        Turn = WorldTurn.Load(dir);
         Asks = new JoinAsks(this);
         Scripts = new ScriptHost(this);
         Scripts.LoadAll();
@@ -176,6 +188,7 @@ public sealed partial class ServerInstance
         return new
         {
             Id, ConfigAt = Volatile.Read(ref _configAt), Shared = Shared is { } w ? new { w.Name, w.Busy, w.Problem, w.Ask, w.Conflict, w.Hosting } : null, Sending = Sending?.Now,
+            Turn = Turn is { } turn ? new { turn.Mine, turn.Friend, Since = Unix(turn.Since), turn.Taken } : null,
             Config.Name, Config.McVersion, Config.Loader, Config.LoaderVersion, RamLimitMb = IsMinecraft || Game.TakesRam || Game.Id == Games.Lobby ? Config.RamMb : 0, TakesRam = Game.TakesRam, NoPassword = Game.NoPassword, CanUpdate = !IsMinecraft && Game.CanUpdate,
             Game = Game.Id, GameName = Game.Name, TakesCommands, SteamAppId = Game.SteamAppId,
             Ports = Ports.Select(x => new { x.port, x.proto, x.what }),
@@ -311,6 +324,7 @@ public sealed partial class ServerInstance
             }
             if (Files.IsLocked(Path.Combine(WorldDir, "session.lock")))
                 throw new InvalidOperationException("The world is already open in another program (Auto-MCS?). Stop it there first.");
+            if (Turn is { Mine: false } turn) throw new InvalidOperationException(turn.NotNow);
             if (Shared is { } shared)
             {
                 await shared.BeforeStartAsync();
