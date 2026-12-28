@@ -11,6 +11,8 @@ namespace HostPilot.Core;
 public sealed record LevelDat(string? Name, string? McVersion, bool Snapshot, string[] Brands, bool Bedrock)
 {
     static readonly LevelDat Nothing = new(null, null, false, [], false);
+    /// <summary>Where new players start, when the file says so.</summary>
+    public (int x, int y, int z)? Spawn { get; private init; }
     const int MaxBytes = 64 << 20, MaxDepth = 64;
 
     public static LevelDat Read(string worldDir)
@@ -35,7 +37,8 @@ public sealed record LevelDat(string? Name, string? McVersion, bool Snapshot, st
             r.Text();
             r.Compound("", 0);
             return new(r.Texts.GetValueOrDefault("/Data/LevelName"), r.Texts.GetValueOrDefault("/Data/Version/Name"),
-                r.Bytes.GetValueOrDefault("/Data/Version/Snapshot") != 0, r.Brands.ToArray(), false);
+                r.Bytes.GetValueOrDefault("/Data/Version/Snapshot") != 0, r.Brands.ToArray(), false)
+            { Spawn = r.Spawn is [{ } x, { } y, { } z] ? (x, y, z) : null };
         }
         catch (Exception e) when (e is IOException or InvalidDataException or UnauthorizedAccessException) { return Nothing; }
     }
@@ -47,6 +50,7 @@ public sealed record LevelDat(string? Name, string? McVersion, bool Snapshot, st
         public readonly Dictionary<string, string> Texts = [];
         public readonly Dictionary<string, byte> Bytes = [];
         public readonly List<string> Brands = [];
+        public readonly int?[] Spawn = [null, null, null];
 
         ReadOnlySpan<byte> Take(int n)
         {
@@ -78,7 +82,10 @@ public sealed record LevelDat(string? Name, string? McVersion, bool Snapshot, st
             {
                 case 1: { var b = Byte(); if (path == "/Data/Version/Snapshot") Bytes[path] = b; break; }
                 case 2: Skip(2); break;
-                case 3 or 5: Skip(4); break;
+                case 3 or 5:
+                    var number = Int();
+                    if (type == 3 && path is "/Data/SpawnX" or "/Data/SpawnY" or "/Data/SpawnZ") Spawn[path[^1] - 'X'] = number;
+                    break;
                 case 4 or 6: Skip(8); break;
                 case 7: Skip(Int()); break;
                 case 8:
@@ -95,7 +102,11 @@ public sealed record LevelDat(string? Name, string? McVersion, bool Snapshot, st
                     break;
                 }
                 case 10: Compound(path, depth); break;
-                case 11: Skip(4L * Int()); break;
+                case 11:
+                    var ints = Int();
+                    if (path == "/Data/spawn/pos" && ints == 3) for (var i = 0; i < 3; i++) Spawn[i] = Int(); // since 1.21.9
+                    else Skip(4L * ints);
+                    break;
                 case 12: Skip(8L * Int()); break;
                 default: throw new InvalidDataException();
             }

@@ -119,10 +119,7 @@ gamerule {0} {1}
 (?:make it|set (?:the )?time(?: to)?) (day|noon|night|midnight)(?:time)?
 (?:say|announce|broadcast|tell (?:everyone|everybody|all players|the players))(?: that)?:? (.+)
 (?:install|add|get|download)(?: me)?(?: the)? (.+?) (?:mod|plugin)
-Offer to do something on the user's server. Only when the user asks for it to be done, never for a question. The user confirms it first.
 What to do
-For setting: one of {0}. For kick and whitelist_add: the player. For add: the mod or plugin.
-For setting: the new value (on or off, a number, or a word). memory: like 6 GB. sleep_after: minutes. backup_every: hours. restart_daily: like 05:00. say: the message. weather: clear, rain or thunder. time: day, noon, night or midnight.
 HostPilot backups
 SELECT b.time, u.user, w.world, b.x, b.y, b.z, CASE WHEN b.action = 3 THEN e.entity ELSE m.material END, b.action, b.rolled_back, 1 FROM co_block b LEFT JOIN co_user u ON u.id = b.user LEFT JOIN co_world w ON w.id = b.wid LEFT JOIN co_material_map m ON m.id = b.type LEFT JOIN co_entity_map e ON e.id = b.type WHERE b.time >= ?1 AND b.action IN (0, 1, 3) ORDER BY b.rowid DESC LIMIT ?2
 SELECT c.time, u.user, w.world, c.x, c.y, c.z, m.material, c.action, c.rolled_back, c.amount FROM co_container c LEFT JOIN co_user u ON u.id = c.user LEFT JOIN co_world w ON w.id = c.wid LEFT JOIN co_material_map m ON m.id = c.type WHERE c.time >= ?1 AND c.action IN (0, 1) ORDER BY c.rowid DESC LIMIT ?2
@@ -379,3 +376,39 @@ Into Fire
 Acquire Hardware
 Ice Bucket Challenge
 Isn't It Iron Pick
+the a an my our your this that these of for on in to at is are it i we me do and or
+page setting settings option options screen section tab button menu server servers thing things setup work works
+the spawn
+world spawn
+the world spawn
+all players
+spreadplayers {0} {1} 0 1 false {2}
+(?:(?:set|change|switch)(?: (?:the|my))? theme(?: to)?|use(?: the)?|switch to(?: the)?|turn on|go) (.+?)(?: (theme|mode))?
+(?:(?:run|send|type|do|use)(?: the)?(?: command)?:? ?)?(/.+)
+(?:run|send|type)(?: the)? command:? (.+)
+Offer to do something on the user's server. Only when the user asks for it to be done, never for a question. The user confirms it first. For several things, call it once for each, in order.
+For setting: one of {0}. For kick, whitelist_add, give and teleport: the player. For add: the mod or plugin.
+For setting: the new value (on or off, a number, or a word). memory: like 6 GB. sleep_after: minutes. backup_every: hours. restart_daily: like 05:00. say: the message. weather: clear, rain or thunder. time: day, noon, night or midnight. give: how many and what, like 16 torch. teleport: another player, or spawn. theme: its name. command: one Minecraft console command, only when nothing else on the list fits.
+max maximum player limit slots
+peaceful easy normal hard
+gamemode survival creative adventure
+pvp fighting
+one life
+fly flying kick
+spawn protection
+server number
+rubber banding elytra boats speed
+fast movement
+rename server called
+motd description
+icon image logo
+icon picture
+ram gb
+render chunks far
+restart automatically
+idle empty
+sleep nobody
+operator log
+hide owners
+jvm flags
+java arguments

@@ -4,7 +4,8 @@ import { loadPc } from './pc.js';
 import { Icon } from './icons.js';
 import { Asker, THEMES, setTheme, getTheme, mayLeave, readingTime, say, unsay, useNotes } from './ui.js';
 import { inOrder } from './order.js';
-import { SECTIONS, STATE_TEXT, PageGuard, PageHead, RamSlider, isMc, isUp, openSection } from './lib.js';
+import { SECTIONS, STATE_TEXT, PageGuard, PageHead, RamSlider, isMc, isUp, openBackup, openSection } from './lib.js';
+import { SPOTS } from './chaos.js';
 import { addLines, startOver } from './live.js';
 import { page as part } from './page.js';
 import { PAGES, ServerHead, Side, act, navFor, pagesOf, useUpdate } from './shell.js';
@@ -336,18 +337,19 @@ function App() {
         ...(isUp(server) ? [{ label: `Restart ${server.name}`, icon: 'restart', run: () => act(server, 'restart') },
           { label: `Stop ${server.name}`, icon: 'stop', run: () => act(server, 'stop'), keywords: 'off shut down' }] : []),
         ...(isMc(server) || server.canBackup ? [{ label: `Back up ${server.name} now`, icon: 'backup', run: () => api('POST', `/servers/${server.id}/backups`).then(watchJob).catch(e => say(e.message, 'error')), keywords: 'save copy' }] : []),
-        { label: `Invite a friend to ${server.name}`, icon: 'user', run: () => invite(server.id), keywords: 'share join address link page' },
-        ...navFor(server).flatMap(([group, items]) => items.map(([k, label, icon, text]) => ({ label, hint: server.name, icon, run: () => setTab(k), keywords: `open ${group} ${text}` }))),
-        ...(isMc(server) ? SECTIONS.map(([k, label, icon]) => ({ label: `Settings: ${label}`, hint: server.name, icon, keywords: 'change option', run: async () => { if (await setTab('settings')) openSection(k); } })) : []),
+        { label: `Invite a friend to ${server.name}`, icon: 'user', opens: true, run: () => invite(server.id), keywords: 'share join address link page' },
+        ...navFor(server).flatMap(([group, items]) => items.map(([k, label, icon, text]) => ({ label, hint: server.name, icon, opens: true, run: () => setTab(k), keywords: `open ${group} ${text}` }))),
+        ...(isMc(server) ? SECTIONS.map(([k, label, icon]) => ({ label: `Settings: ${label}`, hint: server.name, icon, opens: true, keywords: 'change option', run: async () => { if (await setTab('settings')) openSection(k); } })) : []),
+        ...SPOTS[isMc(server) ? 'minecraft' : 'other'].map(([label, keywords, section, row]) => ({ label, hint: `Settings, ${server.name}`, icon: 'settings', opens: true, keywords, run: async () => { if (await setTab('settings')) openSection(section, row); } })),
       ] : []),
       ...servers.filter(x => x.id !== server?.id).map(x => ({ label: x.name, hint: x.twin ? `${STATE_TEXT[x.state] || x.state} · ${x.id}` : `${STATE_TEXT[x.state] || x.state} · server`, icon: 'arrow', run: () => openServer(x.id), keywords: 'switch go server open' })),
-      { label: 'New server', icon: 'plus', run: () => open('new'), keywords: 'create make modpack custom game' },
-      { label: 'Move a server in', icon: 'download', run: () => open('import'), keywords: 'import transfer migrate aternos realms host auto-mcs world backup zip' },
-      { label: "Get a friend's world", icon: 'community', run: () => open('shared'), keywords: 'shared world host join code sync drive' },
+      { label: 'New server', icon: 'plus', opens: true, run: () => open('new'), keywords: 'create make modpack custom game' },
+      { label: 'Move a server in', icon: 'download', opens: true, run: () => open('import'), keywords: 'import transfer migrate aternos realms host auto-mcs world backup zip' },
+      { label: "Get a friend's world", icon: 'community', opens: true, run: () => open('shared'), keywords: 'shared world host join code sync drive' },
       { label: 'Ask the assistant', icon: 'sparkle', run: () => open('assist'), keywords: 'help ai question how why fix chat' },
-      ...PAGES.map(([k, label, icon]) => ({ label, icon, run: () => toPage(k), keywords: { home: 'servers all start', people: 'mobile remote access admin moderator role share qr', bot: 'ai player',
+      ...PAGES.map(([k, label, icon]) => ({ label, icon, opens: true, run: () => toPage(k), keywords: { home: 'servers all start', people: 'mobile remote access admin moderator role share qr', bot: 'ai player',
         setup: 'install free ai ollama bot tailscale java steamcmd missing', look: 'theme colour color dark light', about: 'version upgrade' }[k] })),
-      { label: 'Report a problem', icon: 'chat', run: () => open('report'), keywords: 'bug error broken feedback github log' },
+      { label: 'Report a problem', icon: 'chat', opens: true, run: () => open('report'), keywords: 'bug error broken feedback github log' },
       { label: 'Check for updates', icon: 'download', run: () => { toPage('about'); update.check(true); }, keywords: 'version upgrade' },
       ...THEMES.filter(t => t.id !== getTheme()).map(t => ({ label: `Theme: ${t.name}`, hint: t.note, icon: 'palette',
         run: () => setTheme(t.id), keywords: `colour color look appearance ${t.dark == null ? 'dark light windows system automatic follow' : t.dark ? 'dark' : 'light'}` })),
@@ -378,7 +380,8 @@ function App() {
     ${dialog?.what === 'invite' && talk && html`<${InviteDialog} server=${talk} onJob=${watchJob} onClose=${close} />`}
     ${dialog?.what === 'report' && html`<${ReportDialog} server=${server} onClose=${close} />`}
     ${palette && html`<${Palette} commands=${commands()} onClose=${() => setPalette(false)} />`}
-    ${assist && html`<${Assistant} server=${server} about=${assist.about} onJob=${watchJob} onClose=${() => setAssist(null)} onSetup=${toSetup} />`}
+    ${assist && html`<${Assistant} server=${server} about=${assist.about} places=${() => commands().filter(c => c.opens)}
+      onBackup=${async file => { if (await setTab('backups') && file) openBackup(file); }} onJob=${watchJob} onClose=${() => setAssist(null)} onSetup=${toSetup} />`}
     <${Corner} jobs=${state.jobs} dispatch=${dispatch} />
     <${Asker} />`;
 }

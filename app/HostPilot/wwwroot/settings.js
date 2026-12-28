@@ -193,8 +193,11 @@ function Sections({ names, parts, bar }) {
   const list = names.filter(([id]) => has(id));
   const [at, setAt] = useState(list[0][0]);
   const [q, setQ] = useState('');
+  const [mark, setMark] = useState(''); // the row someone asked for, until they go elsewhere
+  const box = useRef();
+  useEffect(() => { if (mark) box.current?.querySelector('.set-mark')?.scrollIntoView({ block: 'center' }); }, [mark]);
   useEffect(() => {
-    const go = () => { if (want.section) { setAt(want.section); setQ(''); want.section = ''; } };
+    const go = () => { if (want.section) { setAt(want.section); setQ(''); setMark(want.row); want.section = want.row = ''; } };
     go();
     addEventListener('hp-section', go);
     return () => removeEventListener('hp-section', go);
@@ -206,15 +209,16 @@ function Sections({ names, parts, bar }) {
     const p = parts.find(x => x.id === id), all = !words.length || fits(label);
     return { id, label, icon, note: p.note, foot: p.foot, rows: (p.rows || []).filter(([t]) => all || fits(`${label} ${t}`)), cards: (p.cards || []).filter(([t]) => all || t === '*' || fits(`${label} ${t}`)) };
   }).filter(s => s.rows.length || s.cards.length);
-  return html`<div class="settings">
+  const marked = mark && !words.length ? parts.find(p => p.id === now)?.rows?.find(([t]) => t.toLowerCase().includes(mark)) : null;
+  return html`<div class="settings" ref=${box}>
     <div class="set-top">
       <div class="subtabs" role="group" aria-label="Sections">${list.map(([id, label]) => html`<button key=${id} class=${`subtab ${!words.length && id === now ? 'on' : ''}`} aria-pressed=${!words.length && id === now}
-        onClick=${() => { setAt(id); setQ(''); }}>${label}</button>`)}</div>
+        onClick=${() => { setAt(id); setQ(''); setMark(''); }}>${label}</button>`)}</div>
       <label class="find"><${Icon} name="search" size=${15} /><input type="search" placeholder="Find a setting" aria-label="Find a setting" value=${q} onInput=${e => setQ(e.target.value)} /></label>
     </div>
     ${shown.map(s => html`<div class="set-section" key=${s.id}>
       ${s.rows.length > 0 && html`<section class="card"><h3><${Icon} name=${s.icon} /> ${s.label}</h3>
-        ${s.note && html`<p class="sub">${s.note}</p>`}<div class="set-rows">${s.rows.map(([, row]) => row)}</div>${s.foot}</section>`}
+        ${s.note && html`<p class="sub">${s.note}</p>`}<div class="set-rows">${s.rows.map(r => r === marked ? html`<div class="set-mark" key="mark">${r[1]}</div>` : r[1])}</div>${s.foot}</section>`}
       ${s.cards.map(([, card]) => typeof card === 'function' ? card(words.length ? q : '') : card)}</div>`)}
     ${words.length > 0 && !shown.some(s => s.rows.length || s.cards.some(([t]) => t !== '*')) && html`<p class="sub set-none">No setting is called that. Try another word, like "memory" or "seed".</p>`}
     ${bar}

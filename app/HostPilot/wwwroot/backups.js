@@ -1,6 +1,7 @@
-import { html, useState, useEffect, locale, dec } from './words.js';
+import { html, useState, useEffect, useRef, locale, dec } from './words.js';
 import { api } from './api.js';
 import { openResult } from './pc.js';
+import { want } from './lib.js';
 import { Backdrop, ask } from './ui.js';
 
 /** Where a backup is, when second copies are on (or a copy outlived the backup on this PC). */
@@ -107,12 +108,25 @@ export function BackupList({ server, backups, config, stopped, minecraft, job })
   const [open, setOpen] = useState(null);
   const [dialog, setDialog] = useState(null);
   const [all, setAll] = useState(false);
+  const [mark, setMark] = useState(''); // the one someone asked the assistant for
+  const box = useRef();
+  useEffect(() => {
+    const go = () => { if (want.backup) { setMark(want.backup); want.backup = ''; } };
+    go();
+    addEventListener('hp-section', go);
+    return () => removeEventListener('hp-section', go);
+  }, []);
+  useEffect(() => {
+    const i = mark && backups ? backups.findIndex(b => b.file === mark) : -1;
+    if (i >= 10 && !all) setAll(true);
+    else if (i >= 0) box.current?.scrollIntoView({ block: 'center' });
+  }, [mark, backups, all]);
   const at = b => `/servers/${server.id}/backups/${encodeURIComponent(b.file)}`;
   const what = minecraft ? 'The world, mods and configs go back to then. The current state is backed up first.' : 'The save goes back to then. The current save is backed up first.';
   if (!backups) return null;
   return html`
     ${backups.length === 0 && html`<p class="sub">No backups yet.</p>`}
-    ${backups.slice(0, all ? undefined : 10).map(b => html`<div class="list-item wrap" key=${b.file}>
+    ${backups.slice(0, all ? undefined : 10).map(b => html`<div class=${`list-item wrap ${b.file === mark ? 'marked' : ''}`} key=${b.file} ref=${b.file === mark ? box : null}>
       <div class="grow"><b>${when(b)}</b> ${b.locked && html`<span class="badge">locked</span>`} ${b.problem ? html`<span class="badge warn">has a problem</span>` : b.tested && html`<span class="badge ok">tested</span>`}
         <div class="sub">${why(b)} · ${fmtSize(b.size)}${whereIs(b, config.backupCopyTo)}</div>
         ${b.problem && html`<div class="sub warn-text">${b.problem}</div>`}</div>

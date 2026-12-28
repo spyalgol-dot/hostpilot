@@ -12,7 +12,17 @@ public static class Assistant
 {
     public sealed record Message(string Role, string Content);
     /// <summary>What the assistant says, and what it offers to do about it.</summary>
-    public sealed record Answer(string Reply, AssistantActions.Offer? Offer = null);
+    public sealed record Answer(string Reply, AssistantActions.Offer? Offer = null)
+    {
+        /// <summary>Several things, one yes.</summary>
+        public List<AssistantActions.Offer>? Plan { get; init; }
+        /// <summary>The offer comes from the user's own plain words, not from the AI.</summary>
+        public bool Own { get; init; }
+        /// <summary>The reply is HostPilot's own sentence, so the panel may translate it.</summary>
+        public bool Fixed { get; init; }
+        /// <summary>Already done, because the host always allows it.</summary>
+        public AssistantActions.Done? Done { get; init; }
+    }
     sealed class Saved { public string? Model { get; set; } }
 
     static string SettingsFile => Path.Combine(Paths.Root, "assistant.json");
@@ -51,7 +61,7 @@ public static class Assistant
         """;
 
     /// <summary>Asks the local AI; server (optional) adds that server's settings and recent console, crash adds its latest crash report.</summary>
-    public static async Task<Answer> AskAsync(List<Message> messages, ServerInstance? server, bool crash, CancellationToken ct = default)
+    public static async Task<Answer> AskAsync(List<Message> messages, ServerInstance? server, bool crash, CancellationToken ct = default, string? theme = null)
     {
         var talk = (messages ?? []).Where(m => m.Role is "user" or "assistant" && !string.IsNullOrWhiteSpace(m.Content))
             .TakeLast(12).Select(m => new Message(m.Role, m.Content.Length > 2000 ? m.Content[..2000] : m.Content)).ToList();
@@ -59,7 +69,9 @@ public static class Assistant
 
         // "Restart the server" needs no AI: instant, and it works before one is set up.
         var asked = talk[^1].Content;
-        if (server != null && AssistantActions.FromWords(asked, server.Config.Name) is { } act) return await OfferAsync(server, act, ct);
+        if (server != null && AssistantActions.PlanFromWords(asked, server) is { } acts) return await OfferAsync(server, acts, ct) with { Own = true };
+        if (AssistantActions.FromWords(asked, server?.Config.Name) is { } act && (server != null || act.Do == "theme"))
+            return await OfferAsync(server, [act.Do == "theme" ? act with { Name = theme } : act], ct) with { Own = true };
 
         var model = await ReadyAsync();
         var msgs = new JsonArray { new JsonObject { ["role"] = "system", ["content"] = Guide + (server == null ? "" : "\n\n" + Context(server, crash)) } };
@@ -89,10 +101,10 @@ public static class Assistant
                     throw new InvalidOperationException($"The AI couldn't answer: {(string?)reply?["error"] ?? res.ReasonPhrase}.");
                 }
                 var said = ((string?)reply?["message"]?["content"])?.Trim() ?? "";
-                if (!plain && AssistantActions.FromAi(reply?["message"]) is { } picked)
+                if (!plain && AssistantActions.AllFromAi(reply?["message"]) is { Count: > 0 } picked)
                 {
-                    var offer = await OfferAsync(server!, picked, ct);
-                    return said.Length > 0 ? offer with { Reply = said } : offer;
+                    var offer = await OfferAsync(server!, [.. picked.Select(p => p.Do == "theme" ? p with { Name = theme } : p)], ct);
+                    return said.Length > 0 && (offer.Offer ?? (object?)offer.Plan) != null ? offer with { Reply = said, Fixed = false } : offer;
                 }
                 if (said.Length > 0) return new(said);
                 if (plain) return new("I don't have an answer for that.");
@@ -140,12 +152,16 @@ public static class Assistant
         finally { OneAtATime.Release(); }
     }
 
-    /// <summary>The offer in words, or why it can't be done as the answer.</summary>
-    static async Task<Answer> OfferAsync(ServerInstance s, AssistantActions.Act act, CancellationToken ct)
+    /// <summary>The offer in words, or why it can't be done as the answer. Something that changes many blocks comes as a plan, with a backup first.</summary>
+    static async Task<Answer> OfferAsync(ServerInstance? s, List<AssistantActions.Act> acts, CancellationToken ct)
     {
-        try { return new("I can do that. Shall I?", await AssistantActions.OfferAsync(s, act, ct)); }
-        catch (InvalidOperationException e) { return new(e.Message); }
-        catch (HttpRequestException) { return new("I can't reach Modrinth right now. Is this PC online?"); }
+        try
+        {
+            if (acts.Count == 1 && await AssistantActions.OfferAsync(s, acts[0], ct) is { Big: false } one) return new("I can do that. Shall I?", one) { Fixed = true };
+            return new("Here's the plan. Shall I?") { Plan = await Chaos.PlanAsync(s!, acts, ct), Fixed = true };
+        }
+        catch (InvalidOperationException e) { return new(e.Message) { Fixed = true }; }
+        catch (HttpRequestException) { return new("I can't reach Modrinth right now. Is this PC online?") { Fixed = true }; }
     }
 
     /// <summary>What the AI is told about the server: its settings, the last console lines, and the latest crash report if asked.</summary>

@@ -111,8 +111,10 @@ export function health(perf) {
 }
 
 /** What the next page opens on, forgotten once used: a section of the settings, or the player who gets items. */
-export const want = { section: '', give: '' };
-export const openSection = id => { want.section = id; dispatchEvent(new CustomEvent('hp-section')); };
+/** What the next page should open with: a settings section and the row to point at, a player to give to, a backup. */
+export const want = { section: '', row: '', give: '', backup: '' };
+export const openBackup = file => { want.backup = file; dispatchEvent(new CustomEvent('hp-section')); };
+export const openSection = (id, row = '') => { want.section = id; want.row = row; dispatchEvent(new CustomEvent('hp-section')); };
 export const SECTIONS = [
   ['play', 'Gameplay', 'players'], ['look', 'Name and look', 'image'], ['speed', 'Performance', 'cpu'], ['rules', 'Game rules', 'book'],
   ['privacy', 'Privacy', 'lock'], ['discord', 'Discord', 'chat'], ['version', 'Version and copies', 'copy'], ['advanced', 'Advanced', 'code'], ['remove', 'Delete', 'trash'],
