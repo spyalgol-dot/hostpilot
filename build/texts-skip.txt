@@ -109,6 +109,7 @@ gamerule {0} {1}
 (?:start|boot|launch|turn on|open)(?: up)?{0}(?: up| on| again)?(?: now)?
 (?:stop|shut down|shutdown|turn off|close)(?: down)?{0}(?: down| off)?(?: now)?
 (?:restart|reboot){0}(?: now)?
+(?:let'?s )?(start|begin|launch|play|run|stop|end|cancel) (?:(?:a|an|the|our|some|another) )?(?:(?:game|round) of )?(.+?)(?: (?:game|round))?(?: (?:now|again|please))?
 (?:(?:make|create|take|do)(?: me)? a |)back ?up{0}(?: world)?(?: (?:of|for){1}(?: world)?)?(?: now)?
 (?:make|set){0}(?: on| to)? (peaceful|easy|hard)(?: mode)?
 (?:turn|switch) (on|off) (?:the )?(.+)
@@ -387,8 +388,8 @@ spreadplayers {0} {1} 0 1 false {2}
 (?:(?:run|send|type|do|use)(?: the)?(?: command)?:? ?)?(/.+)
 (?:run|send|type)(?: the)? command:? (.+)
 Offer to do something on the user's server. Only when the user asks for it to be done, never for a question. The user confirms it first. For several things, call it once for each, in order.
-For setting: one of {0}. For kick, whitelist_add, give and teleport: the player. For add: the mod or plugin.
-For setting: the new value (on or off, a number, or a word). memory: like 6 GB. sleep_after: minutes. backup_every: hours. restart_daily: like 05:00. say: the message. weather: clear, rain or thunder. time: day, noon, night or midnight. give: how many and what, like 16 torch. teleport: another player, or spawn. theme: its name. command: one Minecraft console command, only when nothing else on the list fits.
+For setting: one of {0}. For kick, whitelist_add, give and teleport: the player. For add: the mod or plugin. For play: one of {1}.
+For setting: the new value (on or off, a number, or a word). memory: like 6 GB. sleep_after: minutes. backup_every: hours. restart_daily: like 05:00. say: the message. weather: clear, rain or thunder. time: day, noon, night or midnight. give: how many and what, like 16 torch. teleport: another player, or spawn. theme: its name. play: stop to end that game, else nothing. command: one Minecraft console command, only when nothing else on the list fits.
 max maximum player limit slots
 peaceful easy normal hard
 gamemode survival creative adventure

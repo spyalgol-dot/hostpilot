@@ -337,6 +337,7 @@ function App() {
         ...(isUp(server) ? [{ label: `Restart ${server.name}`, icon: 'restart', run: () => act(server, 'restart') },
           { label: `Stop ${server.name}`, icon: 'stop', run: () => act(server, 'stop'), keywords: 'off shut down' }] : []),
         ...(isMc(server) || server.canBackup ? [{ label: `Back up ${server.name} now`, icon: 'backup', run: () => api('POST', `/servers/${server.id}/backups`).then(watchJob).catch(e => say(e.message, 'error')), keywords: 'save copy' }] : []),
+        ...(isMc(server) ? [{ label: 'Start a game', hint: server.name, icon: 'play', opens: true, run: () => setTab('community'), keywords: 'fun play mayhem manhunt death swap item race secret roles vote night bounties quests trophies' }] : []),
         { label: `Invite a friend to ${server.name}`, icon: 'user', opens: true, run: () => invite(server.id), keywords: 'share join address link page' },
         ...navFor(server).flatMap(([group, items]) => items.map(([k, label, icon, text]) => ({ label, hint: server.name, icon, opens: true, run: () => setTab(k), keywords: `open ${group} ${text}` }))),
         ...(isMc(server) ? SECTIONS.map(([k, label, icon]) => ({ label: `Settings: ${label}`, hint: server.name, icon, opens: true, keywords: 'change option', run: async () => { if (await setTab('settings')) openSection(k); } })) : []),

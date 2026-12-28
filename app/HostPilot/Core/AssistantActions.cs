@@ -35,7 +35,7 @@ public static partial class AssistantActions
     }
 
     public static readonly string[] Names =
-        ["start", "stop", "restart", "backup", "setting", "memory", "sleep_after", "backup_every", "restart_daily", "say", "kick", "whitelist_add", "weather", "time", "add", "update_addons", "give", "teleport", "theme", "command"];
+        ["start", "stop", "restart", "backup", "setting", "memory", "sleep_after", "backup_every", "restart_daily", "say", "kick", "whitelist_add", "weather", "time", "add", "update_addons", "give", "teleport", "theme", "command", "play"];
 
     /// <summary>The panel's looks (wwwroot/ui.js).</summary>
     internal static readonly (string id, string name)[] Themes = [("auto", "Match my computer"), ("ember", "Ember"), ("obsidian", "Obsidian"), ("midnight", "Midnight"),
@@ -187,6 +187,16 @@ public static partial class AssistantActions
                 Minecraft(); Running();
                 var c = ChaosCommands.Check(value ?? act.Name);
                 return Make($"Run a command on {name}", c.Says, "Run it", null, c.Command) with { Command = c.Command, Big = c.Big };
+            }
+            case "play":
+            {
+                Minecraft(); Running();
+                var g = Fun.Find(act.Name) ?? throw No($"I can start these: {string.Join(", ", Fun.All.Where(x => x.Start != null).Select(x => Fun.Script(x).Title))}.");
+                var title = Fun.Script(g).Title;
+                if (value?.ToLowerInvariant() is "stop" or "off")
+                    return g.Stop == null ? throw No($"{title} has no stop, it ends by itself.") : Make($"Stop {title}", "The round ends for everyone.", "Stop", g.Id, "stop");
+                if (on == null && Fun.Not(s, g, true, s.Players.Count) is { } why) throw No(why);
+                return Make($"Start {title}", Fun.Script(g).Description, "Start", g.Id);
             }
             default: throw No("That isn't something I can do.");
         }
@@ -343,6 +353,10 @@ public static partial class AssistantActions
                     }
                 return new("Done.");
             }
+            case "play":
+                if (o!.Value == "stop") { await Fun.StopAsync(s, o.Name!); return new("Stopped."); }
+                await Fun.StartAsync(s, o.Name!);
+                return new($"{Fun.Script(Fun.Get(o.Name)).Title} is on. Have fun!");
             case "command":
             {
                 var said = Line(await s.SendAsync(o!.Value!), 300);
@@ -372,6 +386,7 @@ public static partial class AssistantActions
             case "setting":
                 var set = Settings.FirstOrDefault(x => x.Name == Plain(act.Name));
                 return set != null && Property(set, s.Props()) is { } p && s.Props().Get(p) is { Length: > 0 } now ? new("setting", set.Name, now) : null;
+            case "play": return act.Value == null && Fun.Find(act.Name) is { Stop: not null } game ? new("play", game.Id, "stop") : null;
             case "memory": return new("memory", null, N(s.Config.RamMb));
             case "sleep_after": return new("sleep_after", null, N(s.Config.SleepAfterMinutes));
             case "backup_every": return new("backup_every", null, N(s.Config.BackupEveryHours));
@@ -469,6 +484,9 @@ public static partial class AssistantActions
         if (M(@"(?:make it|set (?:the )?time(?: to)?) (day|noon|night|midnight)(?:time)?") is { Success: true } time) return new("time", Value: time.Groups[1].Value);
         if (Is($"update (?:all |everything|my |the |every )*(?:mods?|plugins?)?(?: on{it})?") && t != "update") return new("update_addons");
 
+        if (M(@"(?:let'?s )?(start|begin|launch|play|run|stop|end|cancel) (?:(?:a|an|the|our|some|another) )?(?:(?:game|round) of )?(.+?)(?: (?:game|round))?(?: (?:now|again|please))?") is { Success: true } game && Fun.Find(game.Groups[2].Value) is { } fun)
+            return new("play", fun.Id, game.Groups[1].Value is "stop" or "end" or "cancel" ? "stop" : null);
+
         // From here on the words themselves count, so they keep their capitals.
         Match O(string p) => Regex.Match(said, $"^(?:{p})$", RegexOptions.IgnoreCase);
         if (O(@"(?:say|announce|broadcast|tell (?:everyone|everybody|all players|the players))(?: that)?:? (.+)") is { Success: true } say) return new("say", Value: say.Groups[1].Value.Trim('"', '“', '”'));
@@ -540,12 +558,12 @@ public static partial class AssistantActions
                         ["name"] = new JsonObject
                         {
                             ["type"] = "string",
-                            ["description"] = $"For setting: one of {string.Join(", ", Settings.Select(x => x.Name))}. For kick, whitelist_add, give and teleport: the player. For add: the mod or plugin.",
+                            ["description"] = $"For setting: one of {string.Join(", ", Settings.Select(x => x.Name))}. For kick, whitelist_add, give and teleport: the player. For add: the mod or plugin. For play: one of {string.Join(", ", Fun.All.Where(x => x.Start != null).Select(x => x.Id))}.",
                         },
                         ["value"] = new JsonObject
                         {
                             ["type"] = "string",
-                            ["description"] = "For setting: the new value (on or off, a number, or a word). memory: like 6 GB. sleep_after: minutes. backup_every: hours. restart_daily: like 05:00. say: the message. weather: clear, rain or thunder. time: day, noon, night or midnight. give: how many and what, like 16 torch. teleport: another player, or spawn. theme: its name. command: one Minecraft console command, only when nothing else on the list fits.",
+                            ["description"] = "For setting: the new value (on or off, a number, or a word). memory: like 6 GB. sleep_after: minutes. backup_every: hours. restart_daily: like 05:00. say: the message. weather: clear, rain or thunder. time: day, noon, night or midnight. give: how many and what, like 16 torch. teleport: another player, or spawn. theme: its name. play: stop to end that game, else nothing. command: one Minecraft console command, only when nothing else on the list fits.",
                         },
                     },
                     ["required"] = new JsonArray("do"),

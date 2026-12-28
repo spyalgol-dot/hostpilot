@@ -373,6 +373,10 @@ Each has a port of its own that HostPilot picks and keeps in the add-on's settin
   (one button, on Paper, Purpur and Fabric) a rank may also do single things, like setting the time.
 - **Leaderboards** read Minecraft's own statistics: time played, blocks mined, mobs killed and six more, for all time and per
   week. One of them can stand at the side of everyone's screen in the game.
+- **Fun together** starts a game for everyone online with one press: Mayhem (everyone votes for the next surprise), Secret
+  roles, Death swap, Item race, Manhunt, or a vote on which of them to play. Bounties, World quests, Trophies and a weekly
+  Vote night are switches. None of them breaks a block. They're ready-made scripts, so you can change every one on the Scripts
+  page, and the Assistant knows them too: "start mayhem".
 - **Lobby**: New server → Lobby makes one address for several Minecraft servers (it's the Velocity proxy, downloaded from
   PaperMC). Pick the servers on its Overview. Friends join the lobby and type `/server name` to change servers.
   - Paper and Purpur (1.13 and newer) work as they are. Fabric and newer NeoForge and Forge servers get a small mod for it.

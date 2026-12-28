@@ -2,7 +2,7 @@ import { html, useState, useEffect, locale } from './words.js';
 import { api } from './api.js';
 import { Icon } from './icons.js';
 import { every } from './live.js';
-import { ask, useUnsaved } from './ui.js';
+import { ask, Switch, useUnsaved } from './ui.js';
 import { Loading } from './lib.js';
 
 const off = server => ['stopped', 'crashed', 'sleeping'].includes(server.state);
@@ -21,6 +21,7 @@ export function CommunityTab({ server, onJob }) {
     ${err && html`<div class="err" key="err">${err}</div>`}
     <div class="ov-grid even">
       <div class="ov-col">
+        ${c.newEnough && html`<${FunCard} key=${`fun-${server.id}`} server=${server} />`}
         <${WhoDidIt} key=${`who-${server.id}`} server=${server} addon=${c.addons.find(a => a.id === 'history')} onJob=${onJob} onChanged=${load} />
         <${Addon} server=${server} addon=${c.addons.find(a => a.id === 'claims')} onJob=${onJob} onChanged=${load} icon="shield" />
       </div>
@@ -179,6 +180,47 @@ function RanksCard({ server, c, powers, onJob, onChanged }) {
     </div>`)}
     <datalist id=${`people-${server.id}`}>${c.players.map(p => html`<option value=${p} />`)}</datalist>
     ${ranks && html`<div class="row save-bar"><button class="btn primary" disabled=${busy} onClick=${save}>Save ranks</button><button class="btn ghost" onClick=${() => { setRanks(null); setOpen(-1); setErr(''); }}>Discard</button></div>`}
+    ${ok && html`<div class="ok" key="ok">${ok}</div>`}
+    ${err && html`<div class="err" key="err">${err}</div>`}
+  </section>`;
+}
+
+// ---------- games ----------
+
+// What the trophies script gives out; one with another id was added by the owner and shows as it is.
+const TROPHIES = { first: 'First steps', back: 'Regular', owl: 'Night owl', house: 'Full house', ouch: 'Ouch', lives: 'Nine lives', duel: 'Duelist',
+  curious: 'Curious', explorer: 'Explorer', five: 'Settled in', fifty: 'Part of the furniture' };
+
+/** Games to start and extras to switch on: ready-made scripts, no typing. */
+function FunCard({ server }) {
+  const [fun, setFun] = useState(null);
+  const [busy, setBusy] = useState('');
+  const [ok, setOk] = useState('');
+  const [err, setErr] = useState('');
+  useEffect(() => { let on = true; api('GET', `/servers/${server.id}/fun`).then(f => on && setFun(f)).catch(e => on && setErr(e.message)); return () => { on = false; }; }, [server.id, server.state]);
+  const send = async (what, body, said) => {
+    setBusy(body.id); setErr(''); setOk('');
+    try { setFun(await api('POST', `/servers/${server.id}/fun/${what}`, body)); setOk(said); } catch (e) { setErr(e.message); }
+    setBusy('');
+  };
+  const up = server.state === 'running';
+  const extra = g => !g.starts || g.id === 'vote-night';
+  return html`<section class="card" id="fun">
+    <h3><${Icon} name="play" /> Fun together</h3>
+    <p class="sub">${up ? 'Start a game for everyone who is online. These games break no blocks, but players can die in some of them.' : 'Start the server to play these games. They break no blocks, but players can die in some of them.'}</p>
+    ${!fun ? !err && html`<div class="skeleton"></div>` : html`
+      <ul class="rows">${fun.games.filter(g => g.starts).map(g => html`<li key=${g.id}>
+        <span class="grow"><b>${g.title}</b><span class="sub" style="display:block">${g.about}</span></span>
+        ${g.stops && g.on && html`<button class="btn ghost small" disabled=${!up || !!busy} onClick=${() => send('stop', { id: g.id }, 'Stopped.')}>Stop</button>`}
+        <button class="btn small" disabled=${!up || !!busy} onClick=${() => send('start', { id: g.id }, 'It has started. Have fun!')}>Start</button>
+      </li>`)}</ul>
+      <div class="side-label" style="padding:14px 0 6px">Always on</div>
+      ${fun.games.filter(extra).map(g => html`<${Switch} key=${g.id} checked=${g.on} disabled=${!!busy} label=${g.id === 'vote-night' ? 'Vote night, every Friday at 20:00' : g.title} hint=${g.id === 'vote-night' ? 'The day and time are at the top of its script, on the Scripts page.' : g.about}
+        onChange=${on => send('switch', { id: g.id, on }, '')} />`)}
+      ${fun.trophies.length > 0 && html`<div class="side-label" style="padding:14px 0 6px">Trophy room</div>
+        <ul class="rows">${fun.trophies.map(p => html`<li key=${p.name}><span class="grow"><b translate="no">${p.name}</b>
+          <span class="sub" style="display:block">${p.won.map((id, i) => html`${i > 0 && ', '}${TROPHIES[id] ? html`<span>${TROPHIES[id]}</span>` : html`<span translate="no">${id}</span>`}`)}</span></span>
+          <b translate="no">${p.won.length}</b></li>`)}</ul>`}`}
     ${ok && html`<div class="ok" key="ok">${ok}</div>`}
     ${err && html`<div class="err" key="err">${err}</div>`}
   </section>`;
