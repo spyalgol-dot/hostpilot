@@ -61,6 +61,7 @@ public sealed partial class ServerInstance
         LastBackup = Backups.Newest(Id) ?? Directory.GetCreationTime(dir);
         Snapshots = new Snapshots(dir);
         Performance = new PerfHistory(dir);
+        Story = new StoryNotes(dir);
         ChatLog = new LineLog(Path.Combine(dir, ".hostpilot", "chat.jsonl"));
         CommandLog = new LineLog(Path.Combine(dir, ".hostpilot", "commands.jsonl"));
         try { Recover(); }
@@ -260,6 +261,7 @@ public sealed partial class ServerInstance
             MarkOn(true); // a HostPilot from before this existed started it
             State = ServerState.Running;
             _readyAnnounced = true; // it was up before HostPilot restarted: no second "server is up"
+            Story.AlreadyUp();
             StartTail(replayTail: true); // it was already running: show recent history
             Watch(p);
             if (IsMinecraft) _ = ConnectRconAsync(p);
@@ -585,7 +587,7 @@ public sealed partial class ServerInstance
         Link = null;
         Quietly("Clearing the process note", () => File.Delete(PidFile));
         Players = [];
-        var (restart, restarting) = (false, _restarting);
+        var (restart, restarting, crashed) = (false, _restarting, false);
         lock (_gate)
         {
             if (_stopRequested || code == 0)
@@ -601,9 +603,11 @@ public sealed partial class ServerInstance
                 restart = Config.AutoRestart && _crashes.Count <= 3 && !PcEnding && !Trying;
             }
             var pcWentDown = PcEnding || !_stopRequested && EndedByWindows(code);
+            crashed = State == ServerState.Crashed && !pcWentDown;
             if (!restart && !pcWentDown) Quietly("Noting that the server is off", () => MarkOn(false));
-            if (State == ServerState.Crashed && !pcWentDown && !Trying) Quietly("Telling about the crash", () => Notices.Crashed(this, restart));
+            if (crashed && !Trying) Quietly("Telling about the crash", () => Notices.Crashed(this, restart));
         }
+        Story.Stopped(crashed, WritesStory);
         AppendLog([$"[HostPilot] {(State == ServerState.Crashed ? Error : "Server stopped.")}"]);
         if (BotPlayer.ServerId == Id) BotPlayer.Stop(); // it comes back when the server runs again and someone joins
         if (!Trying) _ = Upkeep.DiscordAsync(this, State == ServerState.Crashed ? $"💥 {Error}" : "🔴 The server stopped.");
@@ -719,6 +723,7 @@ public sealed partial class ServerInstance
                 if (_stopRequested) return; // it only came up to be stopped: nothing to announce or set up
                 lock (_gate)
                     if (State == ServerState.Starting) State = ServerState.Running;
+                Story.Started(WritesStory);
                 Push();
                 // "Ready" means commands work: RCON opens a moment after "Done", so scripts' first commands succeed.
                 // Once per start, not on reconnects or old log lines.
@@ -781,6 +786,7 @@ public sealed partial class ServerInstance
         if (kind == "leave" && Link?.Known(uuid, name) is { } p)
             Snapshots.Take(p.Uuid, name, "leave", p.Inv, p.Ender, null);
         if (kind is "join" or "leave") _ = RefreshPlayersAsync();
+        if (kind is "join" or "leave" or "death") NoteDown(e);
         var text = (string?)e["text"];
         switch (kind)
         {
@@ -818,10 +824,19 @@ public sealed partial class ServerInstance
             });
     }
 
+    /// <summary>For the server's story. The bot HostPilot plays isn't one of the friends.</summary>
+    void NoteDown(System.Text.Json.Nodes.JsonObject e)
+    {
+        if (WritesStory && !(BotPlayer.ServerId == Id && (string?)e["name"] == BotPlayer.Name())) Story.Heard(e);
+    }
+
     // ---------- chat ----------
 
     public sealed record ChatLine(DateTime Time, string Kind, string? Name, string Text, string? To);
     readonly LineLog ChatLog, CommandLog;
+
+    public StoryNotes Story { get; }
+    bool WritesStory => IsMinecraft && Config.StoryNotes && !Trying;
 
     /// <summary>The last 300 chat lines. Kept on disk too, so the Chat page survives app restarts and updates.</summary>
     public List<ChatLine> Chat() => ChatLog.All();
@@ -1003,6 +1018,7 @@ public sealed partial class ServerInstance
                 if (l.Contains("]: Done (") && State == ServerState.Starting)
                 {
                     State = ServerState.Running;
+                    Story.Started(WritesStory);
                     Push();
                 }
             }
@@ -1010,11 +1026,16 @@ public sealed partial class ServerInstance
             {
                 var line = l;
                 Scripts.Fire("output", r => [r.Wrap(line)]);
-                if (AdvancementRegex().Match(l) is { Success: true } adv)
-                    Scripts.FirePlayer("advancement", adv.Groups[1].Value, adv.Groups[2].Value);
+                if (IsMinecraft && PlayerLines.Advancement(l) is var (who, what, big))
+                {
+                    Scripts.FirePlayer("advancement", who, what);
+                    if (WritesStory) Story.Add(new(DateTime.UtcNow, StoryNotes.Advancement, who, what, Big: big));
+                }
             }
             if (IsMinecraft && Asks.Read(l) != null) Push();
             if (IsMinecraft) Arrivals(l);
+            // The mod tells joins, leaves and deaths once it has connected; until then the log does.
+            if (WritesStory && Link == null && LinkSetup.Supported(Config) && PlayerLines.Read(l, Players) is { } seen && (string?)seen["kind"] is "join" or "leave" or "death") NoteDown(seen);
             if (IsMinecraft && !LinkSetup.Supported(Config) && PlayerLines.Read(l, Players) is { } e)
             {
                 // No HostPilot Link on this kind of server: chat, joins and leaves come from its log instead.
@@ -1041,9 +1062,6 @@ public sealed partial class ServerInstance
         if (said.SequenceEqual("Stopping the server")) return true;
         return said.StartsWith("[") && said.EndsWith(": Stopping the server]") && !said[1..^1].ContainsAny("[]<>"); // [Steve: Stopping the server]
     }
-
-    [System.Text.RegularExpressions.GeneratedRegex(@"\]: (\.?\w{1,16}) has (?:made the advancement|completed the challenge|reached the goal) \[(.+)\]$")]
-    private static partial System.Text.RegularExpressions.Regex AdvancementRegex();
 
     public List<string> Log()
     {

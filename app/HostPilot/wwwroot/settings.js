@@ -2,7 +2,7 @@ import { html, useState, useEffect, useRef } from './words.js';
 import { api, reach } from './api.js';
 import { asIcon, pc } from './pc.js';
 import { Icon } from './icons.js';
-import { Row, SaveBar, Switch, DangerConfirm, say, useUnsaved } from './ui.js';
+import { Row, SaveBar, Switch, DangerConfirm, ask, say, useUnsaved } from './ui.js';
 import { RamSlider, SECTIONS, SrvIcon, askAssistant, isUp, want, Loading } from './lib.js';
 import { configOf, saveConfig } from './live.js';
 import { PortList } from './ports.js';
@@ -120,7 +120,7 @@ function useEdits(server, minecraft) {
       if (Object.keys(edits).length) await api('PUT', `/servers/${server.id}/properties`, edits);
       if (Object.keys(cfgEdits).length) await saveConfig(server, cfgEdits);
       // These count at once; anything else is read by the game when it starts.
-      const later = Object.keys(edits).length > 0 || Object.keys(cfgEdits).some(k => !['name', 'autoRestart', 'sleepAfterMinutes', 'hideOwnerCommands', 'allowFastMovement'].includes(k));
+      const later = Object.keys(edits).length > 0 || Object.keys(cfgEdits).some(k => !['name', 'autoRestart', 'sleepAfterMinutes', 'hideOwnerCommands', 'allowFastMovement', 'storyNotes'].includes(k));
       // Only what was sent counts as saved: something typed in the meantime stays.
       const rest = sent => now => Object.fromEntries(Object.entries(now).filter(([k, v]) => !(k in sent) || sent[k] !== v));
       if (await load()) { setEdits(rest(edits)); setCfgEdits(rest(cfgEdits)); }
@@ -153,6 +153,20 @@ function PictureRow({ server }) {
       <button class="btn small" disabled=${busy} onClick=${() => pick.current.click()}><${Icon} name="upload" size=${14} /> ${server.icon ? 'Change' : 'Choose a picture'}</button>
       ${server.icon > 0 && html`<button class="btn small ghost" disabled=${busy} onClick=${() => run(() => api('DELETE', `/servers/${server.id}/icon`))}>Remove</button>`}
       <input ref=${pick} type="file" accept="image/*" aria-label="Server picture" hidden onChange=${e => { if (e.target.files[0]) upload(e.target.files[0]); e.target.value = ''; }} /></span></div>`;
+}
+
+/** How much is written down for the story, and forgetting it all. */
+function StoryNotesRow({ server }) {
+  const [notes, setNotes] = useState(null);
+  const load = () => api('GET', `/servers/${server.id}/story-notes`).then(setNotes).catch(() => {});
+  useEffect(() => { load(); }, [server.id]);
+  const forget = async () => {
+    if (!await ask({ title: 'Delete the story notes?', body: `Everything written down for ${server.name}'s story is gone for good. The world, players and backups stay as they are.`, yes: 'Delete them', danger: true })) return;
+    try { await api('DELETE', `/servers/${server.id}/story-notes`); say('The story notes are deleted.'); } catch (e) { say(e.message, 'error'); }
+    load();
+  };
+  return html`<${Row} label="Story notes" hint=${notes ? notes.count ? `Lines written down so far: ${notes.count}` : 'Nothing is written down yet.' : ''}>
+    <button class="btn small danger" disabled=${!notes?.count} onClick=${forget}><${Icon} name="trash" /> Delete the notes</button><//>`;
 }
 
 /** The last thing on the page: the whole server, gone. */
@@ -261,9 +275,12 @@ export function Settings({ server, system, onJob }) {
         <select value=${cfg('sleepAfterMinutes')} onChange=${x => setCfg('sleepAfterMinutes', +x.target.value)}>${[...new Set([0, 5, 10, 30, 60, cfg('sleepAfterMinutes')])].sort((a, b) => a - b).map(v => html`<option value=${v}>${v === 0 ? 'Never' : v === 60 ? 'After 1 hour' : `After ${v} minutes`}</option>`)}</select><//>`]] },
     { id: 'rules', cards: [['*', find => server.state === 'running' ? html`<${GameRules} key="rules" server=${server} find=${find} />`
       : !find && html`<section class="card" key="rules"><h3><${Icon} name="book" /> Game rules</h3><p class="sub" style="margin:0">Start the server to see and change its game rules, like keeping your things when you die.</p></section>`]] },
-    { id: 'privacy', rows: server.fromConsole ? [] : [
+    { id: 'privacy', rows: [...(server.fromConsole ? [] : [
       ['hide owners commands', html`<${Switch} key="hide" checked=${cfg('hideOwnerCommands')} onChange=${v => setCfg('hideOwnerCommands', v)} label="Hide owners' commands from other players"
-        hint="Minecraft tells every operator when someone runs a command. With this on, owners' commands aren't announced. You still see them all on the Chat page. Works right away." />`]],
+        hint="Minecraft tells every operator when someone runs a command. With this on, owners' commands aren't announced. You still see them all on the Chat page. Works right away." />`]]),
+      ['story notes history joins deaths', html`<${Switch} key="story" checked=${cfg('storyNotes')} onChange=${v => setCfg('storyNotes', v)} label="Write down what happens, for the server's story"
+        hint="One small line for every start, stop, join, leave, death and advancement. Never chat or places, and it stays on this PC." />`],
+      ['story notes history delete', html`<${StoryNotesRow} key="story-delete" server=${server} />`]],
       foot: html`<p class="sub set-foot">Owners are picked on the Players page.</p>` },
     { id: 'discord', cards: [['bot channel messages', html`<${DiscordCard} key="discord" server=${server} />`]] },
     { id: 'version', cards: [['update minecraft', html`<${VersionCard} key="version" server=${server} onJob=${onJob} />`], ['copy duplicate', html`<${CopyCard} key="copy" server=${server} onJob=${onJob} />`]] },
