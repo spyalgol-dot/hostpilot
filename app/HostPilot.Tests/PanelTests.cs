@@ -106,7 +106,7 @@ public class PanelTests
     public void AskingForABackupFindsIt(string asked, string found) => Assert.Equal(found, Run("chaos.js", $$"""
         const at = (d, h) => new Date(2026, 11, d, h).toISOString();
         return m.backupFrom({{JsonSerializer.Serialize(asked)}}, [{ file: 'a', time: at(25, 9) }, { file: 'b', time: at(27, 20) }, { file: 'c', time: at(27, 8) },
-          { file: 'd', time: at(28, 6) }, { file: 'e', time: at(28, 9), problem: 'damaged' }], new Date(2026, 11, 28, 12)); // a Monday
+          { file: 'd', time: at(28, 6) }, { file: 'e', time: at(28, 9), problem: 'damaged' }], new Date(2026, 11, 28, 12)); /* a Monday */
         """));
 
     /// <summary>A setting that gets another name or other words has to change in both places.</summary>
