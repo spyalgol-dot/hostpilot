@@ -53,6 +53,15 @@ public class PanelTests
         Assert.Equal("[90,90,70,0]", Run("order.js", code));
     }
 
+    /// <summary>The Assistant follows a new answer only while its newest message is in view.</summary>
+    [Theory]
+    [InlineData(1186, "true")] // at the end of 1986 pixels in a box of 800
+    [InlineData(1150, "true")]
+    [InlineData(1146, "false")]
+    [InlineData(0, "false")]
+    public void OnlyAReaderAtTheEndIsTakenToWhatsNew(int top, string follows) =>
+        Assert.Equal(follows, Run("order.js", $"return m.atEnd({{ scrollHeight: 1986, clientHeight: 800, scrollTop: {top} }});"));
+
     [Fact]
     public void AnIslandIsTheSameEveryTimeAndDrawsInEveryState()
     {

@@ -20,3 +20,6 @@ export function inOrder(servers, compare) {
 export function older(list, first, part) {
   return first ? Math.max(0, list.indexOf(first)) : Math.max(0, Math.floor(list.length / part) * part - part);
 }
+
+/** Whether a box is scrolled to its end, or close enough to keep following what's new in it. */
+export const atEnd = box => box.scrollHeight - box.scrollTop - box.clientHeight < 40;

@@ -902,7 +902,7 @@ textarea.code { flex: 1; min-height: 420px; font: 12.5px/1.5 var(--mono); resize
 .setup-models .list-item, .setup-options .list-item { background: var(--surface-2); }
 .setup-models .row { margin: 4px 0 8px; }
 .setup-nudge { margin: 0 0 12px; }
-.drawer-back { place-items: stretch end; padding: 0; }
+.drawer-back { grid-template-rows: minmax(0, 1fr); place-items: stretch end; padding: 0; }
 .drawer { width: min(440px, 100vw); height: 100%; background: var(--surface); border-left: 1px solid var(--line-2); box-shadow: var(--shadow-lg);
   display: flex; flex-direction: column; animation: drawer-in .18s ease-out; }
 @keyframes drawer-in { from { transform: translateX(24px); opacity: 0; } }

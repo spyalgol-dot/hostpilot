@@ -405,4 +405,5 @@ commit, then
 It runs the tests, builds the versioned installer, tags, and publishes the GitHub release that installed copies
 update from. HostPilot checks each update against the SHA-256 GitHub lists for it, and runs nothing that differs.
 
-[docs/PUBLISHING.md](docs/PUBLISHING.md) has the website, winget and signing: ready, and waiting for a decision each.
+[docs/ROADMAP.md](docs/ROADMAP.md) has what comes next, step by step. [docs/PUBLISHING.md](docs/PUBLISHING.md) has the
+website, winget and signing: ready, and waiting for a decision each.
