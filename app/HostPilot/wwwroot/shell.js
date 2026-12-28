@@ -32,7 +32,7 @@ export function navFor(server) {
   ];
   return [
     ['', [...top, ['chat', 'Chat', 'chat', 'Talk to everyone who is playing'], ['players', 'Players', 'players', 'Everyone who has been on, and what they may do'],
-      ['friends', 'Friends', 'link', 'How friends get in, and who may']]],
+      ['friends', 'Friends', 'link', 'How friends get in, and who may'], ['story', 'Story', 'book', 'Your days together, as chapters']]],
     ['World', [['world', 'World', 'world', 'Share it, send it, or play on another one'], ['backups', 'Backups', 'backup', 'Copies of the world, and what happens every day'],
       ['files', 'Files', 'files', "Everything in the server's folder"]]],
     ['Add-ons', [['mods', addons, 'mods', { Plugins: 'Add and update plugins, data packs and resource packs', Mods: 'Add and update mods, data packs and resource packs', Packs: 'Data packs and resource packs' }[addons]],
