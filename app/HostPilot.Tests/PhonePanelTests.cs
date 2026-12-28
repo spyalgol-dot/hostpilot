@@ -21,7 +21,8 @@ public sealed class PhonePanelTests : IDisposable
         PhonePanel.AllowThisPc = true;
         File.WriteAllText(Path.Combine(_root, "phone.html"), "the phone page");
         File.WriteAllText(Path.Combine(_root, "secret.txt"), "no");
-        File.WriteAllText(Path.Combine(_root, "people.json"), $$"""{"port":{{Net.FreePort(41000)}}}""");
+        // From a number no other test looks from: Windows lets two programs share one, and visitors end up at the wrong door.
+        File.WriteAllText(Path.Combine(_root, "people.json"), $$"""{"port":{{Net.FreePort(44000)}}}""");
         (_one, _two) = (Server("one"), Server("two"));
         _people = new People(Path.Combine(_root, "people.json"));
         _panel = new PhonePanel(_mgr, _people, _root);
