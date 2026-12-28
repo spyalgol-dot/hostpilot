@@ -110,6 +110,24 @@ public sealed partial class ScriptHost : IDisposable
         if (!handled) player.Tell($"Unknown command !{cmd}. Try !help.", "red");
     }
 
+    /// <summary>
+    /// The host's own "!name", from the panel or another script: runs it as an owner who isn't in the game. What the script
+    /// would have told that player comes back instead. Null when no script here has that command.
+    /// </summary>
+    internal async Task<(string text, bool bad)?> AsHostAsync(string cmd, string args = "")
+    {
+        List<ScriptRuntime> all;
+        lock (_gate) all = [.. _scripts.Values.Where(r => r.Commands.ContainsKey(cmd))];
+        if (all.Count == 0) return null;
+        var heard = ("", false);
+        var host = new ScriptPlayer(this, "HostPilot", null, null, true, (text, color) => heard = (text, color == "red"));
+        foreach (var r in all) await r.CommandAsync(cmd, host, args);
+        return heard;
+    }
+
+    /// <summary>The "!names" of this server's own scripts.</summary>
+    internal string[] ScriptCommands() { lock (_gate) return [.. _scripts.Values.SelectMany(r => r.Commands.Keys).Distinct().Order()]; }
+
     /// <summary>Every "!name" HostPilot answers; the mod keeps these out of chat.</summary>
     public string[] Aliases()
     {
@@ -181,8 +199,14 @@ public sealed partial class ScriptHost : IDisposable
             _s.Config.Owners.Contains(name, StringComparer.OrdinalIgnoreCase));
     }
 
+    /// <summary>Tests put their own server here: who is online, and what it answers.</summary>
+    internal (string[] players, Func<string, string> answer)? Stand;
+    internal IReadOnlyList<string> Online => Stand?.players ?? (IReadOnlyList<string>)_s.Players;
+    internal bool Up => Stand != null || _s.State == ServerState.Running;
+
     internal string Run(string command)
     {
+        if (Stand is { } stand) return stand.answer(command.TrimStart('/'));
         if (_s.State != ServerState.Running) throw new InvalidOperationException("The server isn't running.");
         var t = _s.SendAsync(command.TrimStart('/'));
         return t.Wait(TimeSpan.FromSeconds(8)) ? t.Result : throw new InvalidOperationException($"No answer to \"{command}\".");
@@ -328,7 +352,7 @@ public sealed class ScriptRuntime : IDisposable
         Keep(new Timer(_ =>
         {
             // One that takes longer than its own period skips a turn: they'd pile up otherwise.
-            if (_host.Server.State == ServerState.Running && Interlocked.Exchange(ref waiting, 1) == 0)
+            if (_host.Up && Interlocked.Exchange(ref waiting, 1) == 0)
                 Call(() => { Volatile.Write(ref waiting, 0); _engine.Invoke(fn); });
         }, null, period, period));
     }
@@ -362,11 +386,18 @@ public sealed class ScriptRuntime : IDisposable
 
     public bool RunCommand(string cmd, ScriptPlayer player, string args)
     {
-        if (!Commands.TryGetValue(cmd, out var c)) return false;
-        if (c.owner && !player.IsOwner) { player.Tell("Only the server's owners can use that.", "red"); return true; }
-        var argList = args.Split(' ', StringSplitOptions.RemoveEmptyEntries);
-        Call(() => _engine.Invoke(c.fn, Wrap(player), JsValue.FromObject(_engine, argList)));
+        if (!Commands.ContainsKey(cmd)) return false;
+        _ = CommandAsync(cmd, player, args);
         return true;
+    }
+
+    /// <summary>Done when the script is.</summary>
+    internal Task CommandAsync(string cmd, ScriptPlayer player, string args)
+    {
+        if (!Commands.TryGetValue(cmd, out var c)) return Task.CompletedTask;
+        if (c.owner && !player.IsOwner) { player.Tell("Only the server's owners can use that.", "red"); return Task.CompletedTask; }
+        var argList = args.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        return Call(() => _engine.Invoke(c.fn, Wrap(player), JsValue.FromObject(_engine, argList)));
     }
 
     public JsValue Wrap(object? value) => value == null ? JsValue.Null : JsValue.FromObject(_engine, value);
@@ -377,7 +408,7 @@ public sealed class ScriptRuntime : IDisposable
     internal Engine Engine => _engine;
 
     /// <summary>Runs on the thread pool, one call at a time per script; errors land in the console and the Scripts page.</summary>
-    void Call(Action body) => _ = Task.Run(async () =>
+    Task Call(Action body) => Task.Run(async () =>
     {
         await _lock.WaitAsync();
         try
@@ -429,9 +460,12 @@ public sealed class ScriptServer(ScriptHost host, ScriptRuntime script)
     public string Version => host.Server.Config.McVersion;
     public bool Online => host.Server.State == ServerState.Running;
     public double? Tps => (double?)host.Server.Link?.Perf?["tps"];
-    public ScriptPlayer[] Players => host.Server.Players.Select(host.Player).ToArray();
-    public ScriptPlayer? Player(string name) => host.Server.Players.Contains(name, StringComparer.OrdinalIgnoreCase) ? host.Player(name) : null;
+    public ScriptPlayer[] Players => host.Online.Select(host.Player).ToArray();
+    public ScriptPlayer? Player(string name) => host.Online.Contains(name, StringComparer.OrdinalIgnoreCase) ? host.Player(name) : null;
     public string Run(string command) => host.Run(command);
+    /// <summary>The "!names" of all scripts that are on, and a way to use one of them as the host.</summary>
+    public string[] Commands => host.ScriptCommands();
+    public void Command(string name, string? args = null) => _ = host.AsHostAsync((name ?? "").TrimStart('!').ToLowerInvariant(), args ?? "");
     public void Say(string text, string? color = null) => host.Run(ScriptHost.Tellraw("@a", text, color));
 
     /// <summary>"[name] text" to everyone, e.g. a chat bot; it also shows in the host's Chat page.</summary>
@@ -460,7 +494,7 @@ public sealed class ScriptServer(ScriptHost host, ScriptRuntime script)
 }
 
 /// <summary>"player" in scripts: what the Link mod knows about them, plus ways to talk to and move them.</summary>
-public sealed class ScriptPlayer(ScriptHost host, string name, string? uuid, JsonObject? info, bool owner)
+public sealed class ScriptPlayer(ScriptHost host, string name, string? uuid, JsonObject? info, bool owner, Action<string, string?>? hear = null)
 {
     public string Name => name;
     public string? Uuid => uuid;
@@ -478,6 +512,7 @@ public sealed class ScriptPlayer(ScriptHost host, string name, string? uuid, Jso
 
     public void Tell(string text, string? color = null)
     {
+        if (hear != null) { hear(text, color); return; } // the host, at the panel
         try { host.Run(ScriptHost.Tellraw(name, text, color)); } catch (InvalidOperationException) { /* server stopping */ }
     }
     public void Title(string text, string? subtitle = null)

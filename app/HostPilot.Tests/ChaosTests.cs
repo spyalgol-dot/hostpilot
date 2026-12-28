@@ -67,6 +67,10 @@ public sealed class ChaosTests : IDisposable
     [InlineData("teleport Tom to Sam", "teleport", "Tom", "Sam")]
     [InlineData("bring Tom back to the spawn", "teleport", "Tom", "spawn")]
     [InlineData("tp everyone to spawn", "teleport", "everyone", "spawn")]
+    [InlineData("start mayhem", "play", "mayhem", null)]
+    [InlineData("Let's play a game of death swap!", "play", "death-swap", null)]
+    [InlineData("start the item race now", "play", "item-race", null)]
+    [InlineData("stop the manhunt", "play", "manhunt", "stop")]
     [InlineData("change the theme to Moss", "theme", null, "Moss")]
     [InlineData("use the midnight theme", "theme", null, "midnight")]
     [InlineData("switch to dark mode", "theme", null, "dark")]
@@ -83,6 +87,20 @@ public sealed class ChaosTests : IDisposable
     [InlineData("use the mods page")]
     [InlineData("go home")]
     public void OtherSentencesAreLeftAlone(string said) => Assert.Null(AssistantActions.FromWords(said, "Survival"));
+
+    [Fact]
+    public async Task GamesAreOfferedAndCheckedLikeTheRest()
+    {
+        var s = Server();
+        var o = await AssistantActions.OfferAsync(s, new("play", "Secret roles"), on: true);
+        Assert.Equal(("secret-roles", "Start Secret roles", "Start"), (o.Name, o.Title, o.Button));
+        o = await AssistantActions.OfferAsync(s, new("play", "mayhem", "stop"));
+        Assert.Equal(("mayhem", "stop"), (o.Name, o.Value));
+        Assert.Contains("I can start these: Mayhem", Why(() => AssistantActions.OfferAsync(s, new("play", "../../evil"))));
+        Assert.Contains("no stop", Why(() => AssistantActions.OfferAsync(s, new("play", "vote night", "stop"))));
+        Assert.Contains("isn't running", Why(() => AssistantActions.OfferAsync(Server(on: false), new("play", "mayhem"))));
+        Assert.DoesNotContain("play", Chaos.Harmless);
+    }
 
     [Fact]
     public async Task GivingNamesTheItemAndOnlyHappensWhenRun()

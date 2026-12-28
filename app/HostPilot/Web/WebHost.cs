@@ -679,6 +679,7 @@ public static class WebHost
         FilesApi.Map(one, mgr);
         SetupApi.Map(api, one, mgr);
         ScriptsApi.Map(api, one, mgr);
+        FunApi.Map(one, mgr);
 
         return app;
     }

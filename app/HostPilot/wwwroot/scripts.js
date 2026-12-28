@@ -206,6 +206,7 @@ const API = [
   ]],
   ['server', [
     ["server.run('time set day')", 'any command; returns the reply'],
+    ["server.command('mayhem') · server.commands", "use another script's !command; all of them"],
     ["server.say('Hi!', 'gold')", 'message everyone'],
     ['server.players / server.player(name)', 'who is online'],
     ['server.log(text) · server.backup() · server.restart()', 'console line · backup · restart'],

@@ -414,6 +414,7 @@ public static class ScriptTemplates
               if (player.isOwner && waiting) player.tell(`${waiting} reports are waiting. Type !reports to read them.`, 'yellow');
             });
             """, "Moderation"),
+        .. FunScripts.All,
         new("blank", "Blank script", "An empty script with every event listed, to write your own.", """
             // HostPilot script. Events: start, ready, stop, join, leave, chat, death, advancement, output.
             // Docs: hover the "?" in the editor. Save with Ctrl+S; the script reloads right away.
