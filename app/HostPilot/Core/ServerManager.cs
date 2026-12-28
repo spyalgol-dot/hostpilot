@@ -33,6 +33,7 @@ public sealed class ServerManager
                 {
                     var s = Add(dir);
                     s.TryReattach();
+                    if (s.Config.Trial) { _ = DropAsync(s); continue; } // HostPilot was closed in the middle of a test
                     if (s.Config.Asleep && !s.IsRunning) s.Sleep();
                     if (s.TakeWasOn() && !s.Asleep) _wasOn.Add(s);
                 }
@@ -150,6 +151,26 @@ public sealed class ServerManager
         SharedKeys.Forget(id);
         _servers.TryRemove(id, out _);
         Hub.Broadcast(new { t = "deleted", id });
+    }
+
+    /// <summary>Deletes a <see cref="Trial"/> copy for good. Nothing else goes this way.</summary>
+    internal void Discard(string id)
+    {
+        if (Get(id) is not { Config.Trial: true } s) throw new InvalidOperationException("That isn't a test copy.");
+        _ = s.Retire(); // nothing may start it any more
+        Files.TryDeleteFolder(s.Dir); // or the next start of HostPilot does
+        _servers.TryRemove(id, out _);
+        Hub.Broadcast(new { t = "deleted", id });
+    }
+
+    async Task DropAsync(ServerInstance s)
+    {
+        try
+        {
+            await s.StopAsync();
+            Discard(s.Id);
+        }
+        catch (Exception e) { NoteProblem($"Clearing {s.Id}: {e.Message}"); }
     }
 
     static string Removed => Path.Combine(Paths.Root, "removed");

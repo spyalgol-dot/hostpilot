@@ -54,4 +54,25 @@ public sealed class NoticesTests : IDisposable
         }
         finally { Notices.Show -= show; }
     }
+
+    [Fact]
+    public void WarningsGoToTheHostsOwnChannelOnlyWhenTurnedOn()
+    {
+        var (sent, send) = (new List<string>(), Notices.Send);
+        Notices.Send = (hook, text) => { lock (sent) sent.Add($"{hook} {text}"); return Task.CompletedTask; };
+        var name = "Phone " + Guid.NewGuid().ToString("N")[..6];
+        try
+        {
+            Notices.Tell(name + "1", name, "It crashed.", TimeSpan.Zero);
+            lock (sent) Assert.False(sent.Any(t => t.Contains(name)));
+            AppSettings.Change(s => s.AlertHook = "hook");
+            Notices.Tell(name + "2", name, "[free](https://bad.example) **x** wants to join", TimeSpan.Zero);
+            lock (sent) Assert.Equal($@"hook ⚠️ **{name}**" + "\n" + @"\[free\]\(https://bad.example\) \*\*x\*\* wants to join", sent.First(t => t.Contains(name)));
+        }
+        finally
+        {
+            AppSettings.Change(s => s.AlertHook = null);
+            Notices.Send = send;
+        }
+    }
 }

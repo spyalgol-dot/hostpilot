@@ -80,6 +80,7 @@ public static class ServerCopy
     {
         var was = twin ?? c.Name;
         (c.Name, c.CopyOf, c.FromBackup) = (name, twin, fromBackup);
+        c.Trial = false;
         c.BackupLocked = false; // its backups start in a folder of their own, with no password on it yet
         (c.PublicAddress, c.RouterPortsOpen, c.InviteKeys, c.ExtraAddresses) = (null, false, [], []);
         // Both can be on at once, so phones, voice and the map get ports of their own.

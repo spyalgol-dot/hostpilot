@@ -60,7 +60,7 @@ public static partial class Mods
 
     internal sealed record Description(string? Id, string Name, string? Version);
 
-    static string? Text(ZipArchive zip, string entry)
+    internal static string? Text(ZipArchive zip, string entry)
     {
         // No description is anywhere near this big; a jar that says otherwise isn't read.
         if (zip.GetEntry(entry) is not { } e || ItemPacks.Bytes(e, 4 << 20) is not { } data) return null;

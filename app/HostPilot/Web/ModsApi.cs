@@ -32,7 +32,7 @@ public static class ModsApi
                 return s.Id;
             })));
         }));
-        one.MapPost("/mods/update-all", (string id) => Try(() => Checked(mgr, id, "Update everything on", ModUpdates.UpdateAllAsync)));
+        one.MapPost("/mods/update-all", (string id) => Try(() => Checked(mgr, id, "Update everything on", (s, log, ct) => ModUpdates.UpdateAllAsync(s, log, ct, mgr))));
         one.MapPost("/mods/undo-update", (string id) => Try(() => Checked(mgr, id, "Undo the update of", ModUpdates.UndoAsync)));
         one.MapGet("/version", (string id, CancellationToken ct) => Try(async () => Results.Ok(await VersionChange.LookAsync(mgr.Get(id), ct))));
         one.MapGet("/version/{mc}", (string id, string mc, CancellationToken ct) => Try(async () => Results.Ok(await VersionChange.AddonsAsync(mgr.Get(id), mc, ct))));
@@ -61,22 +61,25 @@ public static class ModsApi
             var fix = CrashReport.Read(s)?.Fixes.FirstOrDefault(f => f.File == r.File && f.Install == r.Install)
                       ?? throw new InvalidOperationException("The crash report changed meanwhile. Open the server again.");
             if (s.IsRunning) throw new InvalidOperationException("The server is running again.");
-            return Task.FromResult(Results.Ok(mgr.RunJob($"Fix {s.Config.Name}", async log =>
+            return Repair(mgr, s, async log =>
             {
-                await s.StopAsync(); // calls off a restart that's about to happen
-                log.Report("Making a backup first…");
-                using (s.Exclusive("fixing the crash"))
-                {
-                    await Backups.CreateAsync(s, "before-fix");
-                    if (fix.Install is not { } project) Mods.SetEnabled(s, fix.File, false);
-                    else await Mods.InstallAsync(s, project, log);
-                }
-                log.Report("Starting the server…");
-                if (await SafeChange.TryStart(s, default) == SafeChange.Outcome.Crashed)
-                    throw new InvalidOperationException("It still crashes, but perhaps for another reason now: see the message on the server's page.");
-                log.Report("The server is on.");
-                return s.Id;
-            })));
+                if (fix.Install is not { } project) Mods.SetEnabled(s, fix.File, false);
+                else await Mods.InstallAsync(s, project, log);
+            });
+        }));
+        // "Which mod is it?": by halves, on a copy that's thrown away.
+        one.MapGet("/mod-hunt", (string id) => Try(() => Task.FromResult(Results.Ok(new { on = ModHunt.Running(mgr.Get(id)), last = ModHunt.Last(mgr.Get(id)) }))));
+        one.MapPost("/mod-hunt", (string id) => Try(() =>
+        {
+            var s = Minecraft(mgr, id);
+            return Task.FromResult(Results.Ok(mgr.RunJob($"Find what crashes {s.Config.Name}", async log => { await ModHunt.RunAsync(mgr, s, log); return s.Id; })));
+        }));
+        one.MapPost("/mod-hunt/stop", (string id) => Try(() => { ModHunt.Stop(mgr.Get(id)); return Task.FromResult(Results.Ok()); }));
+        one.MapPost("/mod-hunt/off", (string id, FilesRequest r) => Try(() =>
+        {
+            var s = mgr.Get(id);
+            if (s.IsRunning) throw new InvalidOperationException("The server is running again.");
+            return Repair(mgr, s, _ => { ModHunt.SwitchOff(s, r.Files); return Task.CompletedTask; });
         }));
         one.MapPost("/mods/{file}/update", (string id, string file) => Try(async () =>
         {
@@ -238,6 +241,24 @@ public static class ModsApi
         }));
     }
 
+    /// <summary>After a crash: a backup, the change, and a start to see if it helped.</summary>
+    static Task<IResult> Repair(ServerManager mgr, ServerInstance s, Func<IProgress<string>, Task> change) =>
+        Task.FromResult(Results.Ok(mgr.RunJob($"Fix {s.Config.Name}", async log =>
+        {
+            await s.StopAsync(); // calls off a restart that's about to happen
+            log.Report("Making a backup first…");
+            using (s.Exclusive("fixing the crash"))
+            {
+                await Backups.CreateAsync(s, "before-fix");
+                await change(log);
+            }
+            log.Report("Starting the server…");
+            if (await SafeChange.TryStart(s, default) == SafeChange.Outcome.Crashed)
+                throw new InvalidOperationException("It still crashes, but perhaps for another reason now: see the message on the server's page.");
+            log.Report("The server is on.");
+            return s.Id;
+        })));
+
     static Task<IResult> Checked(ServerManager mgr, string id, string title, Func<ServerInstance, IProgress<string>, CancellationToken, Task<string>> work)
     {
         var s = mgr.Get(id);
@@ -270,6 +291,7 @@ public sealed record ProjectRequest(string Project);
 public sealed record ResourcePackRequest(string? Project, string? Url, bool Required, string? Prompt);
 public sealed record ModSettingsRequest(string Path, string Stamp, Dictionary<int, string> Changes);
 public sealed record EnabledRequest(bool Enabled);
+public sealed record FilesRequest(List<string> Files);
 public sealed record CrashFixRequest(string File, string? Install);
 public sealed record VersionRequest(string? Version, List<string>? Off);
 public sealed record CopyRequest(string? Name);

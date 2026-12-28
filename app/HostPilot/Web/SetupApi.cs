@@ -9,7 +9,7 @@ namespace HostPilot;
 /// <summary>The Setup page (free AI, the Bot, Java, SteamCMD, Tailscale), the assistant, and custom servers.</summary>
 public static class SetupApi
 {
-    public sealed record ThisPcRequest(bool? ComeBack, string? KeepAwake, bool? Notify);
+    public sealed record ThisPcRequest(bool? ComeBack, string? KeepAwake, bool? Notify, string? AlertHook = null);
 
     static object ChaosNow() => new
     {
@@ -17,7 +17,7 @@ public static class SetupApi
         Chaos.Harmless, Chaos.Always,
     };
 
-    static object ThisPcNow() => new { AppSettings.Now.ComeBack, AppSettings.Now.KeepAwake, AppSettings.Now.Notify, blocked = AppSettings.Now.ComeBack && ThisPc.BlockedByWindows(), windows = OperatingSystem.IsWindows() };
+    static object ThisPcNow() => new { AppSettings.Now.ComeBack, AppSettings.Now.KeepAwake, AppSettings.Now.Notify, alerts = AppSettings.Now.AlertHook is { Length: > 0 }, blocked = AppSettings.Now.ComeBack && ThisPc.BlockedByWindows(), windows = OperatingSystem.IsWindows() };
 
     public static void Map(RouteGroupBuilder api, RouteGroupBuilder one, ServerManager mgr)
     {
@@ -33,6 +33,12 @@ public static class SetupApi
             }
             if (r.KeepAwake is { } awake) AppSettings.Change(s => s.KeepAwake = awake);
             if (r.Notify is { } notify) AppSettings.Change(s => s.Notify = notify);
+            if (r.AlertHook?.Trim() is { } hook)
+            {
+                if (hook.Length > 0 && !Upkeep.ValidWebhook(hook)) throw new InvalidOperationException("That isn't a Discord webhook URL (Server Settings → Integrations → Webhooks → Copy URL).");
+                AppSettings.Change(s => s.AlertHook = hook.Length == 0 ? null : hook);
+                if (hook.Length > 0) _ = Notices.Send(hook, "✅ Warnings from HostPilot arrive here now.");
+            }
             return Task.FromResult(Results.Ok(ThisPcNow()));
         }));
         api.MapPost("/setup/ai/install", () => Results.Ok(mgr.RunJob("Set up the free AI", async log =>

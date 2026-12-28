@@ -122,7 +122,7 @@ export function ModsTab({ server, onJob }) {
   const everything = async undo => {
     if (!await ask({ title: undo ? `Put the old ${what} back?` : `Update all ${updates} ${what}?`, yes: undo ? 'Put them back' : 'Update all',
       body: (undo ? 'The world stays as it is. ' : '') + "HostPilot makes a backup, then starts the server to check that it works. If it doesn't, everything goes back to how it was."
-        + (data.isRunning ? ' The server restarts for this.' : '') })) return;
+        + (data.isRunning ? undo ? ' The server restarts for this.' : ' A copy of the server tries the update first, so yours only restarts once that works.' : '') })) return;
     setErr(''); setMsg('');
     try { onJob(await api('POST', `/servers/${server.id}/mods/${undo ? 'undo-update' : 'update-all'}`), load); } catch (e) { setErr(e.message); }
   };

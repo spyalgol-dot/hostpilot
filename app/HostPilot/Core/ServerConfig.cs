@@ -64,6 +64,8 @@ public sealed class ServerConfig
     public string? CopyOf { get; set; }
     /// <summary>It was made out of a backup, so it holds the world as it was then.</summary>
     public bool FromBackup { get; set; }
+    /// <summary>A <see cref="Core.Trial"/>: HostPilot made it to try something, and deletes it by itself.</summary>
+    public bool Trial { get; set; }
     /// <summary>Shared secret the Link mod presents when it connects back to the app.</summary>
     public string? LinkToken { get; set; }
     /// <summary>With TLauncher players allowed: only Tailscale and this PC may join (when friends connect over Tailscale).</summary>
