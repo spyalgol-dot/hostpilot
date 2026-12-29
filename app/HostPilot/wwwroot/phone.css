@@ -100,8 +100,8 @@ body { font-size: 16px; -webkit-text-size-adjust: 100%; -webkit-tap-highlight-co
 .fp > .seg { margin-bottom: 14px; } .fp .seg button { min-height: 42px; }
 .fp .cover { margin: 26px 0 20px; grid-template-columns: minmax(0, 1fr) 300px; padding: 28px 16px 26px 32px; } .fp .cover > .isle { margin: -70px 0 -16px; }
 #phone .fp h1 { margin: 4px 0 6px; font: 650 38px/1.1 var(--display); letter-spacing: -.02em; overflow-wrap: anywhere; }
-#phone .fp .fp-now { margin-bottom: 18px; color: var(--text-2); overflow-wrap: anywhere; } .fp-now b { margin-right: 6px; }
-.fp .row.tight { flex-wrap: wrap; } .fp .night .row { margin-top: 14px; }
+#phone .fp .fp-now { margin-bottom: 18px; color: var(--text-2); overflow-wrap: anywhere; } .fp-now .hp-text { margin-right: 6px; }
+.fp .row.tight { flex-wrap: wrap; } .fp .night .row { margin-top: 14px; } @media (max-width: 480px) { .fp .night { align-items: flex-start; } }
 .fp-cols { display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr); gap: 0 20px; align-items: start; }
 #phone .fp .card { margin-bottom: 20px; padding: 20px 22px; } .fp .card-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
 .fp .linkish { min-height: 40px; font-size: 14px; color: var(--accent); }
@@ -110,5 +110,5 @@ body { font-size: 16px; -webkit-text-size-adjust: 100%; -webkit-tap-highlight-co
 .fp-you { margin: 10px 0 0; display: grid; gap: 10px; } .fp-you div { display: flex; justify-content: space-between; gap: 12px; } .fp-you dt { color: var(--muted); } .fp-you dd { margin: 0; font: 650 16px var(--display); text-align: right; }
 .fp-board { list-style: none; margin: 8px -8px 0; padding: 0; display: grid; gap: 4px; } .fp-board li { display: flex; align-items: center; gap: 10px; padding: 6px 8px; border-radius: var(--r-sm); overflow-wrap: anywhere; } .fp-board .me { background: var(--accent-soft); } .fp-board .num { flex: none; font-size: 14px; }
 .fp-steps { margin: 10px 0 0; padding-left: 22px; display: grid; gap: 16px; } .fp-steps b { display: block; } #phone .fp-steps p { color: var(--text-2); overflow-wrap: anywhere; } .fp-steps .btn { margin-top: 8px; }
-.fp-copy { display: flex; flex-wrap: wrap; align-items: center; gap: 0 10px; } .fp-copy code { flex: 1 1 180px; min-width: 0; margin-top: 8px; padding: 12px 14px; border-radius: var(--radius); background: var(--surface-2); overflow-wrap: anywhere; user-select: all; }
+.fp-copy { display: flex; flex-wrap: wrap; align-items: center; gap: 0 10px; } .fp-copy code { flex: 1 1 240px; min-width: 0; margin-top: 8px; padding: 12px 14px; border-radius: var(--radius); background: var(--surface-2); overflow-wrap: anywhere; user-select: all; }
 @media (max-width: 700px) { .fp-cols { grid-template-columns: minmax(0, 1fr); } .fp .cover { grid-template-columns: minmax(0, 1fr); margin-top: 40px; padding: 0 20px 22px; } .fp .cover > .isle { grid-row: 1; width: 230px; margin: -44px auto 0; } #phone .fp h1 { font-size: 32px; } #phone .fp .card { margin-bottom: 14px; padding: 18px; } }

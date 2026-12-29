@@ -45,7 +45,7 @@ function Tale({ s, page, api, failed }) {
   if (!page.last) return html`<section class="card"><h3><${Icon} name="book" size=${18} /> The story</h3><p class="sub">The first chapter isn't written yet. Every day you play together becomes one.</p></section>`;
   const c = picked ?? page.last;
   const open = async day => { try { setPicked(day === page.last.day ? null : await api('GET', `/friend/${s.id}/chapters/${day}`)); setList(false); } catch (e) { failed(e); } };
-  return html`<section class="card"><div class="card-top"><h3><${Icon} name="book" size=${18} /> ${picked ? `Chapter ${c.n}` : html`Last time on ${html`<span translate="no">${s.name}</span>`}`}</h3>
+  return html`<section class="card"><div class="card-top"><h3><${Icon} name="book" size=${18} /> ${picked ? `Chapter ${c.n}` : html`<span>${html`Last time on ${html`<span translate="no">${s.name}</span>`}`}</span>`}</h3>
       ${page.chapters.length > 1 && html`<button class="linkish" aria-expanded=${list} onClick=${() => setList(!list)}>${list ? 'Back to the chapter' : `All ${page.chapters.length} chapters`}</button>`}</div>
     ${list ? html`<div class="fp-list">${page.chapters.toReversed().map(x => html`<button key=${x.day} class=${x.day === c.day ? 'on' : ''} onClick=${() => open(x.day)}><b>${titleOf(x)}</b><small>${dateOf(x)}</small></button>`)}</div>`
       : html`<div class="fp-story"><small>${dateOf(c)}</small><h2>${titleOf(c)}</h2>${paragraphs(c.beats).map((p, i) => html`<p key=${i}>${p.map((b, j) => html`<${Beat} key=${j} b=${b} opens=${!i && !j} />${' '}`)}</p>`)}</div>`}</section>`;
