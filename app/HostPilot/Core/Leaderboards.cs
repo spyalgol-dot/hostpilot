@@ -81,6 +81,9 @@ public static class Leaderboards
 
     static string WeekFile(ServerInstance s) => Path.Combine(s.Dir, ".hostpilot", "leaderboards.json");
 
+    /// <summary>A new season: everyone starts at nothing, and last week's winners belonged to the old world.</summary>
+    internal static void StartOver(ServerInstance s) { lock (_gate) File.Delete(WeekFile(s)); }
+
     internal static string MondayOf(DateTime day) => day.Date.AddDays(-(((int)day.DayOfWeek + 6) % 7)).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
 
     static long Since(Week w, string uuid, string board, long now) =>
@@ -130,6 +133,21 @@ public static class Leaderboards
 
     /// <summary>How long each player has played, in hours, by UUID.</summary>
     internal static Dictionary<string, double> HoursPlayed(ServerInstance s) => Totals(s).ToDictionary(p => p.Key, p => p.Value.GetValueOrDefault("time") / 72_000.0);
+
+    /// <summary>How many advancements a player has, recipes left out; null when the world doesn't say.</summary>
+    internal static int? Advancements(ServerInstance s, string uuid)
+    {
+        if (!Guid.TryParse(uuid, out var id)) return null;
+        foreach (var file in new[] { Path.Combine(s.WorldDir, "players", "advancements", $"{id}.json"), Path.Combine(s.WorldDir, "advancements", $"{id}.json") })
+            try
+            {
+                if (new FileInfo(file) is not { Exists: true, Length: < 4 << 20 }) continue;
+                return Json.ReadNode(file) is JsonObject all
+                    ? all.Count(a => !a.Key.Contains(":recipes/") && a.Value is JsonObject o && o["done"] is JsonValue v && v.TryGetValue<bool>(out var done) && done) : null;
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Text.Json.JsonException) { return null; }
+        return null;
+    }
 
     // ---------- in the game ----------
 

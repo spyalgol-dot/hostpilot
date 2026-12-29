@@ -5,6 +5,7 @@ import { Icon } from './icons.js';
 import { DangerConfirm, Switch, ask, say, copy } from './ui.js';
 import { useConfig, useLog } from './live.js';
 import { SharedCard, SendCard } from './shared.js';
+import { SeasonsCard } from './seasons.js';
 import { Loading } from './lib.js';
 
 /** How far making land has got: the last thing Chunky wrote in the console. */
@@ -15,7 +16,7 @@ function Chunky({ server }) {
 }
 
 /** The world: who shares it, sending it on, making more of it, and swapping it for another one. */
-export function WorldTab({ server, onJob }) {
+export function WorldTab({ server, onJob, goto }) {
   const { config, err: noConfig, save } = useConfig(server);
   const [err, setErr] = useState('');
   const [radius, setRadius] = useState(2000);
@@ -45,6 +46,7 @@ export function WorldTab({ server, onJob }) {
 
   return html`
     ${err && html`<div class="err" key="err">${err}</div>`}
+    <${SeasonsCard} server=${server} stopped=${stopped} onJob=${onJob} goto=${goto} />
     <div class="wide-cards">
     <${SharedCard} server=${server} stopped=${stopped} onJob=${onJob} />
     <${SendCard} server=${server} stopped=${stopped} onJob=${onJob} />

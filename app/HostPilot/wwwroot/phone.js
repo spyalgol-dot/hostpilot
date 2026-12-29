@@ -1,4 +1,6 @@
 import { html, render, useState, useEffect, useRef, dec } from './words.js';
+import { FriendPage } from './friend.js';
+import { Night } from './night.js';
 
 // The phone's own colours: Ember in dark mode, Latte in light.
 const dark = matchMedia('(prefers-color-scheme: dark)');
@@ -69,12 +71,14 @@ function App() {
 
   if (out) return html`<div class="p-door"><img src="icon.png" alt="" width="56" height="56" /><h1>HostPilot</h1><p role="alert">${out}</p></div>`;
   if (!state) return html`<div class="p-door"><img src="icon.png" alt="" width="56" height="56" /><h1>HostPilot</h1><p role=${err ? 'alert' : 'status'}>${err || 'Connecting…'}</p></div>`;
+  if (state.me.role === 'friend') return html`<${FriendPage} state=${state} api=${api} lost=${err} failed=${failed} refresh=${load} />`;
   const s = state.servers.find(x => x.id === open);
   if (s) return html`<${Server} key=${s.id} s=${s} role=${state.me.role} lost=${err} onSignedOut=${failed} onBack=${() => history.back()} refresh=${load} />`;
   const on = state.servers.filter(up), playing = on.reduce((n, x) => n + x.players.length, 0);
   return html`<header class="p-home"><h1>${state.pc}</h1>
       <p>${on.length === 0 ? 'No server is on.' : on.length === 1 ? 'One server is on.' : `${on.length} servers are on.`}${on.length > 0 && html` ${playing ? `${plural(playing, 'player', 'players')} online.` : 'Nobody is playing.'}`}</p></header>
     ${err && html`<div class="p-note bad" role="alert">${err}</div>`}
+    ${state.night && html`<${Night} night=${state.night} named mayAnswer=${state.me.role !== 'manager'} onAnswer=${async coming => { try { await api('POST', '/night', { coming }); await load(); } catch (e) { failed(e); } }} />`}
     ${state.servers.length === 0 && html`<p class="p-empty">No servers to show yet.</p>`}
     ${state.servers.map(x => html`<button key=${x.id} class="p-server" onClick=${() => { history.pushState(1, ''); setOpen(x.id); scrollTo(0, 0); }}>
       <${Face} name=${x.name} big /><span class="grow"><b translate="no">${x.name}</b><span class="sub">${x.kind}</span></span>

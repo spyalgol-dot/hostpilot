@@ -119,11 +119,16 @@ export function health(perf) {
 }
 
 /** What the next page opens on, forgotten once used: a section of the settings, or the player who gets items. */
-/** What the next page should open with: a settings section and the row to point at, a player to give to, a backup. */
-export const want = { section: '', row: '', give: '', backup: '' };
+/** What the next page should open with: a settings section and the row to point at, a player to give to, a backup, a day of the story. */
+export const want = { section: '', row: '', give: '', backup: '', chapter: '' };
 export const openBackup = file => { want.backup = file; dispatchEvent(new CustomEvent('hp-section')); };
 export const openSection = (id, row = '') => { want.section = id; want.row = row; dispatchEvent(new CustomEvent('hp-section')); };
 export const SECTIONS = [
   ['play', 'Gameplay', 'players'], ['look', 'Name and look', 'image'], ['speed', 'Performance', 'cpu'], ['rules', 'Game rules', 'book'],
   ['privacy', 'Privacy', 'lock'], ['discord', 'Discord', 'chat'], ['version', 'Version and copies', 'copy'], ['advanced', 'Advanced', 'code'], ['remove', 'Delete', 'trash'],
 ];
+
+/** Where it's kept that the welcome tour was shown on this computer. */
+export const TOUR = 'hostpilot-tour';
+/** Someone new: the first server is there, and nobody has shown them around yet. */
+export const isNew = servers => { try { return servers.length === 1 && !localStorage.getItem(TOUR); } catch { return false; } };

@@ -8,6 +8,10 @@ public sealed class ServerManager
     readonly ConcurrentDictionary<string, ServerInstance> _servers = new();
     readonly ConcurrentDictionary<string, Job> _jobs = new();
     public Hub Hub { get; }
+    /// <summary>The planned game night, if there is one.</summary>
+    public GameNight Night { get; }
+    /// <summary>The friends and helpers the host added; null in a HostPilot without the phone panel.</summary>
+    public People? People { get; set; }
 
     public sealed class Job
     {
@@ -25,6 +29,7 @@ public sealed class ServerManager
     public ServerManager(Hub hub)
     {
         Hub = hub;
+        Night = new(this);
         foreach (var dir in Directory.GetDirectories(Paths.Servers))
             if (File.Exists(Path.Combine(dir, ServerConfig.FileName)))
             {
@@ -103,7 +108,7 @@ public sealed class ServerManager
 
     public ServerInstance Add(string dir)
     {
-        var s = new ServerInstance(dir, Hub) { Sibling = id => _servers.GetValueOrDefault(id) };
+        var s = new ServerInstance(dir, Hub) { Sibling = id => _servers.GetValueOrDefault(id), Expected = x => Night.Holds(x, DateTime.Now) };
         _servers[s.Id] = s;
         s.Push();
         return s;
@@ -248,7 +253,8 @@ public sealed class ServerManager
         {
             SystemInfo.SampleCpu();
             _ = DiscordBot.PresenceAsync();
-            if (tick % 15 == 0 && ThisPc.ShouldStayAwake(AppSettings.Now.KeepAwake, _servers.Values)) ThisPc.StayAwake();
+            if (tick % 15 == 0 && (ThisPc.ShouldStayAwake(AppSettings.Now.KeepAwake, _servers.Values) || Night.KeepsAwake(DateTime.Now))) ThisPc.StayAwake();
+            if (tick % 30 == 0) _ = Night.MinuteAsync(DateTime.Now);
             if (tick % 30 == 0) Notices.CheckDisks([Paths.Root, .. _servers.Values.Select(s => s.Dir)]);
             if (tick % 30 == 0)
                 foreach (var s in _servers.Values)
