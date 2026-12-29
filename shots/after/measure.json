@@ -1,0 +1,111 @@
+{
+ "night-dialog": {
+  "over": 0,
+  "wide": [],
+  "small": {},
+  "nav": "9 of 9",
+  "gap": 32,
+  "elements": 674
+ },
+ "home-night": {
+  "over": 0,
+  "wide": [],
+  "small": {},
+  "nav": "9 of 9",
+  "gap": 42,
+  "elements": 468
+ },
+ "home-night-500": {
+  "over": 0,
+  "wide": [],
+  "small": {},
+  "nav": "9 of 9",
+  "gap": 26,
+  "elements": 468
+ },
+ "night-dialog-500": {
+  "over": 0,
+  "wide": [],
+  "small": {},
+  "nav": "9 of 9",
+  "gap": 26,
+  "elements": 689
+ },
+ "tour": {
+  "over": 0,
+  "wide": [],
+  "small": {},
+  "nav": "9 of 9",
+  "gap": 42,
+  "elements": 487
+ },
+ "tour-500": {
+  "over": 0,
+  "wide": [],
+  "small": {},
+  "nav": "9 of 9",
+  "gap": 26,
+  "elements": 487
+ },
+ "seasons": {
+  "over": 0,
+  "wide": [],
+  "small": {},
+  "nav": "13 of 13",
+  "gap": 42,
+  "elements": 474
+ },
+ "season-dialog": {
+  "over": 0,
+  "wide": [
+   "DIV.backdrop "
+  ],
+  "small": {},
+  "nav": "13 of 13",
+  "gap": 42,
+  "elements": 498
+ },
+ "seasons-500": {
+  "over": 0,
+  "wide": [],
+  "small": {},
+  "nav": "13 of 13",
+  "gap": 26,
+  "elements": 474
+ },
+ "friend-390": {
+  "over": -10,
+  "wide": [],
+  "small": []
+ },
+ "friend-390-all": {
+  "over": 0,
+  "wide": [],
+  "small": []
+ },
+ "friend-320": {
+  "over": -10,
+  "wide": [],
+  "small": []
+ },
+ "friend-320-all": {
+  "over": 0,
+  "wide": [],
+  "small": []
+ },
+ "friend-1280": {
+  "over": -10,
+  "wide": [],
+  "small": []
+ },
+ "friend-1280-all": {
+  "over": 0,
+  "wide": [],
+  "small": []
+ },
+ "friend-390-linen": {
+  "over": 0,
+  "wide": [],
+  "small": []
+ }
+}
