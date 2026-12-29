@@ -10,7 +10,8 @@ public static class ServerCopy
 {
     static readonly string[] Leave = [".hostpilot", ".hostpilot.pid", ServerConfig.FileName, "logs", "crash-reports", "cache"];
 
-    public static async Task<string> RunAsync(ServerManager mgr, ServerInstance s, string? name, IProgress<string> log, CancellationToken ct = default)
+    /// <param name="world">A world folder the copy gets instead of the server's own (an old season).</param>
+    public static async Task<string> RunAsync(ServerManager mgr, ServerInstance s, string? name, IProgress<string> log, CancellationToken ct = default, string? world = null)
     {
         name = name?.Trim() ?? "";
         if (name.Length == 0) throw new InvalidOperationException("Give the copy a name.");
@@ -19,8 +20,14 @@ public static class ServerCopy
         string dir;
         using (s.Exclusive("being copied")) // a world that's being written to doesn't copy in one piece
         {
-            var files = Files(s.Dir).ToList();
-            var (size, free) = (files.Sum(f => f.Length), new DriveInfo(Path.GetFullPath(Paths.Servers)).AvailableFreeSpace);
+            var files = Files(s.Dir).Select(f => (file: f, to: Path.GetRelativePath(s.Dir, f.FullName))).ToList();
+            if (world != null)
+            {
+                var own = new[] { s.WorldDir, s.WorldDir + "_nether", s.WorldDir + "_the_end" }.Select(d => Path.GetRelativePath(s.Dir, d) + Path.DirectorySeparatorChar).ToList();
+                files.RemoveAll(f => own.Any(d => f.to.StartsWith(d, StringComparison.OrdinalIgnoreCase)));
+                files.AddRange(Files(world).Select(f => (f, Path.Combine(Path.GetRelativePath(s.Dir, s.WorldDir), Path.GetRelativePath(world, f.FullName)))));
+            }
+            var (size, free) = (files.Sum(f => f.file.Length), new DriveInfo(Path.GetFullPath(Paths.Servers)).AvailableFreeSpace);
             if (size + (1L << 30) > free) throw new InvalidOperationException($"The copy needs {size / 1e9:0.0} GB and the drive has {free / 1e9:0.0} GB free. Make some room first.");
             dir = Paths.NewServerDir(name);
             try
@@ -29,10 +36,10 @@ public static class ServerCopy
                 await Task.Run(() =>
                 {
                     var (done, next) = (0L, DateTime.UtcNow.AddSeconds(3));
-                    foreach (var f in files)
+                    foreach (var (f, at) in files)
                     {
                         ct.ThrowIfCancellationRequested();
-                        var to = Path.Combine(dir, Path.GetRelativePath(s.Dir, f.FullName));
+                        var to = Path.Combine(dir, at);
                         Directory.CreateDirectory(Path.GetDirectoryName(to)!);
                         f.CopyTo(to, true);
                         done += f.Length;

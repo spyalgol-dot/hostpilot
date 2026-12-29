@@ -10,9 +10,9 @@ namespace HostPilot.Core;
 /// </summary>
 public sealed class People
 {
-    public const string Watch = "watch", Helper = "helper", Manager = "manager";
-    /// <summary>Weakest first: each role can do what the ones before it can.</summary>
-    public static readonly string[] Roles = [Watch, Helper, Manager];
+    public const string Friend = "friend", Watch = "watch", Helper = "helper", Manager = "manager";
+    /// <summary>Weakest first: each role can do what the ones before it can. A friend only gets the player page (<see cref="FriendPage"/>).</summary>
+    public static readonly string[] Roles = [Friend, Watch, Helper, Manager];
     static readonly TimeSpan LinkLife = TimeSpan.FromDays(2);
 
     public sealed class Device
@@ -30,6 +30,8 @@ public sealed class People
         public string Role { get; set; } = Watch;
         /// <summary>The servers they see, or null for all of them (new ones too).</summary>
         public List<string>? Servers { get; set; }
+        /// <summary>What they're called in the game, when the host said so: for their own numbers on the player page.</summary>
+        public string? Player { get; set; }
         public string? LinkHash { get; set; }
         public DateTime LinkUntil { get; set; }
         public List<Device> Devices { get; set; } = [];
@@ -76,7 +78,7 @@ public sealed class People
                 _saved.HomeWifi,
                 People = _saved.List.Select(p => new
                 {
-                    p.Id, p.Name, p.Role, Servers = p.Servers?.ToArray(), LinkUntil = p.HasLink ? p.LinkUntil : (DateTime?)null,
+                    p.Id, p.Name, p.Role, p.Player, Servers = p.Servers?.ToArray(), LinkUntil = p.HasLink ? p.LinkUntil : (DateTime?)null,
                     Devices = p.Devices.Select(d => new { d.Name, d.LastSeen, d.From }).ToArray(),
                 }).ToArray(),
                 Acts = _saved.Acts.AsEnumerable().Reverse().Take(30).ToArray(),
@@ -84,10 +86,10 @@ public sealed class People
     }
 
     /// <summary>Adds someone and returns their one-time code.</summary>
-    public string Add(string? name, string? role, List<string>? servers)
+    public string Add(string? name, string? role, List<string>? servers, string? player = null)
     {
         var p = new Person { Id = Convert.ToHexString(RandomNumberGenerator.GetBytes(4)).ToLowerInvariant() };
-        Set(p, name, role, servers);
+        Set(p, name, role, servers, player);
         string code;
         lock (_gate)
         {
@@ -100,18 +102,26 @@ public sealed class People
         return code;
     }
 
-    public void Update(string id, string? name, string? role, List<string>? servers)
+    public void Update(string id, string? name, string? role, List<string>? servers, string? player = null)
     {
-        lock (_gate) { Set(Find(id), name, role, servers); Save(); }
+        lock (_gate) { Set(Find(id), name, role, servers, player); Save(); }
     }
 
-    static void Set(Person p, string? name, string? role, List<string>? servers)
+    static void Set(Person p, string? name, string? role, List<string>? servers, string? player)
     {
         name = new string((name ?? "").Where(c => !char.IsControl(c)).ToArray()).Trim();
         if (name.Length is 0 or > 30) throw new InvalidOperationException("Give them a name of up to 30 characters.");
         if (role == null || !Roles.Contains(role)) throw new InvalidOperationException("Pick what they can do.");
         if (servers is { Count: 0 }) throw new InvalidOperationException("Pick at least one server.");
-        (p.Name, p.Role, p.Servers) = (name, role, servers?.Distinct().ToList());
+        player = player?.Trim() is { Length: > 0 } given ? given : null;
+        if (player != null && !PlayerLines.IsName(player)) throw new InvalidOperationException("That isn't a Minecraft name. Leave it empty if you don't know it.");
+        (p.Name, p.Role, p.Servers, p.Player) = (name, role, servers?.Distinct().ToList(), player);
+    }
+
+    /// <summary>Everyone who sees this server, for who's coming to a game night. Managers are left out: that is often the host's own phone.</summary>
+    public List<(string Id, string Name)> Names(string server)
+    {
+        lock (_gate) return [.. _saved.List.Where(p => p.Role != Manager && p.Sees(server)).Select(p => (p.Id, p.Name))];
     }
 
     /// <summary>A new one-time code for someone, for another device. An older unused one stops working.</summary>
@@ -175,7 +185,7 @@ public sealed class People
                 try { Save(); }
                 catch (Exception e) when (e is IOException or UnauthorizedAccessException) { /* "last seen" isn't worth turning them away for */ }
             }
-            return new() { Id = p.Id, Name = p.Name, Role = p.Role, Servers = p.Servers };
+            return new() { Id = p.Id, Name = p.Name, Role = p.Role, Servers = p.Servers, Player = p.Player };
         }
     }
 

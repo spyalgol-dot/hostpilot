@@ -680,6 +680,7 @@ public static class WebHost
         SetupApi.Map(api, one, mgr);
         ScriptsApi.Map(api, one, mgr);
         FunApi.Map(one, mgr);
+        PlayTogetherApi.Map(api, one, mgr);
 
         return app;
     }
@@ -699,6 +700,7 @@ public static class WebHost
         t = "hello",
         servers = mgr.All.Select(s => s.Summary()),
         jobs = mgr.Jobs,
+        night = mgr.Night.View(),
     };
 
     /// <summary>Same rule as picking the connection: no switching account checks off on a public address.</summary>

@@ -108,6 +108,8 @@ public sealed partial class ServerInstance
     string OnMark => Path.Combine(Dir, ".hostpilot", "was-on");
     /// <summary>HostPilot started it only to see whether it works (SafeChange), and handles a crash itself.</summary>
     internal bool Trying { get; set; }
+    /// <summary>Whether friends are due (a planned game night): then it doesn't fall asleep before they come.</summary>
+    internal Func<ServerInstance, bool> Expected { get; set; } = _ => false;
     /// <summary>In the middle of a <see cref="SafeChange"/>: a shared world stays with this PC until that's over.</summary>
     internal bool Changing { get; private set; }
     /// <summary>Marks the start of a <see cref="SafeChange"/>; false when one is on already.</summary>
@@ -643,7 +645,7 @@ public sealed partial class ServerInstance
     /// <summary>Called every 2 s: after N empty minutes, stop and let a SleepListener answer on the port.</summary>
     public async Task CheckIdleAsync()
     {
-        if (Config.SleepAfterMinutes <= 0 || State != ServerState.Running || _rcon == null || Players.Count > 0)
+        if (Config.SleepAfterMinutes <= 0 || State != ServerState.Running || _rcon == null || Players.Count > 0 || Expected(this))
         {
             _emptySince = null;
             return;

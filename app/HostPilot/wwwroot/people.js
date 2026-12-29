@@ -8,11 +8,12 @@ import { qrPath } from './qr.js';
 import { every } from './live.js';
 
 export const ROLES = [
+  { id: 'friend', name: 'Friend', can: "A page of their own: who's online, how to join, the next game night, the story and the boards" },
   { id: 'watch', name: 'Watch', can: "See who's online and read chat" },
   { id: 'helper', name: 'Helper', can: 'Also start, stop, back up, chat, kick and whitelist' },
   { id: 'manager', name: 'Manager', can: 'Also ban and use the console. Only for you, or someone you trust like yourself' },
 ];
-const role = id => ROLES.find(r => r.id === id) || ROLES[0];
+const role = id => ROLES.find(r => r.id === id) || ROLES[1];
 
 const ago = at => {
   const m = Math.floor((Date.now() - new Date(at)) / 60000);
@@ -32,7 +33,7 @@ export function PeoplePage({ servers }) {
     try { const r = await api(method, '/people' + path, body); await load(); return r ?? true; } catch (e) { setErr(e.message); }
   };
   const save = async p => {
-    const body = { name: p.name, role: p.role, servers: p.servers };
+    const body = { name: p.name, role: p.role, servers: p.servers, player: p.player?.trim() || null };
     if (p.id) { if (await go('PUT', `/${p.id}`, body)) setEditing(null); return; }
     const r = await go('POST', '', body);
     if (r) { setEditing(null); setLink({ name: p.name, code: r.code }); }
@@ -40,8 +41,9 @@ export function PeoplePage({ servers }) {
   const people = data?.list.people || [];
   const wifiOnly = data && !data.networks.some(n => n.vpn);
   const list = data && !link && !editing;
-  return html`<${PageHead} title="Phone and helpers" text="Look after your servers from your phone, or let a friend help. Free, and with no account.">
-      ${list && html`<button class="btn" onClick=${() => setEditing({ name: '', role: 'helper', servers: null })}><${Icon} name="user" size=${15} /> Add a helper</button>
+  return html`<${PageHead} title="Phone and helpers" text="Look after your servers from your phone, let a friend help, or give your friends a page of their own. Free, and with no account.">
+      ${list && html`<button class="btn" onClick=${() => setEditing({ name: '', role: 'friend', servers: null })}><${Icon} name="players" size=${15} /> Add a friend</button>
+        <button class="btn" onClick=${() => setEditing({ name: '', role: 'helper', servers: null })}><${Icon} name="user" size=${15} /> Add a helper</button>
         <button class="btn primary" onClick=${() => save({ name: 'My phone', role: 'manager', servers: null })}><${Icon} name="phone" size=${15} /> Connect my phone</button>`}<//>
     <div class=${list ? 'wide-cards' : ''}><section class="card">${!data ? html`<${Loading} err=${err} />`
     : link ? html`<${LinkView} link=${link} data=${data} onWifi=${() => go('PUT', '/home-wifi', { on: true })} onDone=${() => setLink(null)} />`
@@ -75,6 +77,8 @@ function PersonForm({ person, servers, onSave, onCancel }) {
     <label class="field"><span>Their name</span><input type="text" maxlength="30" value=${p.name} onInput=${e => up({ name: e.target.value })} /></label>
     <fieldset class="roles"><legend>What they can do</legend>${ROLES.map(r => html`<label class="check"><input type="radio" name="role" checked=${p.role === r.id} onChange=${() => up({ role: r.id })} />
       <span><b>${r.name}</b><span class="sub" style="display:block">${r.can}</span></span></label>`)}</fieldset>
+    ${p.role === 'friend' && html`<label class="field"><span>Their name in Minecraft</span><input type="text" maxlength="16" spellcheck=${false} autocapitalize="none" value=${p.player ?? ''} onInput=${e => up({ player: e.target.value })} />
+      <small>Only for showing them their own numbers. You can leave it empty.</small></label>`}
     <fieldset class="roles"><legend>Which servers</legend>
       <label class="check"><input type="checkbox" checked=${!p.servers} onChange=${e => up({ servers: e.target.checked ? null : servers.map(s => s.id) })} /><span>All of them, new ones too</span></label>
       ${p.servers && servers.map(s => html`<label class="check"><input type="checkbox" checked=${p.servers.includes(s.id)} onChange=${() => toggle(s.id)} /><span translate="no">${s.name}</span></label>`)}</fieldset>

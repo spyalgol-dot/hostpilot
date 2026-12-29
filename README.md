@@ -209,6 +209,7 @@ Add helpers the same way and pick what each may do and on which servers.
 
 | Role | Can |
 | --- | --- |
+| Friend | open a page of their own: who's online, how to join, the next game night, the newest chapter, their own numbers and the week's board |
 | Watch | see who's online and read chat |
 | Helper | also start, stop, restart, back up, chat, kick and whitelist |
 | Manager | also ban, unban and use the console |
@@ -216,8 +217,19 @@ Add helpers the same way and pick what each may do and on which servers.
 - Off until you add someone. Then it listens only on your VPN addresses (Tailscale, ZeroTier, Radmin VPN, Hamachi), and on
   your home network if you tick that. Requests from internet addresses are refused.
 - A link works once, for two days. **Sign out** and **Remove** work at once. You can see what each person did.
+- A friend's page never shows chat, the console, the list of people with access, other servers, or any address but the one to join with.
+  Put in their name in Minecraft and it shows their own numbers.
 - Phones get a small panel of their own. Files, scripts, server settings and adding people exist only on this PC.
 - HostPilot has to be running on the PC. On your home network the traffic isn't encrypted; over the VPNs it is.
+
+## Playing together
+
+- **Game night** (on Home, or Ctrl+K): pick a server and an evening, once or every Friday. HostPilot makes a backup 15 minutes
+  before, starts the server 10 minutes before and keeps it awake, then tells everyone in the game and on Discord. Friends say on their own
+  page whether they're coming. The PC has to be on, with HostPilot open. If something goes wrong, Home says what.
+- **Seasons** (Minecraft, World page): a fresh world for everyone, with the settings, add-ons and whitelist as they are. The
+  old world is backed up first and stays on this PC with its story. **Visit the world** opens a copy as a server of its own.
+- **Show me around** (Ctrl+K) opens the short welcome tour again.
 
 ## On a spare PC or Linux
 

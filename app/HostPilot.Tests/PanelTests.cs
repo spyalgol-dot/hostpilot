@@ -192,7 +192,7 @@ public class PanelTests
     /// <summary>A name doesn't say who somebody is, so no sentence of the story may guess it.</summary>
     [Fact]
     public void TheStoryNeverSaysHeOrShe() =>
-        Assert.DoesNotMatch(@"(?i)\b(he|she|him|his|her|hers)\b", string.Join("\n", System.Text.RegularExpressions.Regex.Matches(File.ReadAllText(Path.Combine(Root(), "story.js")), "html`[^`]*`").Select(x => x.Value)));
+        Assert.DoesNotMatch(@"(?i)\b(he|she|him|his|her|hers)\b", string.Join("\n", System.Text.RegularExpressions.Regex.Matches(File.ReadAllText(Path.Combine(Root(), "story.js")) + File.ReadAllText(Path.Combine(Root(), "tale.js")) + File.ReadAllText(Path.Combine(Root(), "friend.js")) + File.ReadAllText(Path.Combine(Root(), "night.js")), "html`[^`]*`").Select(x => x.Value)));
 
     [Fact]
     public void ChaosHasAFaceForEveryMood()

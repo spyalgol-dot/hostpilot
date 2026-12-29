@@ -5,6 +5,7 @@ import { memo } from './ui.js';
 import { Island, SrvIcon, SrvMarks, StateText, health, hue, isMc, isUp, kindName, fmtGb } from './lib.js';
 import { every } from './live.js';
 import { Power, act } from './shell.js';
+import { NightStrip } from './night.js';
 
 const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
@@ -113,21 +114,23 @@ function now(on) {
 const hello = () => { const h = new Date().getHours(); return h < 5 ? 'Good evening' : h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening'; };
 
 /** Every server at a glance, what needs an answer, and the way in for someone new. */
-export function Home({ servers, live, unread, system, missing, onOpen, onInvite, onDialog, onPage }) {
+export function Home({ servers, night, live, unread, system, missing, onOpen, onInvite, onDialog, onPage }) {
   if (!servers.length) return html`<${Welcome} onDialog=${onDialog} onPage=${onPage} />`;
   const [view, setView] = useState(saved);
   const show = v => { setView(v); try { localStorage.setItem(KEY, v); } catch { } };
   const up = servers.filter(s => isUp(s) || s.state === 'stopping');
   const off = servers.filter(s => !up.includes(s)).sort((a, b) => (b.state === 'crashed') - (a.state === 'crashed'));
-  const need = todo(servers);
+  const need = todo(servers), tonight = night && servers.find(s => s.id === night.server);
   const toggle = html`<span class="seg" role="group" aria-label="How to show them">
     ${[['islands', 'mods', 'Islands'], ['list', 'menu', 'List']].map(([k, icon, label]) => html`<button key=${k} class=${view === k ? 'on' : ''} aria-pressed=${view === k} onClick=${() => show(k)}><${Icon} name=${icon} size=${15} /> ${label}</button>`)}</span>`;
   return html`<header class="page-head"><div class="grow"><h1>${hello()}</h1><p>${now(servers.filter(s => s.state === 'running'))}</p></div>
-      <div class="page-actions"><button class="btn" onClick=${() => onDialog('import')}><${Icon} name="download" size=${15} /> Move a server in</button>
+      <div class="page-actions"><button class="btn" onClick=${() => onDialog('night')}><${Icon} name="moon" size=${15} /> Game night</button>
+        <button class="btn" onClick=${() => onDialog('import')}><${Icon} name="download" size=${15} /> Move a server in</button>
         <button class="btn primary" onClick=${() => onDialog('new')}><${Icon} name="plus" size=${15} /> New server</button></div></header>
     ${need.length > 0 && html`<ul class="todo" aria-label="Needs you">${need.map((t, i) => html`<li key=${`${t.s.id}-${i}`} class=${t.bad ? 'bad' : ''}>
       <${Icon} name=${t.icon} size=${18} /><span class="grow"><b translate="no">${t.s.name}</b>${t.s.twin && html` <span class="sub" translate="no">(${t.s.id})</span>`} ${t.text}</span>
       <button class="btn" onClick=${() => onOpen(t.s.id, t.tab)}>${t.label}</button></li>`)}</ul>`}
+    ${tonight && html`<${NightStrip} night=${night} server=${tonight} faces=${html`<${Faces} names=${night.coming} />`} onChange=${() => onDialog('night')} onStart=${() => act(tonight, 'start')} onOpen=${() => onOpen(tonight.id)} />`}
     ${view === 'list' ? html`<div class="title"><h2>Your servers</h2><small>${servers.length}</small><span class="spacer"></span>${toggle}</div>
       <table class="list"><thead><tr><th colspan="2">Server</th><th>State</th><th class="list-more">Playing</th><th class="list-more">Memory</th><th></th></tr></thead>
         <tbody>${[...up, ...off].map(s => html`<${Row} key=${s.id} s=${s} unread=${unread[s.id] || 0} onOpen=${onOpen} onInvite=${onInvite} />`)}</tbody></table>`

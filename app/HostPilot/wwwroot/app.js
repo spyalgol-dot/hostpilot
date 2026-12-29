@@ -4,7 +4,7 @@ import { loadPc } from './pc.js';
 import { Icon } from './icons.js';
 import { Asker, THEMES, setTheme, getTheme, mayLeave, readingTime, say, unsay, useNotes } from './ui.js';
 import { inOrder } from './order.js';
-import { SECTIONS, STATE_TEXT, PageGuard, PageHead, RamSlider, isMc, isUp, openBackup, openSection } from './lib.js';
+import { SECTIONS, STATE_TEXT, PageGuard, PageHead, RamSlider, isMc, isNew, isUp, openBackup, openSection } from './lib.js';
 import { SPOTS } from './chaos.js';
 import { addLines, startOver } from './live.js';
 import { page as part } from './page.js';
@@ -41,6 +41,8 @@ const NewServer = part(() => import('./new.js'), 'NewServer');
 const MoveIn = part(() => import('./movein.js'), 'MoveIn');
 const InviteDialog = part(() => import('./invite.js'), 'InviteDialog');
 const ReportDialog = part(() => import('./report.js'), 'ReportDialog');
+const PlanNight = part(() => import('./plannight.js'), 'PlanNight');
+const Tour = part(() => import('./tour.js'), 'Tour');
 const Assistant = part(() => import('./assistant.js'), 'Assistant');
 
 const CHAT_MAX = 300;
@@ -60,7 +62,9 @@ function reducer(s, a) {
       return a.list.reduce(reducer, s);
     case 'hello':
       // What was said while HostPilot was out of reach isn't in these lists, so they are fetched again.
-      return { ...s, online: true, chat: {}, pcmds: {}, hist: {}, servers: Object.fromEntries(a.servers.map(x => [x.id, x])), jobs: Object.fromEntries(a.jobs.map(j => [j.id, j])) };
+      return { ...s, online: true, night: a.night ?? null, chat: {}, pcmds: {}, hist: {}, servers: Object.fromEntries(a.servers.map(x => [x.id, x])), jobs: Object.fromEntries(a.jobs.map(j => [j.id, j])) };
+    case 'night':
+      return { ...s, night: a.night };
     case 'server':
       return { ...s, servers: { ...s.servers, [a.server.id]: a.server } };
     case 'deleted': {
@@ -130,7 +134,7 @@ function reducer(s, a) {
 }
 
 function useLive() {
-  const [state, dispatch] = useReducer(reducer, { online: false, servers: {}, jobs: {}, live: {}, hist: {}, chat: {}, pcmds: {}, unread: {}, selected: null });
+  const [state, dispatch] = useReducer(reducer, { online: false, night: null, servers: {}, jobs: {}, live: {}, hist: {}, chat: {}, pcmds: {}, unread: {}, selected: null });
   useEffect(() => {
     let ws, stop = false, retry;
     // Messages are queued and applied once per frame: a busy server sends logs, stats and perf in bursts,
@@ -194,7 +198,7 @@ function ServerPage({ server, tab, setTab, system, live, hist, chat, pcmds, unre
       ${tab === 'chat' && html`<${ChatTab} server=${server} chat=${chat} commands=${pcmds} dispatch=${dispatch} />`}
       ${tab === 'players' && html`<${Players} server=${server} live=${live} dispatch=${dispatch} />`}
       ${tab === 'friends' && html`<${FriendsPage} server=${server} onJob=${onJob} />`}
-      ${tab === 'world' && html`<${WorldTab} server=${server} onJob=${onJob} />`}
+      ${tab === 'world' && html`<${WorldTab} server=${server} onJob=${onJob} goto=${setTab} />`}
       ${tab === 'backups' && html`<${BackupsPage} server=${server} onJob=${onJob} />`}
       ${tab === 'files' && html`<${FilesTab} server=${server} />`}
       ${tab === 'mods' && html`<${ModsTab} server=${server} onJob=${onJob} />`}
@@ -258,6 +262,7 @@ function App() {
   const [palette, setPalette] = useState(false);
   const [assist, setAssist] = useState(null);    // the assistant drawer: { about }
   const [missing, setMissing] = useState(0);
+  const [tour, setTour] = useState(null);        // the welcome tour: null until it's known whether they're new
   const [menu, setMenu] = useState(false);       // the side menu, on a narrow window
   // Sorted once per change to the servers, not on every draw, so the menus see the same list between console lines.
   const servers = useMemo(() => inOrder(Object.values(state.servers), byName.compare), [state.servers]);
@@ -306,6 +311,7 @@ function App() {
     for (const [k, f] of Object.entries(on)) addEventListener(k, f);
     return () => { for (const [k, f] of Object.entries(on)) removeEventListener(k, f); };
   }, []);
+  useEffect(() => { if (tour === null && page === 'home' && state.online && isNew(servers)) setTour(true); }, [page, state.online, servers.length]);
   useEffect(() => { document.title = server ? `${server.name} · HostPilot` : 'HostPilot'; }, [server?.name]);
   useEffect(() => {
     if (!server) return;
@@ -349,6 +355,8 @@ function App() {
       { label: 'New server', icon: 'plus', opens: true, run: () => open('new'), keywords: 'create make modpack custom game' },
       { label: 'Move a server in', icon: 'download', opens: true, run: () => open('import'), keywords: 'import transfer migrate aternos realms host auto-mcs world backup zip' },
       { label: "Get a friend's world", icon: 'community', opens: true, run: () => open('shared'), keywords: 'shared world host join code sync drive' },
+      ...(servers.length ? [{ label: 'Plan a game night', icon: 'moon', opens: true, run: () => open('night'), keywords: 'game night evening friends together schedule friday tonight party' }] : []),
+      ...(servers.length ? [{ label: 'Show me around', icon: 'info', opens: true, run: async () => { if (await toPage('home')) setTour(true); }, keywords: 'tour welcome start help new begin' }] : []),
       { label: 'Ask Chaos', icon: 'sparkle', run: () => open('assist'), keywords: 'assistant help ai question how why fix chat' },
       ...PAGES.map(([k, label, icon]) => ({ label, icon, opens: true, run: () => toPage(k), keywords: { home: 'servers all start', people: 'mobile remote access admin moderator role share qr', bot: 'ai player',
         setup: 'install free ai ollama bot tailscale java steamcmd missing', look: 'theme colour color dark light', about: 'version upgrade' }[k] })),
@@ -369,7 +377,7 @@ function App() {
       ${server ? html`<${ServerPage} key=${server.id} server=${server} tab=${tab} setTab=${setTab} system=${system}
             live=${state.live[server.id] || NONE} hist=${state.hist[server.id]} chat=${state.chat[server.id]} pcmds=${state.pcmds[server.id]} unread=${state.unread[server.id] || 0} dispatch=${dispatch} onJob=${watchJob} />`
         : html`<main class="main"><div class="body app-page" key=${page}><${PageGuard}>
-          ${page === 'home' && state.online && html`<${Home} servers=${servers} live=${state.live} unread=${state.unread} system=${system} missing=${missing} onOpen=${openServer} onInvite=${invite} onDialog=${open} onPage=${toPage} />`}
+          ${page === 'home' && state.online && html`<${Home} servers=${servers} night=${state.night} live=${state.live} unread=${state.unread} system=${system} missing=${missing} onOpen=${openServer} onInvite=${invite} onDialog=${open} onPage=${toPage} />`}
           ${page === 'people' && html`<${PeoplePage} servers=${servers} />`}
           ${page === 'bot' && html`<${BotPage} servers=${servers} onSetup=${toSetup} />`}
           ${page === 'setup' && html`<${SetupPage} onJob=${watchJob} onAsk=${() => open('assist')} onChanged=${n => { setMissing(n); loadSystem(); }} />`}
@@ -381,10 +389,12 @@ function App() {
     ${dialog?.what === 'import' && html`<${MoveIn} system=${system} onClose=${close} onStarted=${started} RamSlider=${RamSlider} />`}
     ${dialog?.what === 'shared' && html`<${GetSharedWorld} system=${system} onClose=${close} onStarted=${started} />`}
     ${dialog?.what === 'invite' && talk && html`<${InviteDialog} server=${talk} onJob=${watchJob} onClose=${close} />`}
+    ${dialog?.what === 'night' && servers.length > 0 && html`<${PlanNight} servers=${servers} night=${state.night} pick=${dialog.id} onPeople=${() => { close(); toPage('people'); }} onClose=${close} />`}
     ${dialog?.what === 'report' && html`<${ReportDialog} server=${server} onClose=${close} />`}
     ${palette && html`<${Palette} commands=${commands()} onClose=${() => setPalette(false)} />`}
     ${assist && html`<${Assistant} server=${server} about=${assist.about} places=${() => commands().filter(c => c.opens)}
       onBackup=${async file => { if (await setTab('backups') && file) openBackup(file); }} onJob=${watchJob} onClose=${() => setAssist(null)} onSetup=${toSetup} onNew=${start => { setAssist(null); setDialog({ what: 'new', start }); }} />`}
+    ${tour && page === 'home' && !dialog && html`<${Tour} onClose=${() => setTour(false)} />`}
     <${Corner} jobs=${state.jobs} dispatch=${dispatch} />
     <${Asker} />`;
 }

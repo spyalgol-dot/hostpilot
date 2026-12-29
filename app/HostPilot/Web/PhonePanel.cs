@@ -29,6 +29,13 @@ public sealed partial class PhonePanel(ServerManager mgr, People people, string 
         ["/phone.css"] = ("phone.css", "text/css; charset=utf-8"),
         ["/style.css"] = ("style.css", "text/css; charset=utf-8"),
         ["/vendor/preact-htm.js"] = ("vendor/preact-htm.js", "text/javascript; charset=utf-8"),
+        // The page of a friend who only plays.
+        ["/friend.js"] = ("friend.js", "text/javascript; charset=utf-8"),
+        ["/night.js"] = ("night.js", "text/javascript; charset=utf-8"),
+        ["/tale.js"] = ("tale.js", "text/javascript; charset=utf-8"),
+        ["/chapters.js"] = ("chapters.js", "text/javascript; charset=utf-8"),
+        ["/islands.js"] = ("islands.js", "text/javascript; charset=utf-8"),
+        ["/icons.js"] = ("icons.js", "text/javascript; charset=utf-8"),
         ["/icon.png"] = ("icon.png", "image/png"),
         ["/lang/de.json"] = ("lang/de.json", "application/json; charset=utf-8"),
         ["/lang/es.json"] = ("lang/es.json", "application/json; charset=utf-8"),
@@ -149,6 +156,7 @@ public sealed partial class PhonePanel(ServerManager mgr, People people, string 
             await next(ctx);
         });
         WebHost.UseSmallFiles(app);
+        mgr.People = people;
         foreach (var (path, page) in Pages)
             app.MapGet(path, () => Results.File(Path.Combine(webRoot, page.File), page.Type));
 
@@ -177,12 +185,17 @@ public sealed partial class PhonePanel(ServerManager mgr, People people, string 
             ctx.Response.Cookies.Delete(Cookie);
             return Results.Ok();
         });
+        // A friend who only plays gets the servers' names and who's on, and nothing about this PC.
         api.MapGet("/state", (HttpContext ctx) => new
         {
             me = new { Me(ctx).Name, Me(ctx).Role },
-            pc = Environment.MachineName,
-            servers = mgr.All.Where(s => Me(ctx).Sees(s.Id)).Select(Card),
+            pc = Me(ctx).Can(People.Watch) ? Environment.MachineName : null,
+            servers = mgr.All.Where(s => Me(ctx).Sees(s.Id)).Select(s => Me(ctx).Can(People.Watch) ? Card(s) : FriendPage.Card(s)),
+            night = mgr.Night.View(Me(ctx)),
         });
+        api.MapGet("/friend/{id}", (HttpContext ctx, string id) => Act(ctx, id, People.Friend, async s => await FriendPage.ReadAsync(s, Me(ctx))));
+        api.MapGet("/friend/{id}/chapters/{day}", (HttpContext ctx, string id, string day) => Act(ctx, id, People.Friend, async s => (object?)await FriendPage.ChapterAsync(s, day)));
+        api.MapPost("/night", (HttpContext ctx, NightRequest r) => WebHost.Try(() => { mgr.Night.Answer(Me(ctx), r.Coming); return Task.FromResult(Results.Ok()); }));
         api.MapGet("/servers/{id}", (HttpContext ctx, string id) => Act(ctx, id, People.Watch, s => Task.FromResult<object?>(new
         {
             server = Card(s),
@@ -300,15 +313,16 @@ public sealed partial class PhonePanel(ServerManager mgr, People people, string 
     /// <summary>The host's side, on the host's own panel only: who's on the list and what they may do.</summary>
     public void MapHost(WebApplication app)
     {
+        mgr.People = people;
         var api = app.MapGroup("/api/people");
         api.MapGet("", () => new { list = people.View(), addresses = Addresses, problem = Problem, networks = Connections.FriendNetworks().Select(n => new { n.Name, n.Vpn }) });
         api.MapPost("", (PersonRequest r) => WebHost.Try(async () =>
         {
-            var code = people.Add(r.Name, r.Role, r.Servers);
+            var code = people.Add(r.Name, r.Role, r.Servers, r.Player);
             await ApplyAsync(); // so the link that's about to show already works
             return Results.Ok(new { code });
         }));
-        api.MapPut("/{id}", (string id, PersonRequest r) => Now(() => people.Update(id, r.Name, r.Role, r.Servers)));
+        api.MapPut("/{id}", (string id, PersonRequest r) => Now(() => people.Update(id, r.Name, r.Role, r.Servers, r.Player)));
         api.MapPost("/{id}/link", (string id) => WebHost.Try(() => Task.FromResult(Results.Ok(new { code = people.Link(id) }))));
         api.MapPost("/{id}/sign-out", (string id) => Now(() => people.SignOut(id)));
         api.MapDelete("/{id}", (string id) => Now(() => people.Remove(id)));
@@ -317,6 +331,7 @@ public sealed partial class PhonePanel(ServerManager mgr, People people, string 
         static Task<IResult> Now(Action f) => WebHost.Try(() => { f(); return Task.FromResult(Results.Ok()); });
     }
 
-    sealed record PersonRequest(string? Name, string? Role, List<string>? Servers);
+    sealed record PersonRequest(string? Name, string? Role, List<string>? Servers, string? Player);
+    sealed record NightRequest(bool Coming);
     sealed record WifiRequest(bool On);
 }
